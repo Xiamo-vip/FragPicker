@@ -49,3 +49,9 @@ python -m unittest -v test_frames test_ocr
 在 database 环境同时启用 OSS_ENABLED、VISUAL_CLIENT_ENABLED、VISUAL_WORKER_ENABLED，并启动 Python 服务。工作线程每五秒检查一次单并发队列。只有启用后的新媒体入库才自动创建任务，历史视频不会被批量处理。读取超时须不超过 13 分钟，默认 10 分钟。支持自包含 MP4，其他格式记录 VISUAL_FORMAT_UNSUPPORTED。任务结果在 visual_jobs 和 fragment_visual_frames 中，转写队列不等待推理结果。
 
 Windows 本地验证：配置好 MySQL 命令行工具后，在仓库根目录设置 $env:VISUAL_TEST_MYSQL='1'，运行 python MediaWorker/test_java.py。此模式启动临时 MySQL 和真实本机媒体服务，使用测试存储适配器，不需要云密钥。
+
+## Android 视觉证据接口
+
+经 Java 用户鉴权调用 GET /api/v1/visual/{fragmentId}?limit=10&afterMs=-1，按 atMs 递增，limit 为 1–20。nextAfterMs 是下一页的排他游标（0 也有效）；缺失或 null 表示结束。每帧包含 atMs、ocrStatus、ocrText 和可选 image.url、image.expiresAt。短期链接仅用于查看，不持久化。图片服务不可用时原文仍可查看。
+
+POST /api/v1/visual/{fragmentId}/start 由用户主动为单条视频入队，重复调用不重建；/cancel 取消排队或运行中的任务；/retry 重试失败或已取消的任务。成功返回 202 后重新获取状态。canProcess 表示已启用且视频已存储，结合 status 判断可执行的操作。未启动 NOT_STARTED；排队 QUEUED；运行 RUNNING；有原文 READY；仅画面 IMAGE_ONLY；识别不完整 PARTIAL；失败 FAILED；取消 CANCELLED。

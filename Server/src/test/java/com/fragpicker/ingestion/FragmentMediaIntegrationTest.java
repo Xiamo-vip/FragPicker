@@ -51,6 +51,53 @@ class FragmentMediaIntegrationTest {
     }
     @AfterEach void cleanup() { for (long owner : owned) jdbc.update("DELETE FROM users WHERE id = ?", owner); }
 
+    private ResponseEntity<JsonNode> visual(String token, long id, String suffix) {
+        return http.exchange("/api/v1/visual/" + id + suffix, suffix.startsWith("/") ? HttpMethod.POST : HttpMethod.GET,
+                new HttpEntity<>(headers(token)), JsonNode.class);
+    }
+
+    @Test void visualPagesAreOwnerScopedAndSurviveMissingImageSignatures() {
+        var owner = login();
+        var stranger = login();
+        long id = submit(owner.token());
+        String path = "/api/v1/visual/" + id;
+        assertThat(http.getForEntity(path, String.class).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(visual(owner.token(), id, "").getBody().path("status").asText()).isEqualTo("NOT_STARTED");
+        assertThat(visual(owner.token(), id, "/start").getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
+        assertThat(visual(owner.token(), id, "?limit=21").getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(visual(owner.token(), id, "?afterMs=-2").getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        jdbc.update("""
+            INSERT INTO visual_jobs (user_id,fragment_id,source_sha256,status,due_at,created_at,updated_at)
+            VALUES (?,?,REPEAT('a',64),'READY',NOW(),NOW(),NOW())
+            """, owner.id(), id);
+        String key = "users/" + owner.id() + "/fragments/" + id + "/frame/" + "b".repeat(64);
+        for (long at : new long[]{2000, 0}) jdbc.update("""
+            INSERT INTO fragment_visual_frames
+            (fragment_id,user_id,at_ms,dhash,bucket,object_key,sha256,size_bytes,ocr_status,ocr_text,ocr_evidence)
+            VALUES (?,?,?,REPEAT('a',64),'test-bucket',?,REPEAT('b',64),64,'OK',?,JSON_OBJECT())
+            """, id, owner.id(), at, key, "原文" + at);
+        assertThat(visual(stranger.token(), id, "?userId=" + owner.id()).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(visual(stranger.token(), id, "/cancel").getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        verifyNoInteractions(storage);
+        when(storage.signedFrame(owner.id(), id, "test-bucket", key))
+                .thenReturn(new SignedMediaUrl(URI.create("https://example.invalid/image"), Instant.now().plusSeconds(60)))
+                .thenThrow(new OssStorageFailure(OssStorageFailure.Code.UNAVAILABLE, true));
+        var first = visual(owner.token(), id, "?limit=1");
+        assertThat(first.getHeaders().getCacheControl()).isEqualTo("no-store");
+        assertThat(first.getBody().path("nextAfterMs").asLong(-1)).isZero();
+        assertThat(first.getBody().at("/frames/0/image/url").asText()).isEqualTo("https://example.invalid/image");
+        assertThat(first.getBody().toString()).doesNotContain("objectKey", "bucket", "sha256");
+        var last = visual(owner.token(), id, "?afterMs=0&limit=1").getBody();
+        assertThat(last.at("/frames/0/ocrText").asText()).isEqualTo("原文2000");
+        assertThat(last.at("/frames/0/image").isNull() || last.at("/frames/0/image").isMissingNode()).isTrue();
+        assertThat(last.path("nextAfterMs").asLong(-1)).isEqualTo(-1);
+        jdbc.update("UPDATE visual_jobs SET status='QUEUED' WHERE fragment_id=?", id);
+        assertThat(visual(owner.token(), id, "/cancel").getStatusCode()).isEqualTo(HttpStatus.ACCEPTED);
+        assertThat(visual(owner.token(), id, "/cancel").getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        jdbc.update("DELETE FROM fragments WHERE id=?", id);
+        assertThat(visual(owner.token(), id, "").getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+    }
+
     @Test void returnsVideoAndCoverWithServerExpiryAndNoStore() {
         var owner = login(); long fragment = submit(owner.token()); seed(owner.id(), fragment, MediaKind.VIDEO); seed(owner.id(), fragment, MediaKind.COVER);
         for (var kind : MediaKind.values()) {
