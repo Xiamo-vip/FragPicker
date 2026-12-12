@@ -1,5 +1,8 @@
 package com.fragpicker.android.feature.settings
 
+import androidx.compose.ui.res.stringResource
+import com.fragpicker.android.R
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -72,8 +75,10 @@ fun SettingsScreen(mode: ThemeMode, onMode: (ThemeMode) -> Unit, account: LoginU
                     modifier = Modifier.fillMaxWidth()) { Text(if (account.loading) "正在退出…" else "退出登录") }
             }
             HorizontalDivider()
-            Text("FragmentsPicker", style = MaterialTheme.typography.titleMedium)
-            Text("版本 ${BuildConfig.VERSION_NAME} · 慢一点，记住多一点。",
+            Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.brand_motto), color = MaterialTheme.colorScheme.primary)
+            Text(stringResource(R.string.brand_intro), style = MaterialTheme.typography.bodyMedium)
+            Text("版本 ${BuildConfig.VERSION_NAME}",
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(100.dp))
         }

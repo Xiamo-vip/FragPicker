@@ -1,5 +1,7 @@
 package com.fragpicker.android
 
+import androidx.compose.ui.res.stringResource
+
 import android.os.Bundle
 import android.content.Intent
 import androidx.activity.ComponentActivity
@@ -104,7 +106,7 @@ class MainActivity : ComponentActivity() {
                     ) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically) {
-                            Text("FragmentsPicker", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                            Text(stringResource(R.string.app_name), modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                             IconButton(onClick = { showSettings = true }) { Icon(Icons.Rounded.Settings, "设置") }
                         }
                         if (incomingShare != null) Text("已接收视频分享，登录后可确认投喂。", color = MaterialTheme.colorScheme.primary, modifier = Modifier.testTag("incoming_share"))
@@ -118,7 +120,7 @@ class MainActivity : ComponentActivity() {
                                 registration.reset(); showRegistration = true
                             }, initialUsername = registeredUsername)
                         }
-                        Text("慢一点，记住多一点。", style = MaterialTheme.typography.labelLarge,
+                        Text("看过，不该只是划过。", style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.Start))
                     }
                 }

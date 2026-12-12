@@ -14,7 +14,11 @@ class ThemeSmokeTest {
     @Test
     fun switchesAppearanceAndRestoresItAfterRecreation() {
         runBlocking { ThemeRepository(compose.activity).setMode(ThemeMode.LIGHT) }
-        compose.onNodeWithText("FragmentsPicker").assertIsDisplayed()
+        val activity = compose.activity
+        val label = activity.applicationInfo.loadLabel(activity.packageManager).toString()
+        org.junit.Assert.assertEquals("拾片 · FragmentsPicker", label)
+        compose.onNodeWithText(label).assertIsDisplayed()
+        compose.onNodeWithText(activity.getString(R.string.brand_motto)).assertIsDisplayed()
         compose.onNodeWithContentDescription("设置").performClick()
         waitForSwitch(false)
         compose.onNodeWithTag("theme_switch").performScrollTo().performClick()
@@ -25,6 +29,8 @@ class ThemeSmokeTest {
         waitForSwitch(false)
         compose.onNodeWithTag("theme_system").performScrollTo().performClick()
         waitForSelected("跟随系统")
+        compose.onNodeWithText(label).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText(compose.activity.getString(R.string.brand_intro)).performScrollTo().assertIsDisplayed()
     }
     private fun waitForSwitch(on: Boolean) {
         compose.waitUntil(10_000) { runCatching {

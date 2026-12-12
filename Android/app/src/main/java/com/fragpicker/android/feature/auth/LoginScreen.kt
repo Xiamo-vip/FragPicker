@@ -1,5 +1,8 @@
 package com.fragpicker.android.feature.auth
 
+import androidx.compose.ui.res.stringResource
+import com.fragpicker.android.R
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -37,7 +40,7 @@ fun LoginScreen(state: LoginUiState, onLogin: (String, String) -> Unit, onRegist
     Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.primaryContainer) {
         Column(Modifier.fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Icon(Icons.Outlined.AutoAwesome, contentDescription = null, modifier = Modifier.size(40.dp))
-            Text("零散灵感，值得被记住。", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+            Text(stringResource(R.string.brand_motto), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
             Text("登录你的个人知识空间", style = MaterialTheme.typography.bodyLarge)
         }
     }

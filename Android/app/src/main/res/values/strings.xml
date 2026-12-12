@@ -1,3 +1,6 @@
 <resources>
-    <string name="app_name">FragmentsPicker</string>
+    <string name="app_name">拾片 · FragmentsPicker</string>
+    <string name="brand_motto">拾起碎片，点亮知识星河。</string>
+    <string name="brand_intro">从分享一个视频开始，随时按日期回顾，或用自己的话找回知识片段。</string>
+    <string name="empty_today">今天还没有收藏。打开「投喂」粘贴视频链接，或从其他应用分享给拾片。</string>
 </resources>

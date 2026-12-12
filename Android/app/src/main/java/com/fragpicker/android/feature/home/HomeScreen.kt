@@ -1,5 +1,8 @@
 package com.fragpicker.android.feature.home
 
+import androidx.compose.ui.res.stringResource
+import com.fragpicker.android.R
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -57,7 +60,7 @@ fun HomeScreen(api: JsonApi, user: UserProfile, state: HomeState, onRefresh: () 
     val digest = state.digest
     val result = digest?.optJSONObject("result")
     Scaffold(containerColor = Color.Transparent, topBar = {
-        TopAppBar(title = { Text("FragmentsPicker", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) },
+        TopAppBar(title = { Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) },
             actions = { IconButton(onClick = onRefresh, enabled = !state.loading, modifier = Modifier.testTag("home_refresh")) { Icon(Icons.Rounded.Refresh, "刷新首页") } },
             colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent))
     }) { padding ->
@@ -110,7 +113,7 @@ fun HomeScreen(api: JsonApi, user: UserProfile, state: HomeState, onRefresh: () 
                             if (digest.optBoolean("outdated")) Text("新内容还在补齐，这里显示最近一次总结。", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                         } else {
                             Text(when (digest?.optString("status")) {
-                                "EMPTY" -> "今天还没有投喂。收藏一个值得记住的片段，让灵感慢慢沉淀。"
+                                "EMPTY" -> stringResource(R.string.empty_today)
                                 "QUEUED", "RUNNING" -> "正在整理今天的知识，完成后会自动更新。"
                                 "FAILED" -> "今日总结暂未完成，可前往回顾重新整理。"
                                 "STALE" -> "内容发生变化，今日总结等待更新。"
