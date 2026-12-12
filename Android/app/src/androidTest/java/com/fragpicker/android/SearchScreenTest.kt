@@ -6,6 +6,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.platform.app.InstrumentationRegistry
 import com.fragpicker.android.feature.search.SearchScreen
+import com.fragpicker.android.core.ui.videoMatch
 import com.fragpicker.android.core.theme.*
 import org.json.JSONObject
 import org.junit.Assert.*
@@ -14,6 +15,29 @@ import org.junit.Test
 
 class SearchScreenTest {
     @get:Rule val ui = createComposeRule()
+
+    @Test fun screenTextIsIndependentOfTranscriptAndRetainsZeroTime() {
+        val paths = mutableListOf<String>()
+        ui.setContent {
+            FragmentsPickerTheme(ThemeMode.DARK) {
+                SearchScreen({}, { path, request ->
+                    paths.add(path)
+                    assertEquals("SUM", request.getString("query"))
+                    if (path.contains("/visual")) listOf(JSONObject().put("fragmentId", 7)
+                        .put("videoMediaPath", "/video")
+                        .put("match", JSONObject().put("sourceKind", "OCR").put("startMs", 0)
+                            .put("text", "SUM(A1:A2)").put("chunkOrdinal", 0))) else emptyList()
+                }) { Text(it.videoMatch().let { target -> "${target.startMs}:${target.highlightText}" }) }
+            }
+        }
+        ui.onNodeWithTag("search_visual").performClick()
+        ui.onNodeWithTag("search_query").performTextInput("SUM")
+        ui.onNodeWithTag("search_submit").performClick()
+        ui.onNodeWithText("0:SUM(A1:A2)").assertExists()
+        ui.onNodeWithTag("search_segments").performClick()
+        ui.onNodeWithText("0:SUM(A1:A2)").assertDoesNotExist()
+        ui.runOnIdle { assertEquals(listOf("/api/v1/search/visual?perVideo=3", "/api/v1/search/segments?perVideo=3"), paths) }
+    }
 
     @Test fun expandsSeveralMatchesForOneVideoAndReturnsToVideoMode() {
         val paths = mutableListOf<String>()
@@ -129,5 +153,15 @@ class SearchDeviceIntegrationTest {
         waitFor(hasText("1 条视频 · ", substring = true))
         ui.onNodeWithTag("search_list").performScrollToNode(hasTestTag("search_segments"))
         ui.onNodeWithTag("search_segments").assertIsSelected()
+        tap("search_visual")
+        waitFor(hasText("1 条视频 · 1 个画面"))
+        ui.onNodeWithTag("search_list").performScrollToNode(hasText("画面原文：导数公式"))
+        ui.onNodeWithText("播放片段 · 00:02").performScrollTo().performClick()
+        waitFor(hasTestTag("detail_page"))
+        ui.onNodeWithTag("detail_page").performScrollToNode(hasTestTag("detail_tab_4"))
+        tap("detail_tab_4")
+        waitFor(hasText("已识别画面文字"))
+        ui.onNodeWithTag("detail_page").performScrollToNode(hasTestTag("frame_jump_2000"))
+        tap("frame_jump_2000")
     }
 }

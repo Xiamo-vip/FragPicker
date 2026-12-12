@@ -41,6 +41,7 @@ fun SearchScreen(
     var to by rememberSaveable { mutableStateOf("") }
     var category by rememberSaveable { mutableStateOf<String?>(null) }
     var expanded by rememberSaveable { mutableStateOf(false) }
+    var visual by rememberSaveable { mutableStateOf(false) }
     var perVideo by rememberSaveable { mutableIntStateOf(0) }
     var submitted by rememberSaveable { mutableStateOf<String?>(null) }
     var revision by remember { mutableIntStateOf(0) }
@@ -70,13 +71,17 @@ fun SearchScreen(
     }
 
     // Reissue only the last submitted query on return, never persist account results in a Bundle.
-    LaunchedEffect(submitted, revision, perVideo) {
+    LaunchedEffect(submitted, revision, perVideo, visual) {
         val body = submitted ?: return@LaunchedEffect
         loading = true
         hits = null
         error = null
         try {
-            val endpoint = if (perVideo == 0) "/api/v1/fragments/search" else "/api/v1/search/segments?perVideo=$perVideo"
+            val endpoint = when {
+                visual -> "/api/v1/search/visual?perVideo=$perVideo"
+                perVideo == 0 -> "/api/v1/fragments/search"
+                else -> "/api/v1/search/segments?perVideo=$perVideo"
+            }
             hits = search(endpoint, JSONObject(body))
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -94,7 +99,7 @@ fun SearchScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item {
                 OutlinedTextField(query, { query = it.take(256) }, singleLine = true,
-                    label = { Text("还记得哪些细节？") }, placeholder = { Text("比如：讲变化率的数学视频") },
+                    label = { Text("还记得哪些细节？") }, placeholder = { Text(if (visual) "比如：SUM 或 数据透视表" else "比如：讲变化率的数学视频") },
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(onSearch = { submit() }),
                     modifier = Modifier.fillMaxWidth().testTag("search_query"))
@@ -110,11 +115,13 @@ fun SearchScreen(
                 }
             }
             item {
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    FilterChip(selected = perVideo == 0, onClick = { perVideo = 0 },
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(selected = !visual && perVideo == 0, onClick = { visual = false; perVideo = 0 },
                         label = { Text("按视频") }, modifier = Modifier.testTag("search_videos"))
-                    FilterChip(selected = perVideo > 0, onClick = { perVideo = 3 },
+                    FilterChip(selected = !visual && perVideo > 0, onClick = { visual = false; perVideo = 3 },
                         label = { Text("按片段") }, modifier = Modifier.testTag("search_segments"))
+                    FilterChip(selected = visual, onClick = { visual = true; perVideo = 3 },
+                        label = { Text("画面文字") }, modifier = Modifier.testTag("search_visual"))
                 }
             }
             if (expanded) item {
@@ -139,12 +146,15 @@ fun SearchScreen(
             }
             if (loading) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
             error?.let { message -> item { Text(message, color = MaterialTheme.colorScheme.error) } }
-            if (submitted == null && error == null) item { Text("用自己的话描述视频，或添加原文关键词。不需要开启 AI 对话。") }
+            if (visual) item { Text("直接查找画面中出现的文字或代码，无需视频解说。结果按收藏日期排列。") }
+            if (!visual && submitted == null && error == null) item { Text("用自己的话描述视频，或添加原文关键词。不需要开启 AI 对话。") }
             if (submitted != null && request != submitted) item { Text("条件已变更，重新搜索后更新结果。") }
             hits?.let { rows ->
                 val counts = rows.groupingBy { it.getLong("fragmentId") }.eachCount()
                 item {
                     Text(when {
+                        visual && rows.isEmpty() -> "未找到画面文字，试试更短的词，或在视频详情的图文页检查识别状态。"
+                        visual -> "${counts.size} 条视频 · ${rows.size} 个画面"
                         rows.isEmpty() && perVideo > 0 -> "未找到带时间的片段，切换到按视频搜索可查看摘要和笔记。"
                         rows.isEmpty() -> "未找到相关视频，试试缩短描述或放宽筛选。"
                         perVideo == 0 -> "最相关的 ${rows.size} 条视频 · 最多 20 条"
@@ -152,7 +162,7 @@ fun SearchScreen(
                     })
                     if (perVideo == 3 && counts.values.any { it == 3 }) {
                         TextButton(onClick = { perVideo = 10 }, modifier = Modifier.testTag("search_more")) {
-                            Text("展开更多片段 · 每条视频最多 10 段")
+                            Text(if (visual) "展开更多画面 · 每条视频最多 10 帧" else "展开更多片段 · 每条视频最多 10 段")
                         }
                     }
                 }

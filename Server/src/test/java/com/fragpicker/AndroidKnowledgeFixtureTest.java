@@ -64,6 +64,15 @@ class AndroidKnowledgeFixtureTest {
         jdbc.update("UPDATE fragments SET status = 'INDEX_PENDING' WHERE id = ?", item.fragmentId());
         jdbc.update("INSERT INTO fragment_video_metadata (fragment_id,user_id,title,video_url,parsed_at) VALUES (?,?,?,'https://example.com/test-only.mp4',UTC_TIMESTAMP(3))", item.fragmentId(), owner, title);
         for (String kind : List.of("VIDEO", "COVER")) jdbc.update("INSERT INTO fragment_stored_media (fragment_id,user_id,kind,bucket,object_key,size_bytes,sha256,content_type,stored_at) VALUES (?,?,?,'test-private',?,10,REPEAT('a',64),?,UTC_TIMESTAMP(3))", item.fragmentId(), owner, kind, "android-fixture/" + kind, kind.equals("VIDEO") ? "video/mp4" : "image/jpeg");
+        jdbc.update("""
+            INSERT INTO visual_jobs (user_id,fragment_id,source_sha256,status,due_at,created_at,updated_at)
+            VALUES (?,?,REPEAT('a',64),'READY',NOW(),NOW(),NOW())
+            """, owner, item.fragmentId());
+        jdbc.update("""
+            INSERT INTO fragment_visual_frames
+            (fragment_id,user_id,at_ms,dhash,bucket,object_key,sha256,size_bytes,ocr_status,ocr_text,ocr_evidence)
+            VALUES (?,?,2000,REPEAT('a',64),'test-private','fixture-frame',REPEAT('b',64),64,'OK',?,JSON_OBJECT())
+            """, item.fragmentId(), owner, "画面原文：导数公式");
         return item.fragmentId();
     }
 }
