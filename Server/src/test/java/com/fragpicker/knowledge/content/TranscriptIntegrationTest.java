@@ -92,6 +92,37 @@ class TranscriptIntegrationTest {
         knowledge.insertSentence(item.fragmentId(), owner.id(), Integer.MAX_VALUE, new TingwuResult.Sentence("0", "0", 4, 1000, 2000, "最后一句"));
         var ended = get(owner, item.fragmentId(), "ordinal=2147483647&limit=1").getBody(); assertThat(ended.path("items")).hasSize(1); assertThat(ended.path("nextCursor").isNull()).isTrue();
     }
+    private HttpHeaders headers(Account user) {
+        var result = new HttpHeaders();
+        result.setBearerAuth(user.token());
+        return result;
+    }
+    @Test void jumpsToCaptionWindowWithoutWalkingEarlierPages() {
+        var owner = login();
+        long id = fragment(owner).fragmentId();
+        for (int i = 0; i < 60; i++) {
+            knowledge.insertSentence(id, owner.id(), i, new TingwuResult.Sentence("0", "0", i, i * 300L, i * 300L + 250,
+                    i == 20 ? "字".repeat(1001) : "字幕" + i));
+        }
+        var path = "/api/v1/fragments/" + id + "/transcript/window?atMs=";
+        var auth = new HttpEntity<>(headers(owner));
+        var result = http.exchange(path + 6000, HttpMethod.GET, auth, JsonNode.class);
+        assertThat(result.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(result.getHeaders().getCacheControl()).contains("no-store");
+        var body = result.getBody();
+        assertThat(body.path("items")).hasSize(37);
+        assertThat(body.at("/items/4/ordinal").asInt()).isEqualTo(20);
+        assertThat(body.at("/items/4/text").asText()).hasSize(1000);
+        assertThat(body.at("/items/4/truncated").asBoolean()).isTrue();
+        assertThat(body.path("nextMs").asLong()).isEqualTo(15900);
+        var tail = http.exchange(path + 15900, HttpMethod.GET, auth, JsonNode.class).getBody();
+        assertThat(tail.at("/items/4/text").asText()).isEqualTo("字幕53");
+        assertThat(tail.path("nextMs").isNull()).isTrue();
+        assertThat(http.exchange(path + "-1", HttpMethod.GET, auth, JsonNode.class).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(http.exchange(path + "0", HttpMethod.GET, new HttpEntity<>(headers(login())), JsonNode.class)
+                .getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(http.getForEntity(path + "0", String.class).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+    }
     private SubmissionResponse fragment(Account owner) { var item = submissions.submit(owner.id(), UUID.randomUUID().toString(), new SubmissionRequest("https://b23.tv/" + UUID.randomUUID() + "/", null)); knowledge.insert(item.fragmentId(), owner.id(), 20000, "摘要", "[]"); return item; }
     private ResponseEntity<JsonNode> get(Account owner, long id, String params) { var headers = new HttpHeaders(); headers.setBearerAuth(owner.token()); return http.exchange("/api/v1/fragments/" + id + "/transcript" + (params.isEmpty() ? "" : "?" + params), HttpMethod.GET, new HttpEntity<>(headers), JsonNode.class); }
     private Account login() {

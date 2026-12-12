@@ -695,3 +695,7 @@ Test-MySql.ps1 -AndroidAuth -AndroidPreviewFixture 提供可复现的设备测�
 - `GET /api/v1/segments/{id}` 返回 segment 和 evidence，原文快照取保存时重叠的前 32 句转写，每句最多 1000 字，无转写仍可标记时间。
 - `PUT /api/v1/segments/{id}` 提交 revision 和 note（最多 1000 字），版本过期且内容不同时返回 409。
 - `DELETE /api/v1/segments/{id}` 成功返回 204。删除原视频同时移除片段和证据。迁移仅建表，不处理历史视频。
+
+## 播放字幕窗口
+
+`GET /api/v1/fragments/{id}/transcript/window?atMs=6000` 按毫秒定位本人视频，按开始时间和序号返回当前位置及之前最多 5 句、后续最多 32 句。每个 items 元素包含 ordinal、startMs、endMs、text、truncated；字幕预览最多 1000 字，完整文字仍使用原文分页。nextMs 为未返回的下一句起点，末尾为空。播放进入静音间隔时应清除高亮。

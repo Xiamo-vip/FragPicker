@@ -4,6 +4,17 @@ import org.apache.ibatis.annotations.*;
 
 @Mapper
 public interface TranscriptMapper {
+    String CAPTION = """
+            SELECT ordinal, start_ms, end_ms, LEFT(content, 1000) AS text, CHAR_LENGTH(content) > 1000 AS truncated
+            FROM fragment_sentences WHERE fragment_id=#{id} AND user_id=#{user} AND end_ms > start_ms
+            """;
+
+    @Select(CAPTION + " AND start_ms <= #{at} ORDER BY start_ms DESC, ordinal DESC LIMIT 5")
+    java.util.List<TranscriptService.Cue> history(@Param("user") long user, @Param("id") long id, @Param("at") long at);
+
+    @Select(CAPTION + " AND start_ms > #{at} ORDER BY start_ms, ordinal LIMIT 33")
+    java.util.List<TranscriptService.Cue> upcoming(@Param("user") long user, @Param("id") long id, @Param("at") long at);
+
     @Select("SELECT EXISTS (SELECT 1 FROM fragment_knowledge k WHERE k.fragment_id = f.id AND k.user_id = f.user_id) FROM fragments f WHERE f.id = #{id} AND f.user_id = #{user}")
     Boolean available(@Param("user") long user, @Param("id") long id);
     @Select("""

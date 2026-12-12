@@ -37,6 +37,28 @@ public class TranscriptService {
         var next = !end && row(user, id, kind, ordinal, offset) != null ? new TranscriptResponse.Cursor(ordinal, offset) : null;
         return new TranscriptResponse(id, kind, true, result, next);
     }
+    public record Cue(int ordinal, long startMs, long endMs, String text, boolean truncated) {
+        @Override public String toString() { return "Cue[ordinal=" + ordinal + "]"; }
+    }
+    public record Window(List<Cue> items, Long nextMs) {}
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public Window window(long user, long id, String at) {
+        long position;
+        try { position = Long.parseLong(at); }
+        catch (NumberFormatException bad) { throw invalid(); }
+        if (position < 0) throw invalid();
+        Boolean available = data.available(user, id);
+        if (available == null) throw new ApiException(HttpStatus.NOT_FOUND, "FRAGMENT_NOT_FOUND", "未找到投喂记录");
+        if (!available) return new Window(List.of(), null);
+        var items = new ArrayList<>(data.history(user, id, position));
+        Collections.reverse(items);
+        var future = data.upcoming(user, id, position);
+        Long next = future.size() > 32 ? future.removeLast().startMs() : null;
+        items.addAll(future);
+        return new Window(List.copyOf(items), next);
+    }
+
     private TranscriptRow row(long user, long id, TranscriptResponse.Kind kind, int ordinal, int offset) {
         return kind == TranscriptResponse.Kind.SENTENCE ? data.sentence(user, id, ordinal, offset) : data.point(user, id, ordinal, offset);
     }
