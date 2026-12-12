@@ -23,6 +23,12 @@ public class IndexStore {
     }
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public Optional<IndexLease> claim() {
+        var silent = jobs.lockSilent();
+        if (silent != null) {
+            boolean usable = jobs.extractVisual(silent) == 1;
+            finish(silent.getId(), silent.getFragmentId(), silent.getUserId(),
+                    usable ? "INDEX_PENDING" : "FAILED", usable ? null : "TINGWU_NO_SPEECH", 0);
+        }
         var job = jobs.lockNext(); if (job == null) return Optional.empty();
         if (job.getIndexAttemptCount() >= properties.maxAttempts()) {
             finish(job.getId(), job.getFragmentId(), job.getUserId(), "FAILED", "INDEX_LEASE_EXPIRED", 0); return Optional.empty();
@@ -39,7 +45,13 @@ public class IndexStore {
     public List<TextChunk> chunks(IndexLease lease) {
         if (jobs.hasKnowledge(lease) != 1) throw new IndexFailure("INDEX_SOURCE_MISSING", false);
         var result = new ArrayList<TextChunk>(); var chunker = new UnicodeChunker();
-        for (var source : jobs.metadata(lease)) chunker.append(source, result, properties.maxChunks());
+        var visual = jobs.visualSources(lease);
+        for (var source : visual) chunker.append(source, result, properties.maxChunks());
+        for (var source : jobs.metadata(lease)) {
+            // The local preview repeats OCR text. Keep retrieval tied to the actual frame instead.
+            if (!visual.isEmpty() && "AI_SUMMARY".equals(source.kind())) continue;
+            chunker.append(source, result, properties.maxChunks());
+        }
         for (boolean sentences : List.of(true, false)) {
             int after = -1;
             while (true) {

@@ -6,6 +6,43 @@ import java.util.List;
 
 @Mapper
 public interface IndexMapper {
+    // Resolve either completion order without holding a lock across network calls.
+    // Only reconsider a failed item if new usable visual evidence is actually present.
+    @Select("""
+        SELECT j.* FROM ingestion_jobs j
+        JOIN visual_jobs v ON v.fragment_id=j.fragment_id AND v.user_id=j.user_id
+        WHERE j.silent_duration_ms IS NOT NULL AND v.status NOT IN ('QUEUED','RUNNING')
+          AND (j.stage='VISUAL_PENDING' OR (j.stage='FAILED' AND j.error_code='TINGWU_NO_SPEECH'
+            AND EXISTS (SELECT 1 FROM fragment_visual_frames p WHERE p.fragment_id=j.fragment_id
+                AND p.user_id=j.user_id AND p.ocr_status='OK' AND p.ocr_text REGEXP '[[:alnum:]]')))
+        ORDER BY j.next_attempt_at,j.id LIMIT 1 FOR UPDATE SKIP LOCKED
+        """)
+    IngestionJob lockSilent();
+
+    @Insert("""
+        INSERT INTO fragment_knowledge(fragment_id,user_id,duration_ms,summary,keywords,completed_at,
+            enriched_summary,bullet_points,categories,enrichment_model,enriched_at,introduction)
+        SELECT j.fragment_id,j.user_id,j.silent_duration_ms,NULL,JSON_ARRAY(),UTC_TIMESTAMP(3),
+            CONCAT('画面文字摘录（无语音）：',LEFT(p.ocr_text,800)),JSON_ARRAY(),JSON_ARRAY('OTHER'),
+            'local-ocr-extract-v1',UTC_TIMESTAMP(3),'无语音 · 打开图文页核对画面原文'
+        FROM ingestion_jobs j JOIN fragment_visual_frames p ON p.fragment_id=j.fragment_id AND p.user_id=j.user_id
+        WHERE j.id=#{id} AND j.user_id=#{userId} AND p.ocr_status='OK' AND p.ocr_text REGEXP '[[:alnum:]]'
+        ORDER BY p.at_ms LIMIT 1
+        """)
+    int extractVisual(IngestionJob job);
+
+    @Select("""
+        SELECT 'OCR' AS kind, CAST(p.at_ms AS SIGNED) AS source_ordinal,
+            p.at_ms AS start_ms,p.at_ms AS end_ms,p.ocr_text AS content
+        FROM fragment_visual_frames p JOIN fragment_knowledge k
+            ON k.fragment_id=p.fragment_id AND k.user_id=p.user_id
+        WHERE p.fragment_id=#{fragmentId} AND p.user_id=#{userId} AND p.ocr_status='OK'
+          AND k.enrichment_model='local-ocr-extract-v1'
+        ORDER BY p.at_ms LIMIT 60
+        """)
+    List<IndexSource> visualSources(IndexLease lease);
+
+
     @Select("""
             SELECT * FROM ingestion_jobs WHERE (stage = 'INDEX_PENDING' AND next_attempt_at <= UTC_TIMESTAMP(3))
                 OR (stage = 'INDEXING' AND lease_expires_at <= UTC_TIMESTAMP(3))

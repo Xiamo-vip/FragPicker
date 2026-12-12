@@ -59,6 +59,8 @@ public interface SearchMapper {
                 LOCATE(#{scope.keyword}, m.title) &gt; 0 OR LOCATE(#{scope.keyword}, m.author_name) &gt; 0 OR LOCATE(#{scope.keyword}, f.note) &gt; 0
                 OR LOCATE(#{scope.keyword}, k.summary) &gt; 0 OR LOCATE(#{scope.keyword}, k.enriched_summary) &gt; 0
                 OR LOCATE(#{scope.keyword}, CAST(k.keywords AS CHAR)) &gt; 0 OR LOCATE(#{scope.keyword}, CAST(k.bullet_points AS CHAR)) &gt; 0
+                OR EXISTS (SELECT 1 FROM fragment_visual_frames kw WHERE kw.fragment_id=i.fragment_id AND kw.user_id=i.user_id
+                    AND kw.ocr_status='OK' AND LOCATE(#{scope.keyword},kw.ocr_text) &gt; 0)
                 OR EXISTS (SELECT 1 FROM fragment_sentences kw WHERE kw.fragment_id = i.fragment_id AND kw.user_id = i.user_id AND LOCATE(#{scope.keyword}, kw.content) &gt; 0)
                 OR EXISTS (SELECT 1 FROM fragment_key_points kw WHERE kw.fragment_id = i.fragment_id AND kw.user_id = i.user_id AND LOCATE(#{scope.keyword}, kw.content) &gt; 0))</if>
             """;

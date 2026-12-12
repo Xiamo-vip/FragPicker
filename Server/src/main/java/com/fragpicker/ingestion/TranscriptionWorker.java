@@ -66,7 +66,7 @@ public class TranscriptionWorker {
             case FAILED, INVALID -> store.fail(lease, "TINGWU_TASK_" + (task.failure() == null ? "OTHER" : task.failure().name()), false);
             case COMPLETED -> {
                 var result = reader.read(task);
-                if (result.sentences().isEmpty()) store.fail(lease, "TINGWU_NO_SPEECH", false);
+                if (result.sentences().isEmpty()) store.noSpeech(lease, result);
                 else store.complete(lease, result);
             }
         }

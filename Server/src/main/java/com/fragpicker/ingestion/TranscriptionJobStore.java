@@ -120,6 +120,23 @@ public class TranscriptionJobStore {
     }
 
     @Transactional
+    public boolean noSpeech(TranscriptionLease lease, TingwuResult result) {
+        var job = jobs.lockValid(lease);
+        if (job == null) return false;
+        if (!requireKnownTask(lease).taskId().equals(result.taskId()) || result.durationMs() < 0
+                || !result.sentences().isEmpty()) throw new IllegalArgumentException("Invalid silent result");
+        jobs.markSilent(job.getId(), result.durationMs());
+        String status = jobs.visualStatus(lease);
+        if (status == null) {
+            // Keep legacy behaviour when visual analysis is disabled. Explicit later processing can recover it.
+            failLocked(job, lease, "TINGWU_NO_SPEECH", false);
+        } else {
+            finish(job, "VISUAL_PENDING", null, 0, 0);
+        }
+        return true;
+    }
+
+    @Transactional
     public boolean complete(TranscriptionLease lease, TingwuResult result) {
         var job = jobs.lockValid(lease);
         if (job == null) return false;

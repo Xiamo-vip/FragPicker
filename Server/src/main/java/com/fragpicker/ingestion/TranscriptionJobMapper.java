@@ -4,6 +4,13 @@ import org.apache.ibatis.annotations.*;
 
 @Mapper
 public interface TranscriptionJobMapper {
+    @Update("UPDATE ingestion_jobs SET silent_duration_ms=#{duration} WHERE id=#{id}")
+    int markSilent(@Param("id") long id, @Param("duration") long duration);
+
+    @Select("SELECT status FROM visual_jobs WHERE fragment_id=#{fragmentId} AND user_id=#{userId}")
+    String visualStatus(TranscriptionLease lease);
+
+
     @Select("""
             SELECT * FROM ingestion_jobs WHERE
                 (stage IN ('TRANSCRIPTION_PENDING', 'TRANSCRIBING') AND next_attempt_at <= UTC_TIMESTAMP(3))

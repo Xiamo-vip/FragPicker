@@ -57,3 +57,9 @@ Windows 本地验证：配置好 MySQL 命令行工具后，在仓库根目录�
 POST /api/v1/visual/{fragmentId}/start 由用户主动为单条视频入队，重复调用不重建；/cancel 取消排队或运行中的任务；/retry 重试失败或已取消的任务。成功返回 202 后重新获取状态。canProcess 表示已启用且视频已存储，结合 status 判断可执行的操作。未启动 NOT_STARTED；排队 QUEUED；运行 RUNNING；有原文 READY；仅画面 IMAGE_ONLY；识别不完整 PARTIAL；失败 FAILED；取消 CANCELLED。
 
 POST /api/v1/search/visual?perVideo=3 使用与片段搜索相同的 JSON 请求，query 与可选 keyword 按画面文字子串匹配，不将 % 和 _ 当作通配符。支持作者、日期、分类过滤。按收藏日期倒序，limit 限制视频数（默认 10，最多 20），每个视频取最早的 1–10 个命中帧。match.sourceKind 为 OCR，startMs 是时间点，没有推断的 endMs 或语义分数。无需转写或向量索引。
+
+## 无语音视频进入本地语义索引
+
+V19 之后，听悟已完成、任务 ID 匹配但没有语句时记录真实时长。有视觉任务则进入 VISUAL_PENDING。启用 KNOWLEDGE_INDEX_ENABLED 后，索引队列在两路都结束时检查证据。至少有一帧含字母、中文或数字的 OCR 原文时，写入标明来源的摘录和 OCR 时间点向量，不合成语音字幕、章节、持续时长或 AI 总结。OCR 识别不保证正确，应对照原图核实。
+
+缺少可用证据时保留 TINGWU_NO_SPEECH，需人工补充；之后手动处理出有效画面文字可恢复。云任务失败、身份不符和网络异常均不当作无语音。本机制不自动回填 V19 以前的失败记录，也不增加付费模型调用。

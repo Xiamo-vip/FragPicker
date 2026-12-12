@@ -175,6 +175,105 @@ class TranscriptionWorkerIntegrationTest {
         verify(client, times(1)).create(any(), anyString());
         jdbc.update("DELETE FROM users WHERE id = ?", owner(item)); assertThat(count("fragment_transcriptions", item)).isZero(); assertThat(count("fragment_knowledge", item)).isZero();
     }
+    @Autowired com.fragpicker.knowledge.index.IndexStore index;
+    @Autowired VisualJobStore visual;
+    @Autowired com.fragpicker.knowledge.search.SearchMapper searchData;
+
+    private void silentResult(SubmissionResponse item) {
+        when(reader.read(any())).thenReturn(new TingwuResult("cloud-id", 4200, List.of(), null, List.of(), List.of()));
+        worker().runOnce();
+        due(item);
+        worker().runOnce();
+    }
+
+    private void finishFrame(SubmissionResponse item, String text) {
+        var lease = visual.claim().orElseThrow();
+        assertThat(lease.fragmentId()).isEqualTo(item.fragmentId());
+        String hash = "b".repeat(64);
+        var image = new StoredMedia("test-bucket", "users/" + lease.userId() + "/fragments/" + item.fragmentId()
+                + "/frame/" + hash, 100, hash, "image/jpeg");
+        var evidence = new com.fragpicker.integration.visual.VisualClient.Ocr(
+                com.fragpicker.integration.visual.VisualClient.Status.OK, "test", text, List.of());
+        assertThat(visual.complete(lease, List.of(new VisualJobStore.SavedFrame(2000, hash, image, evidence)))).isTrue();
+    }
+
+    @Test void ocrBeforeSilentResultBuildsRealLocalIndexWithoutInventingSpeech() {
+        var item = pending();
+        visual.enqueue(owner(item), item.fragmentId());
+        finishFrame(item, "数据透视表：按月份汇总销售额");
+        silentResult(item);
+        assertThat(stage(item)).isEqualTo("VISUAL_PENDING");
+        var local = new com.fragpicker.knowledge.embedding.LocalEmbeddingService();
+        assertThat(new com.fragpicker.knowledge.index.IndexWorker(index, local).runOnce()).isTrue();
+        assertThat(stage(item)).isEqualTo("READY");
+        assertThat(count("fragment_sentences", item)).isZero();
+        assertThat(count("fragment_key_points", item)).isZero();
+        assertThat(jdbc.queryForObject("SELECT duration_ms FROM fragment_knowledge WHERE fragment_id=?", Long.class,
+                item.fragmentId())).isEqualTo(4200L);
+        assertThat(jdbc.queryForObject("""
+            SELECT content FROM fragment_index_chunks WHERE fragment_id=? AND source_kind='OCR'
+            AND start_ms=2000 AND end_ms=2000 AND OCTET_LENGTH(embedding)=2048
+            """, String.class, item.fragmentId())).contains("数据透视表");
+        var search = new com.fragpicker.knowledge.search.SearchService(searchData, local,
+                new com.fragpicker.knowledge.search.SearchProperties(100000, Duration.ofSeconds(15), 0.40, 0.10), new ObjectMapper());
+        var question = new com.fragpicker.knowledge.search.SearchRequest("如何统计每个月的销售总额",
+                null, null, null, null, "汇总", 5);
+        var hit = search.segments(owner(item), question, 3).items().getFirst();
+        assertThat(hit.literalMatch()).isFalse();
+        assertThat(hit.semanticScore()).isGreaterThanOrEqualTo(0.40);
+        var match = hit.match();
+        assertThat(match.sourceKind()).isEqualTo("OCR");
+        assertThat(match.startMs()).isEqualTo(2000L);
+        assertThat(match.endMs()).isNull();
+        assertThat(index.claim()).isEmpty();
+    }
+
+    @Test void silenceBeforeVisualWaitsAndCancellationOrMissingEvidenceStaysExplicit() {
+        var item = pending();
+        visual.enqueue(owner(item), item.fragmentId());
+        silentResult(item);
+        assertThat(index.claim()).isEmpty();
+        assertThat(stage(item)).isEqualTo("VISUAL_PENDING");
+        assertThat(visual.cancel(owner(item), item.fragmentId())).isTrue();
+        assertThat(index.claim()).isEmpty();
+        assertThat(stage(item)).isEqualTo("FAILED");
+        assertThat(error(item)).isEqualTo("TINGWU_NO_SPEECH");
+        assertThat(count("fragment_knowledge", item)).isZero();
+        assertThat(visual.retry(owner(item), item.fragmentId())).isTrue();
+        finishFrame(item, "Python 列表推导式");
+        var lease = index.claim().orElseThrow();
+        assertThat(index.chunks(lease)).anyMatch(chunk -> "OCR".equals(chunk.kind()));
+        assertThat(count("fragment_knowledge", item)).isOne();
+        verify(client, times(1)).create(any(), anyString());
+    }
+
+    @Test void punctuationAloneDoesNotCreateVisualKnowledge() {
+        var item = pending();
+        visual.enqueue(owner(item), item.fragmentId());
+        silentResult(item);
+        finishFrame(item, " ... ? ");
+        assertThat(index.claim()).isEmpty();
+        assertThat(stage(item)).isEqualTo("FAILED");
+        assertThat(index.claim()).isEmpty();
+        assertThat(count("fragment_knowledge", item)).isZero();
+    }
+
+    @Test void unverifiedOrFailedTranscriptionCannotBeReclassifiedAsSilent() {
+        var item = pending();
+        visual.enqueue(owner(item), item.fragmentId());
+        finishFrame(item, "可靠画面信息");
+        worker().runOnce();
+        due(item);
+        var lease = store.claim().orElseThrow();
+        var wrong = new TingwuResult("another-task", 1000, List.of(), null, List.of(), List.of());
+        assertThatThrownBy(() -> store.noSpeech(lease, wrong)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> store.noSpeech(lease, result("cloud-id"))).isInstanceOf(IllegalArgumentException.class);
+        assertThat(store.fail(lease, "TINGWU_TASK_TIMEOUT", false)).isTrue();
+        assertThat(index.claim()).isEmpty();
+        assertThat(error(item)).isEqualTo("TINGWU_TASK_TIMEOUT");
+        assertThat(count("fragment_knowledge", item)).isZero();
+    }
+
     @Test void rejectsWrongResultTaskAndNoSpeechWithoutInventingKnowledge() {
         var item = pending(); worker().runOnce(); due(item); var lease = store.claim().orElseThrow();
         assertThatThrownBy(() -> store.complete(lease, result("another-task"))).isInstanceOf(IllegalArgumentException.class);

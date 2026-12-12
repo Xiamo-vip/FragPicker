@@ -78,7 +78,7 @@ public class SearchService {
                     finishVideo(top, candidates, scope.limit(), perVideo);
                     current = chunk.fragmentId();
                 }
-                if (perVideo > 0 && (chunk.startMs() == null || chunk.endMs() == null || chunk.endMs() <= chunk.startMs())) continue;
+                if (perVideo > 0 && (chunk.startMs() == null || chunk.endMs() == null || (chunk.endMs() <= chunk.startMs() && !"OCR".equals(chunk.sourceKind())))) continue;
                 float[] vector;
                 try { vector = VectorCodec.decode(chunk.embedding()); }
                 catch (IllegalArgumentException corrupt) { throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "SEARCH_INDEX_INVALID", "索引需要重新生成"); }
@@ -110,7 +110,7 @@ public class SearchService {
                 var chunk = ranked.chunk();
                 result.add(new SearchResponse.Hit(card.fragmentId(), card.title() == null || card.title().isBlank() ? "未命名视频" : card.title(), card.author(), card.businessDate(), card.summary(), categories,
                         card.video() ? media + "VIDEO" : null, card.cover() ? media + "COVER" : null, ranked.score(), ranked.cosine(), ranked.literal(),
-                        new SearchResponse.Match(chunk.ordinal(), chunk.sourceKind(), chunk.sourceOrdinal(), chunk.startMs(), chunk.endMs(), chunk.content()), card.introduction()));
+                        new SearchResponse.Match(chunk.ordinal(), chunk.sourceKind(), chunk.sourceOrdinal(), chunk.startMs(), "OCR".equals(chunk.sourceKind()) ? null : chunk.endMs(), chunk.content()), card.introduction()));
             }
         }
         checkDeadline(deadline); return new SearchResponse(result, scanned);
@@ -157,7 +157,8 @@ public class SearchService {
                 && right.startMs() >= left.endMs() && right.startMs() - left.endMs() <= 1000;
     }
     private static boolean overlaps(List<Ranked> selected, SearchChunk chunk) {
-        return selected.stream().anyMatch(r -> r.chunk().startMs() < chunk.endMs() && chunk.startMs() < r.chunk().endMs());
+        return selected.stream().anyMatch(r -> r.chunk().startMs().equals(chunk.startMs())
+                || (r.chunk().startMs() < chunk.endMs() && chunk.startMs() < r.chunk().endMs()));
     }
     private SearchScope validate(long userId, SearchRequest request) {
         if (userId < 1 || request == null) throw invalid();
