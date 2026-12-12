@@ -29,7 +29,8 @@ import kotlinx.coroutines.delay
 @Composable
 fun VideoPlayer(url: String, seekMs: Long, seekVersion: Int, onRefresh: () -> Unit, revision: Int = 0,
                 chapters: List<VideoChapter> = emptyList(), knownDurationMs: Long = 0,
-                clipStartMs: Long? = null, clipEndMs: Long? = null) {
+                clipStartMs: Long? = null, clipEndMs: Long? = null,
+                playOnSeek: Boolean = false, onMark: ((Long, Long) -> Unit)? = null) {
     var view by remember { mutableStateOf<VideoView?>(null) }
     var media by remember { mutableStateOf<MediaPlayer?>(null) }
     var prepared by remember(url, revision) { mutableStateOf(false) }
@@ -71,11 +72,14 @@ fun VideoPlayer(url: String, seekMs: Long, seekVersion: Int, onRefresh: () -> Un
     LaunchedEffect(url, revision) { playing = false; playerMessage = null }
     LaunchedEffect(seekVersion) {
         if (seekVersion > 0) {
-            autoStart = false
+            autoStart = playOnSeek && !prepared
             repeatClip = false
             // Preserve requested position while media metadata is still loading.
             position = seekMs.coerceIn(0, Int.MAX_VALUE.toLong())
-            if (prepared) seek(position)
+            if (prepared) {
+                seek(position)
+                if (playOnSeek && foreground) { view?.start(); playing = true }
+            }
         }
     }
     LaunchedEffect(playing, prepared, fullscreen, clipEnd, repeatClip) {
@@ -163,6 +167,13 @@ fun VideoPlayer(url: String, seekMs: Long, seekVersion: Int, onRefresh: () -> Un
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("${timestamp(position)} / ${timestamp(duration)}", style = MaterialTheme.typography.labelMedium, modifier = Modifier.testTag("video_time"))
+                if (onMark != null && !fullscreen && prepared && position < duration) {
+                    TextButton(onClick = {
+                        pause()
+                        repeatClip = false
+                        onMark(position, duration)
+                    }, modifier = Modifier.testTag("mark_position")) { Text("标记") }
+                }
                 TextButton(onClick = onRefresh) { Text("刷新播放地址") }
             }
             playerMessage?.let { Text(it, style = MaterialTheme.typography.labelSmall) }

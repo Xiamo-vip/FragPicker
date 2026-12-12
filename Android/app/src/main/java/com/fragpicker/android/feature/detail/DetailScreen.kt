@@ -25,6 +25,7 @@ import com.fragpicker.android.core.network.*
 import com.fragpicker.android.core.ui.SignedCover
 import com.fragpicker.android.core.ui.VideoDestination
 import org.json.JSONObject
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -37,7 +38,15 @@ fun DetailRoute(api: JsonApi, target: VideoDestination, onBack: () -> Unit, onDe
     val state by model.state.collectAsStateWithLifecycle()
     var seekMs by rememberSaveable(id) { mutableLongStateOf(target.startMs ?: 0L) }
     var seekVersion by rememberSaveable(id) { mutableIntStateOf(0) }
+    var marking by rememberSaveable(id) { mutableStateOf(false) }
+    var replay by rememberSaveable(id) { mutableIntStateOf(-1) }
+    var clipStart by rememberSaveable(id) { mutableStateOf(target.startMs) }
+    var clipEnd by rememberSaveable(id) { mutableStateOf(target.endMs) }
+    val list = androidx.compose.foundation.lazy.rememberLazyListState()
+    val scope = rememberCoroutineScope()
     var section by rememberSaveable(id) { mutableIntStateOf(0) }
+    if (marking) SegmentEditor(api, id, clipStart ?: 0, clipEnd ?: 0, null,
+        { marking = false }, { marking = false; section = 3; scope.launch { list.scrollToItem(0) } })
     val hasMedia = state.content?.optionalString("videoMediaPath") != null
     LaunchedEffect(target, hasMedia) {
         if (target.startMs != null && hasMedia && state.videoUrl == null) model.play()
@@ -50,7 +59,7 @@ fun DetailRoute(api: JsonApi, target: VideoDestination, onBack: () -> Unit, onDe
         com.fragpicker.android.feature.deletion.DeletionAction(api, id, onDeleted)
         IconButton(onClick = model::refresh, enabled = !state.loading) { Icon(Icons.Rounded.Refresh, "刷新内容") }
     }) }) { padding ->
-        LazyColumn(Modifier.fillMaxSize().padding(padding).testTag("detail_page"), contentPadding = PaddingValues(20.dp),
+        LazyColumn(Modifier.fillMaxSize().padding(padding).testTag("detail_page"), state = list, contentPadding = PaddingValues(20.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp)) {
             if (state.loading) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
             state.content?.let { content ->
@@ -73,7 +82,13 @@ fun DetailRoute(api: JsonApi, target: VideoDestination, onBack: () -> Unit, onDe
                 item {
                     val duration = content.optionalObject("knowledge")?.optLong("durationMs") ?: 0
                     state.videoUrl?.let { VideoPlayer(it, seekMs, seekVersion, model::play, state.videoRevision, state.chapters, duration,
-                        clipStartMs = target.startMs, clipEndMs = target.endMs) }
+                        clipStartMs = clipStart, clipEndMs = clipEnd, playOnSeek = replay == seekVersion, onMark = { position, length ->
+                            seekMs = position
+                            clipStart = position
+                            clipEnd = minOf(position + 15000, length)
+                            section = 0
+                            marking = true
+                        }) }
                         ?: Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             SignedCover(api, id, content.optionalString("coverMediaPath") != null, Modifier.fillMaxWidth().aspectRatio(16f / 9f))
                             Button(onClick = model::play, enabled = !state.mediaLoading && content.optionalString("videoMediaPath") != null,
@@ -96,7 +111,7 @@ fun DetailRoute(api: JsonApi, target: VideoDestination, onBack: () -> Unit, onDe
                 }
                 item {
                     PrimaryTabRow(selectedTabIndex = section) {
-                        listOf("概览", "章节", "原文").forEachIndexed { index, label -> Tab(selected = section == index,
+                        listOf("概览", "章节", "原文", "笔记").forEachIndexed { index, label -> Tab(selected = section == index,
                             onClick = { section = index }, text = { Text(label) }, modifier = Modifier.testTag("detail_tab_$index")) }
                     }
                 }
@@ -124,6 +139,18 @@ fun DetailRoute(api: JsonApi, target: VideoDestination, onBack: () -> Unit, onDe
                             else if (state.chapterCursor != null) TextButton(onClick = { model.loadChapters() }) { Text("加载其余章节") }
                             else if (state.chapters.isEmpty()) Text("暂无时间要点，可切换原文阅读。")
                             state.chapterError?.let { Text(it, color = MaterialTheme.colorScheme.error); TextButton(onClick = { model.loadChapters(first = true) }) { Text("重试章节") } }
+                        }
+                    }
+                    3 -> item {
+                        val duration = content.optionalObject("knowledge")?.optLong("durationMs") ?: 0
+                        val start = clipStart ?: seekMs
+                        val end = clipEnd ?: minOf(start + 15000, duration.takeIf { it > 0 } ?: Long.MAX_VALUE)
+                        SegmentNotes(api, id, start, end) { a, b ->
+                            clipStart = a
+                            clipEnd = b
+                            jump(a)
+                            replay = seekVersion
+                            scope.launch { list.scrollToItem(0) }
                         }
                     }
                     2 -> {

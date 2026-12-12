@@ -52,7 +52,12 @@ fun FragmentCard(api: JsonApi, item: JSONObject, onOpen: (Long) -> Unit, tagPref
                     modifier = Modifier.testTag("${tagPrefix}_intro_$id"))
             }
                 ?: Text("${statusLabel(item.optionalString("status"))} · 整理完成后显示摘要", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (target != null && onPlayMatch != null) SourceExcerpt(target, onPlayMatch)
+            if (target != null && onPlayMatch != null) {
+                SourceExcerpt(target, onPlayMatch)
+                if (target.startMs != null && target.endMs != null) {
+                    com.fragpicker.android.feature.detail.SaveSegmentButton(api, id, target.startMs, target.endMs)
+                }
+            }
             item.optJSONArray("categories")?.strings()?.takeIf { it.isNotEmpty() }?.let {
                 Text(it.take(3).joinToString(" · ") { category -> categoryLabel(category) }, style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
