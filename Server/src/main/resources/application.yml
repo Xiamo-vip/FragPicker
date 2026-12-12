@@ -89,6 +89,8 @@ fragpicker:
       max-task-age: ${TRANSCRIPTION_MAX_TASK_AGE:24h}
       max-failures: ${TRANSCRIPTION_MAX_FAILURES:8}
       retry-base-delay: ${TRANSCRIPTION_RETRY_BASE_DELAY:10s}
+    visual-worker:
+      enabled: ${VISUAL_WORKER_ENABLED:false}
     media-worker:
       enabled: ${MEDIA_WORKER_ENABLED:true}
       poll-delay: ${MEDIA_WORKER_POLL_DELAY:2s}

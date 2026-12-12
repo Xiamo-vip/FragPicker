@@ -43,3 +43,9 @@ python -m unittest -v test_frames test_ocr
 设置 VISUAL_CLIENT_ENABLED=true 后启用 VisualClient，配置 VISUAL_CLIENT_ENDPOINT 为内网服务根地址（默认 http://127.0.0.1:8091），与 Python 进程共享 MEDIA_WORKER_TOKEN。VISUAL_FRAME_LIMIT 默认 60，VISUAL_OCR_ENABLED 默认 true，VISUAL_CLIENT_TIMEOUT 默认 10m（读取超时）。跨主机部署请使用受信任的 HTTPS 内网入口。此开关只注册客户端，不触发历史视频处理。
 
 在仓库根目录运行 `python MediaWorker/test_java.py`，脚本使用随机令牌与回环端口启动临时服务，并调用 Maven 测试。需已安装 Java 21、OCR 依赖及测试中文字体。测试生成无声视频，通过 Java 上传并校验识别原文、帧时间和图像字节，不访问真实 OSS。
+
+## 新视频后台任务
+
+在 database 环境同时启用 OSS_ENABLED、VISUAL_CLIENT_ENABLED、VISUAL_WORKER_ENABLED，并启动 Python 服务。工作线程每五秒检查一次单并发队列。只有启用后的新媒体入库才自动创建任务，历史视频不会被批量处理。读取超时须不超过 13 分钟，默认 10 分钟。支持自包含 MP4，其他格式记录 VISUAL_FORMAT_UNSUPPORTED。任务结果在 visual_jobs 和 fragment_visual_frames 中，转写队列不等待推理结果。
+
+Windows 本地验证：配置好 MySQL 命令行工具后，在仓库根目录设置 $env:VISUAL_TEST_MYSQL='1'，运行 python MediaWorker/test_java.py。此模式启动临时 MySQL 和真实本机媒体服务，使用测试存储适配器，不需要云密钥。

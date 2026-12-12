@@ -243,6 +243,60 @@ class MediaWorkerIntegrationTest {
             } finally { client.shutdown(); }
         }
     }
+    @Autowired private com.fragpicker.ingestion.deletion.DeletionMapper visualDeletions;
+
+    @Autowired private MediaJobMapper mediaJobs;
+    @Autowired private FragmentRecordMapper fragmentRecords;
+    @Autowired private MediaWorkerProperties workerSettings;
+
+    @Test
+    @EnabledIfEnvironmentVariable(named="VISUAL_TEST_LOCAL", matches="1")
+    void visualWorkerWritesRealOcrAndLeavesSpeechQueueIntact() throws Exception {
+        var item = pending(false);
+        long id = item.fragmentId(), user = owner(item);
+        var lease = store.claim().orElseThrow();
+        assertThat(store.checkpoint(lease, MediaKind.VIDEO, uploaded(user, id, MediaKind.VIDEO))).isTrue();
+        var enabled = new MediaJobStore(mediaJobs, fragmentRecords, metadata, media, workerSettings,
+                visualDeletions, visual, true);
+        new TransactionTemplate(transactions).executeWithoutResult(tx -> {
+            assertThat(enabled.complete(lease)).isTrue();
+            assertThat(visual.status(user, id)).isEqualTo("QUEUED");
+            tx.setRollbackOnly();
+        });
+        assertThat(visual.status(user, id)).isNull();
+        new TransactionTemplate(transactions).executeWithoutResult(tx -> assertThat(enabled.complete(lease)).isTrue());
+        assertThat(visual.status(user, id)).isEqualTo("QUEUED");
+        var props = new com.fragpicker.integration.visual.VisualProperties(true,
+                URI.create(System.getenv("VISUAL_TEST_URL")), System.getenv("VISUAL_TEST_TOKEN"), 3, true,
+                Duration.ofSeconds(60));
+        var files = new MediaDownloadProperties(directory, 1000000, 1000000,
+                Duration.ofSeconds(1), Duration.ofSeconds(2), Duration.ofSeconds(5), 0);
+        when(storage.visualInput(eq(user), eq(id), anyString(), anyString(), anyLong(), eq(directory)))
+                .thenAnswer(call -> {
+                    Path source = Files.copy(Path.of(System.getenv("VISUAL_TEST_FILE")), directory.resolve("input.mp4"));
+                    return new DownloadedMedia(source, Files.size(source), "video/mp4");
+                });
+        when(storage.putFrame(eq(user), eq(id), any())).thenAnswer(call -> {
+            Path path = call.getArgument(2);
+            byte[] bytes = Files.readAllBytes(path);
+            String hash = HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(bytes));
+            assertThat(bytes.length).isGreaterThan(100);
+            return new StoredMedia("test-bucket", "users/" + user + "/fragments/" + id + "/frame/" + hash,
+                    bytes.length, hash, "image/jpeg");
+        });
+        try (var client = new VisualClient(props)) {
+            var pipeline = new VisualWorker(visual, media, client, storage, visualDeletions, files, props);
+            assertThat(pipeline.runOnce()).isTrue();
+            assertThat(pipeline.runOnce()).isFalse();
+        }
+        assertThat(visual.status(user, id)).isEqualTo("READY");
+        assertThat(stage(item)).isEqualTo("TRANSCRIPTION_PENDING");
+        assertThat(jdbc.queryForList("SELECT at_ms FROM fragment_visual_frames WHERE fragment_id=? ORDER BY at_ms",
+                Long.class, id)).containsExactly(0L, 2000L, 3000L);
+        assertThat(jdbc.queryForList("SELECT ocr_text FROM fragment_visual_frames WHERE fragment_id=? ORDER BY at_ms",
+                String.class, id)).containsExactly("知识检索", "知识复习", "print(12345)");
+    }
+
     @Autowired private VisualJobStore visual;
 
     private VisualJobStore.SavedFrame image(VisualJobStore.Lease lease, long ms, String text) {

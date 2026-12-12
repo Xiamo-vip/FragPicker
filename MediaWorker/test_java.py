@@ -36,6 +36,12 @@ def run():
             env = dict(os.environ, VISUAL_TEST_LOCAL="1", VISUAL_TEST_TOKEN=token,
                        VISUAL_TEST_URL=f"http://127.0.0.1:{sock.getsockname()[1]}",
                        VISUAL_TEST_FILE=str(Path(folder) / "silent.mp4"))
+            if os.getenv("VISUAL_TEST_MYSQL") == "1":
+                env["MAVEN_ARGS"] = (env.get("MAVEN_ARGS", "") +
+                    " -Dtest=MediaWorkerIntegrationTest,DeletionIntegrationTest,OssStorageContractTest,OssCleanupContractTest")
+                subprocess.run(["pwsh", "-NoProfile", "-File", "Server/scripts/Test-MySql.ps1"],
+                               cwd=root, env=env, check=True)
+                return
             wrapper = "mvnw.cmd" if os.name == "nt" else "mvnw"
             subprocess.run([str(root / "Server" / wrapper), "-B", "-ntp",
                             "-Dtest=VisualClientTest,OssStorageContractTest", "test"],

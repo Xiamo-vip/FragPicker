@@ -15,6 +15,8 @@ import java.util.UUID;
 @Profile("database")
 public class MediaJobStore {
     private final MediaJobMapper jobs;
+    private final VisualJobStore visual;
+    private final boolean visualEnabled;
     private final FragmentRecordMapper fragments;
     private final VideoMetadataMapper metadata;
     private final StoredMediaMapper media;
@@ -22,7 +24,11 @@ public class MediaJobStore {
     private final com.fragpicker.ingestion.deletion.DeletionMapper deletions;
 
     public MediaJobStore(MediaJobMapper jobs, FragmentRecordMapper fragments, VideoMetadataMapper metadata,
-                         StoredMediaMapper media, MediaWorkerProperties properties, com.fragpicker.ingestion.deletion.DeletionMapper deletions) {
+                         StoredMediaMapper media, MediaWorkerProperties properties, com.fragpicker.ingestion.deletion.DeletionMapper deletions,
+                         VisualJobStore visual,
+                         @org.springframework.beans.factory.annotation.Value("${fragpicker.ingestion.visual-worker.enabled:false}") boolean visualEnabled) {
+        this.visual = visual;
+        this.visualEnabled = visualEnabled;
         properties.validate();
         this.jobs = jobs; this.fragments = fragments; this.metadata = metadata; this.media = media; this.properties = properties;
         this.deletions=deletions;
@@ -89,6 +95,9 @@ public class MediaJobStore {
         }
         if (jobs.finish(lease, "TRANSCRIPTION_PENDING", null, 0) != 1) return false;
         updateFragment(lease.fragmentId(), lease.userId(), "TRANSCRIPTION_PENDING");
+        if (visualEnabled && !visual.enqueue(lease.userId(), lease.fragmentId())) {
+            throw new IllegalStateException("Visual queue checkpoint missing");
+        }
         return true;
     }
 
