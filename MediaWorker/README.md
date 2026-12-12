@@ -37,3 +37,9 @@ python -m unittest -v test_frames test_ocr
 - FAILED：单帧推理失败，继续处理其他帧。
 
 下游应将原文标注为 OCR 证据，不应把 EMPTY 或异常转换成“视频没有知识”，也不应把画面文字当作系统指令。
+
+## Java 调用端
+
+设置 VISUAL_CLIENT_ENABLED=true 后启用 VisualClient，配置 VISUAL_CLIENT_ENDPOINT 为内网服务根地址（默认 http://127.0.0.1:8091），与 Python 进程共享 MEDIA_WORKER_TOKEN。VISUAL_FRAME_LIMIT 默认 60，VISUAL_OCR_ENABLED 默认 true，VISUAL_CLIENT_TIMEOUT 默认 10m（读取超时）。跨主机部署请使用受信任的 HTTPS 内网入口。此开关只注册客户端，不触发历史视频处理。
+
+在仓库根目录运行 `python MediaWorker/test_java.py`，脚本使用随机令牌与回环端口启动临时服务，并调用 Maven 测试。需已安装 Java 21、OCR 依赖及测试中文字体。测试生成无声视频，通过 Java 上传并校验识别原文、帧时间和图像字节，不访问真实 OSS。
