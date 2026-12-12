@@ -3,6 +3,8 @@ package com.fragpicker.android
 import androidx.compose.material3.Text
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.test.platform.app.InstrumentationRegistry
 import com.fragpicker.android.feature.search.SearchScreen
 import com.fragpicker.android.core.theme.*
 import org.json.JSONObject
@@ -13,11 +15,41 @@ import org.junit.Test
 class SearchScreenTest {
     @get:Rule val ui = createComposeRule()
 
+    @Test fun expandsSeveralMatchesForOneVideoAndReturnsToVideoMode() {
+        val paths = mutableListOf<String>()
+        ui.setContent {
+            FragmentsPickerTheme(ThemeMode.LIGHT) {
+                SearchScreen({}, { path, request ->
+                    assertEquals("导数", request.getString("query"))
+                    paths.add(path)
+                    val count = when (path) {
+                        "/api/v1/search/segments?perVideo=3" -> 3
+                        "/api/v1/search/segments?perVideo=10" -> 4
+                        "/api/v1/fragments/search" -> 1
+                        else -> error(path)
+                    }
+                    List(count) { JSONObject().put("fragmentId", 42).put("match", JSONObject().put("chunkOrdinal", it)) }
+                }) { Text("证据" + it.getJSONObject("match").getInt("chunkOrdinal")) }
+            }
+        }
+        ui.onNodeWithTag("search_query").performTextInput("导数")
+        ui.onNodeWithTag("search_segments").performClick()
+        ui.onNodeWithTag("search_submit").performClick()
+        ui.onNodeWithText("1 条视频 · 3 个片段").assertExists()
+        ui.onNodeWithTag("search_more").performClick()
+        ui.onNodeWithText("1 条视频 · 4 个片段").assertExists()
+        ui.onNodeWithText("证据3").assertExists()
+        ui.onNodeWithTag("search_videos").performClick()
+        ui.onNodeWithText("最相关的 1 条视频", substring = true).assertExists()
+        ui.runOnIdle { assertEquals(3, paths.size) }
+    }
+
     @Test fun validatesFiltersThenShowsResultsAndEmptyState() {
         val requests = mutableListOf<JSONObject>()
         ui.setContent {
             FragmentsPickerTheme(ThemeMode.LIGHT) {
-                SearchScreen({}, { request ->
+                SearchScreen({}, { path, request ->
+                    assertEquals("/api/v1/fragments/search", path)
                     requests.add(request)
                     if (requests.size == 1) listOf(JSONObject().put("fragmentId", 17).put("title", "导数")) else emptyList()
                 }) { Text(it.getString("title")) }
@@ -45,5 +77,38 @@ class SearchScreenTest {
         tap("search_submit")
         ui.onNodeWithText("未找到相关视频", substring = true).assertExists()
         ui.onNodeWithText("导数").assertDoesNotExist()
+    }
+}
+
+class SearchDeviceIntegrationTest {
+    @get:Rule val ui = createAndroidComposeRule<MainActivity>()
+    @org.junit.After fun cleanup() = cleanupRealSession()
+
+    @Test fun searchesIndexedTranscriptWithoutChatService() {
+        val args = InstrumentationRegistry.getArguments()
+        org.junit.Assume.assumeTrue(args.getString("realBackend") == "true" && args.getString("knowledgeFixture") == "true")
+        fun waitFor(matcher: SemanticsMatcher) = ui.waitUntil(60_000) {
+            ui.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty()
+        }
+        waitFor(hasTestTag("login_username") and isEnabled())
+        ui.onNodeWithTag("login_username").performTextInput("android_fixture")
+        ui.onNodeWithTag("login_password").performTextInput("Android-fixture-123!")
+        ui.onNodeWithTag("login_submit").performScrollTo().performClick()
+        waitFor(hasTestTag("home_search"))
+        ui.onNodeWithTag("home_search").performClick()
+        ui.onNodeWithTag("search_query").performTextInput("导数")
+        ui.onNodeWithTag("search_segments").performClick()
+        ui.onNodeWithTag("search_submit").performClick()
+        waitFor(hasText("1 条视频 · ", substring = true))
+        ui.onNodeWithTag("search_list").performScrollToNode(hasText("导数与瞬时变化率课程"))
+        ui.onNodeWithText("其他人的秘密数学课程").assertDoesNotExist()
+        ui.onNodeWithTag("search_list").performScrollToNode(hasText("播放片段", substring = true))
+        ui.onAllNodesWithText("播放片段", substring = true).onFirst().performClick()
+        waitFor(hasTestTag("detail_page"))
+        ui.onNodeWithTag("detail_page").performScrollToNode(hasText("命中片段", substring = true))
+        ui.onNodeWithContentDescription("返回").performClick()
+        waitFor(hasText("1 条视频 · ", substring = true))
+        ui.onNodeWithTag("search_list").performScrollToNode(hasTestTag("search_segments"))
+        ui.onNodeWithTag("search_segments").assertIsSelected()
     }
 }

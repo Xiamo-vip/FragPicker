@@ -38,8 +38,8 @@ import java.util.Locale
 fun HomeRoute(api: JsonApi, user: UserProfile, onFeed: () -> Unit, onChat: () -> Unit, onHistory: () -> Unit, onOpen: (Long) -> Unit) {
     var searching by rememberSaveable(user.id) { mutableStateOf(false) }
     if (searching) {
-        SearchScreen(onBack = { searching = false }, search = { request ->
-            api.request("POST", "/api/v1/fragments/search", request).getJSONArray("items").objects()
+        SearchScreen(onBack = { searching = false }, search = { endpoint, request ->
+            api.request("POST", endpoint, request).getJSONArray("items").objects()
         }) { row -> FragmentCard(api, row, onOpen, "search_hit", LocalOpenVideo.current) }
         return
     }

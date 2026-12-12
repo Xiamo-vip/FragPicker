@@ -29,7 +29,7 @@ private val categories = listOf("LEARNING", "TECHNOLOGY", "LIFESTYLE", "HEALTH",
 @Composable
 fun SearchScreen(
     onBack: () -> Unit,
-    search: suspend (JSONObject) -> List<JSONObject>,
+    search: suspend (String, JSONObject) -> List<JSONObject>,
     result: @Composable (JSONObject) -> Unit
 ) {
     BackHandler(onBack = onBack)
@@ -41,6 +41,7 @@ fun SearchScreen(
     var to by rememberSaveable { mutableStateOf("") }
     var category by rememberSaveable { mutableStateOf<String?>(null) }
     var expanded by rememberSaveable { mutableStateOf(false) }
+    var perVideo by rememberSaveable { mutableIntStateOf(0) }
     var submitted by rememberSaveable { mutableStateOf<String?>(null) }
     var revision by remember { mutableIntStateOf(0) }
     var loading by remember { mutableStateOf(false) }
@@ -62,19 +63,21 @@ fun SearchScreen(
             else -> null
         }
         if (error != null) { submitted = null; hits = null; return }
+        if (perVideo > 0) perVideo = 3
         submitted = request
         expanded = false
         revision++
     }
 
     // Reissue only the last submitted query on return, never persist account results in a Bundle.
-    LaunchedEffect(submitted, revision) {
+    LaunchedEffect(submitted, revision, perVideo) {
         val body = submitted ?: return@LaunchedEffect
         loading = true
         hits = null
         error = null
         try {
-            hits = search(JSONObject(body))
+            val endpoint = if (perVideo == 0) "/api/v1/fragments/search" else "/api/v1/search/segments?perVideo=$perVideo"
+            hits = search(endpoint, JSONObject(body))
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
@@ -106,6 +109,14 @@ fun SearchScreen(
                         modifier = Modifier.testTag("search_submit")) { Text("搜索") }
                 }
             }
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    FilterChip(selected = perVideo == 0, onClick = { perVideo = 0 },
+                        label = { Text("按视频") }, modifier = Modifier.testTag("search_videos"))
+                    FilterChip(selected = perVideo > 0, onClick = { perVideo = 3 },
+                        label = { Text("按片段") }, modifier = Modifier.testTag("search_segments"))
+                }
+            }
             if (expanded) item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(keyword, { keyword = it.take(64) }, singleLine = true, label = { Text("必须包含的关键词") },
@@ -131,8 +142,24 @@ fun SearchScreen(
             if (submitted == null && error == null) item { Text("用自己的话描述视频，或添加原文关键词。不需要开启 AI 对话。") }
             if (submitted != null && request != submitted) item { Text("条件已变更，重新搜索后更新结果。") }
             hits?.let { rows ->
-                item { Text(if (rows.isEmpty()) "未找到相关视频，试试缩短描述或放宽筛选。" else "最相关的 ${rows.size} 条视频 · 最多 20 条") }
-                items(rows, key = { it.getLong("fragmentId") }) { row -> result(row) }
+                val counts = rows.groupingBy { it.getLong("fragmentId") }.eachCount()
+                item {
+                    Text(when {
+                        rows.isEmpty() && perVideo > 0 -> "未找到带时间的片段，切换到按视频搜索可查看摘要和笔记。"
+                        rows.isEmpty() -> "未找到相关视频，试试缩短描述或放宽筛选。"
+                        perVideo == 0 -> "最相关的 ${rows.size} 条视频 · 最多 20 条"
+                        else -> "${counts.size} 条视频 · ${rows.size} 个片段"
+                    })
+                    if (perVideo == 3 && counts.values.any { it == 3 }) {
+                        TextButton(onClick = { perVideo = 10 }, modifier = Modifier.testTag("search_more")) {
+                            Text("展开更多片段 · 每条视频最多 10 段")
+                        }
+                    }
+                }
+                items(rows, key = {
+                    val ordinal = it.optJSONObject("match")?.optInt("chunkOrdinal", -1) ?: -1
+                    "${it.getLong("fragmentId")}:$ordinal"
+                }) { row -> result(row) }
             }
         }
     }
