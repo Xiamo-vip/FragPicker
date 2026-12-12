@@ -3,6 +3,8 @@ package com.fragpicker.android
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.ui.Modifier
 import androidx.compose.runtime.*
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -36,6 +38,38 @@ class VideoPlayerTest {
         assertEquals(null, item.videoMatch().startMs)
     }
 
+    @Test fun followsCaptionsAcrossSilenceAndReloadsAfterLongSeek() {
+        val position = mutableLongStateOf(0L)
+        val requests = mutableListOf<Long>()
+        compose.setContent {
+            FragmentsPickerTheme(ThemeMode.LIGHT) { Column(Modifier.statusBarsPadding()) {
+                com.fragpicker.android.feature.detail.CaptionPanel(position.longValue, false, { at ->
+                    requests.add(at)
+                    val first = if (at >= 8000L) 8 else 0
+                    val rows = org.json.JSONArray()
+                    repeat(8) { i ->
+                        val n = first + i
+                        rows.put(JSONObject().put("ordinal", n).put("startMs", n * 1000)
+                            .put("endMs", n * 1000 + 800).put("text", "字幕$n"))
+                    }
+                    JSONObject().put("items", rows).put("nextMs", if (first == 0) 8000 else JSONObject.NULL)
+                }) { position.longValue = it }
+            } }
+        }
+        compose.onNodeWithTag("cue_0").assertIsSelected()
+        compose.onNodeWithTag("caption_next").performClick()
+        compose.onNodeWithTag("cue_1").assertIsSelected()
+        compose.onNodeWithTag("caption_previous").performClick()
+        compose.onNodeWithTag("cue_0").assertIsSelected()
+        compose.runOnIdle { position.longValue = 800L }
+        compose.onNodeWithTag("cue_0").assertIsNotSelected()
+        compose.runOnIdle { position.longValue = 6000L }
+        compose.onNodeWithTag("cue_6").assertIsDisplayed().assertIsSelected()
+        compose.runOnIdle { position.longValue = 12000L }
+        compose.onNodeWithTag("cue_12").assertIsDisplayed().assertIsSelected()
+        compose.runOnIdle { assertEquals(listOf(0L, 12000L), requests) }
+    }
+
     @Test fun opensTimedSourceAndLoopsLocalVideo() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val file = File(instrumentation.targetContext.cacheDir, "match-test.mp4")
@@ -47,13 +81,15 @@ class VideoPlayerTest {
                 var selected by remember { mutableStateOf<VideoDestination?>(null) }
                 FragmentsPickerTheme(ThemeMode.LIGHT) {
                     selected?.let {
-                        VideoPlayer(file.toURI().toString(), 0, 0, {}, clipStartMs = it.startMs, clipEndMs = it.endMs)
+                        VideoPlayer(file.toURI().toString(), 0, 0, {}, clipStartMs = it.startMs, clipEndMs = it.endMs,
+                            captions = { JSONObject("""{"items":[{"ordinal":0,"startMs":1000,"endMs":3000,"text":"切线"}]}""") })
                     } ?: SourceExcerpt(source) { selected = it }
                 }
             }
             compose.onNodeWithText("切线与变化率").assertIsDisplayed()
             compose.onNodeWithTag("play_match_7").performClick()
             compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("暂停").fetchSemanticsNodes().isNotEmpty() }
+            compose.waitUntil(8000) { compose.onAllNodes(hasTestTag("cue_0") and isSelected()).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithTag("repeat_clip").performClick().assertIsSelected()
             compose.waitUntil(6000) { compose.onAllNodesWithText("00:02 / 00:04").fetchSemanticsNodes().isNotEmpty() }
             compose.waitUntil(6000) { compose.onAllNodesWithText("00:01 / 00:04").fetchSemanticsNodes().isNotEmpty() }

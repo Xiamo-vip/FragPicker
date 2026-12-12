@@ -82,7 +82,9 @@ fun DetailRoute(api: JsonApi, target: VideoDestination, onBack: () -> Unit, onDe
                 item {
                     val duration = content.optionalObject("knowledge")?.optLong("durationMs") ?: 0
                     state.videoUrl?.let { VideoPlayer(it, seekMs, seekVersion, model::play, state.videoRevision, state.chapters, duration,
-                        clipStartMs = clipStart, clipEndMs = clipEnd, playOnSeek = replay == seekVersion, onMark = { position, length ->
+                        clipStartMs = clipStart, clipEndMs = clipEnd, playOnSeek = replay == seekVersion,
+                        captions = { at -> api.request("GET", "/api/v1/fragments/$id/transcript/window?atMs=$at") },
+                        onMark = { position, length ->
                             seekMs = position
                             clipStart = position
                             clipEnd = minOf(position + 15000, length)

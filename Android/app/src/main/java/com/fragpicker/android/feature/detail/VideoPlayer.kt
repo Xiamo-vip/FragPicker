@@ -30,7 +30,8 @@ import kotlinx.coroutines.delay
 fun VideoPlayer(url: String, seekMs: Long, seekVersion: Int, onRefresh: () -> Unit, revision: Int = 0,
                 chapters: List<VideoChapter> = emptyList(), knownDurationMs: Long = 0,
                 clipStartMs: Long? = null, clipEndMs: Long? = null,
-                playOnSeek: Boolean = false, onMark: ((Long, Long) -> Unit)? = null) {
+                playOnSeek: Boolean = false, captions: (suspend (Long) -> org.json.JSONObject)? = null,
+                onMark: ((Long, Long) -> Unit)? = null) {
     var view by remember { mutableStateOf<VideoView?>(null) }
     var media by remember { mutableStateOf<MediaPlayer?>(null) }
     var prepared by remember(url, revision) { mutableStateOf(false) }
@@ -45,6 +46,7 @@ fun VideoPlayer(url: String, seekMs: Long, seekVersion: Int, onRefresh: () -> Un
     var fullscreen by rememberSaveable { mutableStateOf(false) }
     var foreground by remember { mutableStateOf(true) }
     var playerMessage by remember { mutableStateOf<String?>(null) }
+    val latestClipStart by rememberUpdatedState(clipStartMs)
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val clipEnd = clipEndMs?.coerceAtMost(duration)?.takeIf { clipStartMs != null && it > clipStartMs }
     fun seek(value: Long) {
@@ -107,8 +109,9 @@ fun VideoPlayer(url: String, seekMs: Long, seekVersion: Int, onRefresh: () -> Un
                     }
                     setOnCompletionListener { player ->
                         if (view !== this || !playing) return@setOnCompletionListener
-                        if (repeatClip && foreground && clipStartMs != null && clipStartMs < duration) {
-                            player.seekTo(clipStartMs, MediaPlayer.SEEK_CLOSEST)
+                        val loopStart = latestClipStart
+                        if (repeatClip && foreground && loopStart != null && loopStart < duration) {
+                            player.seekTo(loopStart, MediaPlayer.SEEK_CLOSEST)
                             start()
                             playing = true
                         } else { playing = false; position = duration }
@@ -175,6 +178,13 @@ fun VideoPlayer(url: String, seekMs: Long, seekVersion: Int, onRefresh: () -> Un
                     }, modifier = Modifier.testTag("mark_position")) { Text("标记") }
                 }
                 TextButton(onClick = onRefresh) { Text("刷新播放地址") }
+            }
+            if (captions != null && prepared && !failed) {
+                CaptionPanel(position, fullscreen, captions) { time ->
+                    repeatClip = false
+                    position = time.coerceIn(0, duration)
+                    media?.seekTo(position, MediaPlayer.SEEK_CLOSEST)
+                }
             }
             playerMessage?.let { Text(it, style = MaterialTheme.typography.labelSmall) }
         }
