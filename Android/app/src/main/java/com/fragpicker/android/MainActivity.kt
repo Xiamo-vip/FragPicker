@@ -83,7 +83,7 @@ class MainActivity : ComponentActivity() {
                                 { navigate(com.fragpicker.android.core.ui.Destination.HISTORY) }, LocalOpenFragment.current)
                         },
                         openFeedRequest = incomingShare?.getString("id"),
-                        detail = { id, back -> DetailRoute(JsonApi(authRepository, account.user!!.id), id, back,
+                        detail = { target, back -> DetailRoute(JsonApi(authRepository, account.user!!.id), target, back,
                             com.fragpicker.android.core.ui.LocalFragmentDeleted.current) },
                         history = { HistoryRoute(JsonApi(authRepository, account.user!!.id), LocalOpenFragment.current) },
                         chat = { ChatRoute(JsonApi(authRepository, account.user!!.id), LocalOpenFragment.current) },

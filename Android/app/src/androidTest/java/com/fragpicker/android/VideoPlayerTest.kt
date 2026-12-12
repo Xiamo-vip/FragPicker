@@ -14,9 +14,53 @@ import androidx.compose.ui.semantics.SemanticsActions
 import org.junit.Rule
 import org.junit.Test
 import java.io.File
+import com.fragpicker.android.core.ui.SourceExcerpt
+import com.fragpicker.android.core.ui.videoMatch
+import com.fragpicker.android.core.ui.VideoDestination
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
 
 class VideoPlayerTest {
     @get:Rule val compose = createComposeRule()
+    @Test fun handlesLegacyAndIncompleteSources() {
+        val item = JSONObject().put("fragmentId", 7L)
+        assertEquals(VideoDestination(7), item.videoMatch())
+        val match = JSONObject().put("text", "原文").put("startMs", 0).put("endMs", 2000)
+        item.put("match", match)
+        assertEquals(null, item.videoMatch().startMs)
+        item.put("videoMediaPath", "/video")
+        assertEquals(VideoDestination(7, 0, 2000, "原文"), item.videoMatch())
+        match.put("endMs", 0)
+        assertEquals(null, item.videoMatch().endMs)
+        match.put("startMs", JSONObject.NULL)
+        assertEquals(null, item.videoMatch().startMs)
+    }
+
+    @Test fun opensTimedSourceAndLoopsLocalVideo() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val file = File(instrumentation.targetContext.cacheDir, "match-test.mp4")
+        instrumentation.context.assets.open("player-test.mp4").use { input -> file.outputStream().use { input.copyTo(it) } }
+        val source = JSONObject("""{"fragmentId":7,"videoMediaPath":"/video",
+            "match":{"startMs":1000,"endMs":2500,"text":"切线与变化率"}}""").videoMatch()
+        try {
+            compose.setContent {
+                var selected by remember { mutableStateOf<VideoDestination?>(null) }
+                FragmentsPickerTheme(ThemeMode.LIGHT) {
+                    selected?.let {
+                        VideoPlayer(file.toURI().toString(), 0, 0, {}, clipStartMs = it.startMs, clipEndMs = it.endMs)
+                    } ?: SourceExcerpt(source) { selected = it }
+                }
+            }
+            compose.onNodeWithText("切线与变化率").assertIsDisplayed()
+            compose.onNodeWithTag("play_match_7").performClick()
+            compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("暂停").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithTag("repeat_clip").performClick().assertIsSelected()
+            compose.waitUntil(6000) { compose.onAllNodesWithText("00:02 / 00:04").fetchSemanticsNodes().isNotEmpty() }
+            compose.waitUntil(6000) { compose.onAllNodesWithText("00:01 / 00:04").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithTag("video_toggle").performClick()
+        } finally { file.delete() }
+    }
+
     @Test fun decodesSelfGeneratedVideoPlaysPausesAndSeeks() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val file = File(instrumentation.targetContext.cacheDir, "player-test.mp4")

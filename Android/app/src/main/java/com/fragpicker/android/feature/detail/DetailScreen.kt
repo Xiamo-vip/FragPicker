@@ -23,19 +23,25 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.fragpicker.android.core.network.*
 import com.fragpicker.android.core.ui.SignedCover
+import com.fragpicker.android.core.ui.VideoDestination
 import org.json.JSONObject
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun DetailRoute(api: JsonApi, id: Long, onBack: () -> Unit, onDeleted: () -> Unit = onBack) {
+fun DetailRoute(api: JsonApi, target: VideoDestination, onBack: () -> Unit, onDeleted: () -> Unit = onBack) {
+    val id = target.fragmentId
     val store = remember(id, api.userId) { ViewModelStore() }
     val owner = remember(store) { object : ViewModelStoreOwner { override val viewModelStore = store } }
     DisposableEffect(store) { onDispose { store.clear() } }
     val model: DetailViewModel = viewModel(viewModelStoreOwner = owner, factory = viewModelFactory { initializer { DetailViewModel(api, id) } })
     val state by model.state.collectAsStateWithLifecycle()
-    var seekMs by rememberSaveable(id) { mutableLongStateOf(0) }
+    var seekMs by rememberSaveable(id) { mutableLongStateOf(target.startMs ?: 0L) }
     var seekVersion by rememberSaveable(id) { mutableIntStateOf(0) }
     var section by rememberSaveable(id) { mutableIntStateOf(0) }
+    val hasMedia = state.content?.optionalString("videoMediaPath") != null
+    LaunchedEffect(target, hasMedia) {
+        if (target.startMs != null && hasMedia && state.videoUrl == null) model.play()
+    }
     val uriHandler = LocalUriHandler.current
     fun jump(time: Long) { seekMs = time; seekVersion++; if (state.videoUrl == null) model.play() }
     Scaffold(containerColor = androidx.compose.ui.graphics.Color.Transparent, topBar = { TopAppBar(title = { Text("内容详情") }, navigationIcon = {
@@ -66,7 +72,8 @@ fun DetailRoute(api: JsonApi, id: Long, onBack: () -> Unit, onDeleted: () -> Uni
                 }
                 item {
                     val duration = content.optionalObject("knowledge")?.optLong("durationMs") ?: 0
-                    state.videoUrl?.let { VideoPlayer(it, seekMs, seekVersion, model::play, state.videoRevision, state.chapters, duration) }
+                    state.videoUrl?.let { VideoPlayer(it, seekMs, seekVersion, model::play, state.videoRevision, state.chapters, duration,
+                        clipStartMs = target.startMs, clipEndMs = target.endMs) }
                         ?: Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             SignedCover(api, id, content.optionalString("coverMediaPath") != null, Modifier.fillMaxWidth().aspectRatio(16f / 9f))
                             Button(onClick = model::play, enabled = !state.mediaLoading && content.optionalString("videoMediaPath") != null,
@@ -76,6 +83,16 @@ fun DetailRoute(api: JsonApi, id: Long, onBack: () -> Unit, onDeleted: () -> Uni
                                 Text("点击分段进度条跳转，章节内可查看时间概括。", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
+                }
+                target.highlightText?.let { text ->
+                    item {
+                        Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.secondaryContainer) {
+                            Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                                Text("命中片段 · " + timestamp(target.startMs ?: 0), style = MaterialTheme.typography.labelLarge)
+                                SelectionContainer { Text(text) }
+                            }
+                        }
+                    }
                 }
                 item {
                     PrimaryTabRow(selectedTabIndex = section) {

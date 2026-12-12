@@ -103,7 +103,7 @@ fun ChatRoute(api: JsonApi, onOpen: (Long) -> Unit) {
                     if (turn.getString("state") == "COMPLETED") {
                         MarkdownText(turn.optionalString("answer") ?: "回答已保存。", Modifier.testTag("chat_answer_${turn.getLong("turnId")}"))
                         if (turn.optBoolean("contextTruncated")) Text("本次对话仅包含部分较早上下文。", style = MaterialTheme.typography.labelSmall)
-                        turn.optJSONArray("cards")?.objects()?.forEach { FragmentCard(api, it, onOpen) }
+                        turn.optJSONArray("cards")?.objects()?.forEach { FragmentCard(api, it, onOpen, onPlayMatch = LocalOpenVideo.current) }
                     } else if (turn.getString("state") == "FAILED") {
                         Text(chatError(turn.optString("errorCode")), color = MaterialTheme.colorScheme.error)
                         TextButton(onClick = { question = turn.getString("question") }, enabled = !state.busy && state.pending == null) { Text("再次提问") }

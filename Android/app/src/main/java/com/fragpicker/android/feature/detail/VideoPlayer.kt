@@ -28,13 +28,16 @@ import kotlinx.coroutines.delay
 
 @Composable
 fun VideoPlayer(url: String, seekMs: Long, seekVersion: Int, onRefresh: () -> Unit, revision: Int = 0,
-                chapters: List<VideoChapter> = emptyList(), knownDurationMs: Long = 0) {
+                chapters: List<VideoChapter> = emptyList(), knownDurationMs: Long = 0,
+                clipStartMs: Long? = null, clipEndMs: Long? = null) {
     var view by remember { mutableStateOf<VideoView?>(null) }
     var media by remember { mutableStateOf<MediaPlayer?>(null) }
     var prepared by remember(url, revision) { mutableStateOf(false) }
     var failed by remember(url, revision) { mutableStateOf(false) }
     var playing by remember { mutableStateOf(false) }
-    var position by rememberSaveable { mutableLongStateOf(0) }
+    var autoStart by rememberSaveable { mutableStateOf(clipStartMs != null) }
+    var repeatClip by rememberSaveable { mutableStateOf(false) }
+    var position by rememberSaveable { mutableLongStateOf(clipStartMs ?: 0L) }
     var duration by remember(url, revision) { mutableLongStateOf(knownDurationMs) }
     var speed by rememberSaveable { mutableFloatStateOf(1f) }
     var speedMenu by remember { mutableStateOf(false) }
@@ -42,11 +45,17 @@ fun VideoPlayer(url: String, seekMs: Long, seekVersion: Int, onRefresh: () -> Un
     var foreground by remember { mutableStateOf(true) }
     var playerMessage by remember { mutableStateOf<String?>(null) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val clipEnd = clipEndMs?.coerceAtMost(duration)?.takeIf { clipStartMs != null && it > clipStartMs }
     fun seek(value: Long) {
         position = value.coerceIn(0, duration.coerceAtLeast(0)).coerceAtMost(Int.MAX_VALUE.toLong())
-        if (prepared) view?.seekTo(position.toInt())
+        if (repeatClip && clipStartMs != null && clipEnd != null && position !in clipStartMs until clipEnd) repeatClip = false
+        if (prepared) {
+            if (clipStartMs == null) view?.seekTo(position.toInt())
+            else media?.seekTo(position, MediaPlayer.SEEK_CLOSEST)
+        }
     }
     fun pause() {
+        autoStart = false
         if (prepared) { position = view?.currentPosition?.toLong() ?: position; view?.pause() }
         playing = false
     }
@@ -62,13 +71,19 @@ fun VideoPlayer(url: String, seekMs: Long, seekVersion: Int, onRefresh: () -> Un
     LaunchedEffect(url, revision) { playing = false; playerMessage = null }
     LaunchedEffect(seekVersion) {
         if (seekVersion > 0) {
+            autoStart = false
+            repeatClip = false
             // Preserve requested position while media metadata is still loading.
             position = seekMs.coerceIn(0, Int.MAX_VALUE.toLong())
             if (prepared) seek(position)
         }
     }
-    LaunchedEffect(playing, prepared, fullscreen) {
-        while (playing && prepared && foreground) { position = view?.currentPosition?.toLong() ?: position; delay(250) }
+    LaunchedEffect(playing, prepared, fullscreen, clipEnd, repeatClip) {
+        while (playing && prepared && foreground) {
+            position = view?.currentPosition?.toLong() ?: position
+            if (repeatClip && clipEnd != null && clipStartMs != null && position >= clipEnd) seek(clipStartMs)
+            delay(if (repeatClip) 60 else 250)
+        }
     }
     val content: @Composable () -> Unit = {
         Column(Modifier.then(if (fullscreen) Modifier.fillMaxSize().padding(16.dp) else Modifier.fillMaxWidth()),
@@ -80,10 +95,20 @@ fun VideoPlayer(url: String, seekMs: Long, seekVersion: Int, onRefresh: () -> Un
                         if (view !== this) return@setOnPreparedListener
                         media = player; prepared = true; failed = false
                         duration = player.duration.toLong().coerceAtLeast(0)
-                        position = position.coerceIn(0, duration)
-                        seekTo(position.toInt())
+                        val shouldPlay = autoStart && foreground && duration > 0
+                        autoStart = false
+                        position = position.coerceIn(0, if (shouldPlay) duration - 1 else duration)
+                        if (clipStartMs == null) seekTo(position.toInt()) else player.seekTo(position, MediaPlayer.SEEK_CLOSEST)
+                        if (shouldPlay) { start(); playing = true }
                     }
-                    setOnCompletionListener { playing = false; position = duration }
+                    setOnCompletionListener { player ->
+                        if (view !== this || !playing) return@setOnCompletionListener
+                        if (repeatClip && foreground && clipStartMs != null && clipStartMs < duration) {
+                            player.seekTo(clipStartMs, MediaPlayer.SEEK_CLOSEST)
+                            start()
+                            playing = true
+                        } else { playing = false; position = duration }
+                    }
                     setOnErrorListener { _, _, _ -> failed = true; prepared = false; playing = false; true }
                     // Signed OSS media receives no backend Authorization header.
                     setVideoURI(Uri.parse(url))
@@ -98,6 +123,13 @@ fun VideoPlayer(url: String, seekMs: Long, seekVersion: Int, onRefresh: () -> Un
             if (failed) Text("视频暂时无法播放，请刷新地址重试。", color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("video_error"))
             else if (!prepared) LinearProgressIndicator(Modifier.fillMaxWidth())
             ChapterProgress(position, duration, chapters, prepared, ::seek)
+            if (prepared && clipStartMs != null && clipEnd != null) {
+                FilterChip(selected = repeatClip, onClick = {
+                    repeatClip = !repeatClip
+                    if (repeatClip) seek(clipStartMs)
+                }, label = { Text("循环片段 · ${timestamp(clipStartMs)} – ${timestamp(clipEnd)}") },
+                    modifier = Modifier.testTag("repeat_clip"))
+            }
             val current = timelineChapters(chapters, duration).lastOrNull { it.startMs <= position }
             current?.let {
                 Text("${timestamp(it.startMs)}  ${it.text}", style = MaterialTheme.typography.labelLarge, maxLines = 2,
