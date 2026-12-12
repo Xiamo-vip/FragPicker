@@ -117,6 +117,40 @@ class SearchIntegrationTest {
         float[] unit = new float[512]; unit[0] = 1; jdbc.update("UPDATE fragment_index_chunks SET embedding = ? WHERE fragment_id = ?", VectorCodec.encode(unit), item.fragmentId());
         assertThat(post(owner, Map.of("query", "导数")).getStatusCode()).isEqualTo(HttpStatus.OK);
     }
+    @Test void searchesDistinctTimedEvidenceAcrossPagesAndExcludesForeignVideos() {
+        var user = login();
+        var video = pending(user, "知识", "讲义", "甲", "LEARNING");
+        ready(video, 261, "导数");
+        long id = video.fragmentId();
+        jdbc.update("UPDATE fragment_index_chunks SET start_ms = NULL, end_ms = NULL, source_kind = 'SUMMARY' WHERE fragment_id = ? AND ordinal < 255", id);
+        long[] starts = {0, 1200, 1500, 6000, 10000, 14000};
+        for (int i = 0; i < starts.length; i++) {
+            jdbc.update("UPDATE fragment_index_chunks SET start_ms=?, end_ms=?, content=? WHERE fragment_id=? AND ordinal=?",
+                    starts[i], starts[i] + 1000, "导数" + i, id, 255 + i);
+        }
+        var other = login();
+        ready(pending(other, "知识", "其他用户", "乙", "LEARNING"), 1, "导数");
+        var headers = new HttpHeaders();
+        headers.setBearerAuth(user.token());
+        var body = new HttpEntity<>(Map.of("query", "导数"), headers);
+        String url = "/api/v1/search/segments";
+        var response = http.postForEntity(url, body, JsonNode.class);
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(response.getHeaders().getCacheControl()).contains("no-store");
+        var results = response.getBody().path("items");
+        assertThat(results).hasSize(3);
+        for (var row : results) assertThat(row.path("fragmentId").asLong()).isEqualTo(id);
+        var match = results.get(0).path("match");
+        assertThat(match.path("startMs").asLong()).isZero();
+        assertThat(match.path("endMs").asLong()).isEqualTo(2200);
+        assertThat(match.path("text").asText()).isEqualTo("导数0 导数1");
+        assertThat(results.get(1).path("match").path("startMs").asLong()).isEqualTo(6000);
+        assertThat(http.postForEntity(url + "?perVideo=10", body, JsonNode.class).getBody().path("items")).hasSize(4);
+        assertThat(http.postForEntity(url + "?perVideo=11", body, JsonNode.class).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(http.postForEntity(url, Map.of("query", "导数"), JsonNode.class).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(post(user, Map.of("query", "导数")).getBody().path("items")).hasSize(1);
+    }
+
     private SubmissionResponse pending(Account owner, String summary, String title, String author, String category) {
         var item = submissions.submit(owner.id(), UUID.randomUUID().toString(), new SubmissionRequest("https://b23.tv/" + UUID.randomUUID() + "/", null));
         jdbc.update("UPDATE ingestion_jobs SET stage = 'INDEX_PENDING' WHERE id = ?", item.jobId()); jdbc.update("UPDATE fragments SET status = 'INDEX_PENDING' WHERE id = ?", item.fragmentId());

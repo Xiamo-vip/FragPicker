@@ -25,43 +25,61 @@ public class SearchService {
         properties.validate(); this.data = data; this.embeddings = embeddings; this.properties = properties; this.json = json;
     }
     public SearchResponse search(long userId, SearchRequest request) {
+        return execute(userId, request, 0);
+    }
+    public SearchResponse segments(long userId, SearchRequest request, int perVideo) {
+        if (perVideo < 1 || perVideo > 10) throw invalid();
+        return execute(userId, request, perVideo);
+    }
+    private SearchResponse execute(long userId, SearchRequest request, int perVideo) {
         var scope = validate(userId, request);
         if (!active.tryAcquire()) throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "SEARCH_BUSY", "搜索正在处理，请稍后重试");
-        try { return retrieve(scope); }
+        try { return retrieve(scope, perVideo); }
         catch (ApiException known) { throw known; }
         catch (Exception failure) { throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "SEARCH_UNAVAILABLE", "搜索暂时不可用，请稍后重试"); }
         finally { active.release(); }
     }
-    private SearchResponse retrieve(SearchScope scope) {
+    private SearchResponse retrieve(SearchScope scope, int perVideo) {
         long deadline = System.nanoTime() + properties.timeout().toNanos();
         long count = data.countChunks(scope, LocalEmbeddingService.MODEL_ID, UnicodeChunker.VERSION);
         checkDeadline(deadline);
         if (count == 0) return new SearchResponse(List.of(), 0);
         if (count > properties.maxChunks()) throw tooLarge();
         float[] query = embeddings.embedQuery(scope.query()).vector(); VectorCodec.encode(query);
-        var top = new PriorityQueue<Ranked>(ORDER); Ranked best = null; long current = -1, afterFragment = 0; int afterOrdinal = -1, scanned = 0;
+        var top = new PriorityQueue<List<Ranked>>(Comparator.comparing(List::getFirst, ORDER));
+        var candidates = new ArrayList<Ranked>();
+        long current = -1, afterFragment = 0; int afterOrdinal = -1, scanned = 0;
         while (true) {
             checkDeadline(deadline);
             var page = data.page(scope, LocalEmbeddingService.MODEL_ID, UnicodeChunker.VERSION, afterFragment, afterOrdinal, PAGE_SIZE);
             if (page.isEmpty()) break;
             for (var chunk : page) {
                 if (++scanned > properties.maxChunks()) throw tooLarge();
-                if (current != chunk.fragmentId()) { offer(top, best, scope.limit()); best = null; current = chunk.fragmentId(); }
+                if (current != chunk.fragmentId()) {
+                    finishVideo(top, candidates, scope.limit(), perVideo);
+                    current = chunk.fragmentId();
+                }
+                if (perVideo > 0 && (chunk.startMs() == null || chunk.endMs() == null || chunk.endMs() <= chunk.startMs())) continue;
                 float[] vector;
                 try { vector = VectorCodec.decode(chunk.embedding()); }
                 catch (IllegalArgumentException corrupt) { throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "SEARCH_INDEX_INVALID", "索引需要重新生成"); }
                 double cosine = 0; for (int i = 0; i < query.length; i++) cosine += (double) query[i] * vector[i]; cosine = Math.max(-1, Math.min(1, cosine));
                 boolean literal = chunk.content().toLowerCase(Locale.ROOT).contains(scope.query().toLowerCase(Locale.ROOT));
                 if (cosine < properties.minSimilarity() && !literal) continue;
-                var ranked = new Ranked(chunk, Math.min(1, Math.max(0, cosine) + (literal ? properties.literalBoost() : 0)), cosine, literal);
-                if (best == null || ranked.score() > best.score()) best = ranked;
+                // Keep no embedding buffers after scoring a page.
+                var evidence = new SearchChunk(chunk.fragmentId(), chunk.ordinal(), chunk.sourceKind(), chunk.sourceOrdinal(),
+                        chunk.startMs(), chunk.endMs(), chunk.content(), null);
+                var ranked = new Ranked(evidence, Math.min(1, Math.max(0, cosine) + (literal ? properties.literalBoost() : 0)), cosine, literal);
+                if (perVideo > 0 || candidates.isEmpty()) candidates.add(ranked);
+                else if (ranked.score() > candidates.getFirst().score()) candidates.set(0, ranked);
             }
             var last = page.getLast(); afterFragment = last.fragmentId(); afterOrdinal = last.ordinal();
         }
-        offer(top, best, scope.limit()); var result = new ArrayList<SearchResponse.Hit>();
-        for (var ranked : top.stream().sorted(ORDER.reversed()).toList()) {
-            checkDeadline(deadline); var chunk = ranked.chunk();
-            var card = data.card(scope, LocalEmbeddingService.MODEL_ID, UnicodeChunker.VERSION, chunk.fragmentId());
+        finishVideo(top, candidates, scope.limit(), perVideo);
+        var result = new ArrayList<SearchResponse.Hit>();
+        for (var group : top.stream().sorted(top.comparator().reversed()).toList()) {
+            checkDeadline(deadline);
+            var card = data.card(scope, LocalEmbeddingService.MODEL_ID, UnicodeChunker.VERSION, group.getFirst().chunk().fragmentId());
             if (card == null) continue; // Deletion or state/filter changes during this search.
             List<Category> categories;
             try {
@@ -69,14 +87,58 @@ public class SearchService {
                 categories = new ArrayList<>(); for (var node : nodes) { if (!node.isTextual()) throw new IllegalArgumentException(); categories.add(Category.valueOf(node.asText())); }
             } catch (Exception corrupt) { throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "SEARCH_INDEX_INVALID", "索引需要重新生成"); }
             String media = "/api/v1/fragments/" + card.fragmentId() + "/media?kind=";
-            result.add(new SearchResponse.Hit(card.fragmentId(), card.title() == null || card.title().isBlank() ? "未命名视频" : card.title(), card.author(), card.businessDate(), card.summary(), categories,
-                    card.video() ? media + "VIDEO" : null, card.cover() ? media + "COVER" : null, ranked.score(), ranked.cosine(), ranked.literal(),
-                    new SearchResponse.Match(chunk.ordinal(), chunk.sourceKind(), chunk.sourceOrdinal(), chunk.startMs(), chunk.endMs(), chunk.content()), card.introduction()));
+            for (var ranked : group) {
+                var chunk = ranked.chunk();
+                result.add(new SearchResponse.Hit(card.fragmentId(), card.title() == null || card.title().isBlank() ? "未命名视频" : card.title(), card.author(), card.businessDate(), card.summary(), categories,
+                        card.video() ? media + "VIDEO" : null, card.cover() ? media + "COVER" : null, ranked.score(), ranked.cosine(), ranked.literal(),
+                        new SearchResponse.Match(chunk.ordinal(), chunk.sourceKind(), chunk.sourceOrdinal(), chunk.startMs(), chunk.endMs(), chunk.content()), card.introduction()));
+            }
         }
         checkDeadline(deadline); return new SearchResponse(result, scanned);
     }
-    private void offer(PriorityQueue<Ranked> heap, Ranked item, int limit) {
-        if (item == null) return; heap.offer(item); if (heap.size() > limit) heap.poll();
+    private static void finishVideo(PriorityQueue<List<Ranked>> top, List<Ranked> candidates, int limit, int perVideo) {
+        if (candidates.isEmpty()) return;
+        top.offer(perVideo == 0 ? List.of(candidates.getFirst()) : distinctIntervals(candidates, perVideo));
+        if (top.size() > limit) top.poll();
+        candidates.clear();
+    }
+
+    // Select by relevance, extending a transcript hit only with adjacent matching sentences.
+    // A broad chapter must not swallow higher-ranked, more precise transcript hits.
+    private static List<Ranked> distinctIntervals(List<Ranked> hits, int count) {
+        var ordered = new ArrayList<>(hits);
+        ordered.sort(ORDER.reversed().thenComparingInt(r -> r.chunk().ordinal()));
+        var selected = new ArrayList<Ranked>();
+        var byOrdinal = new HashMap<Integer, SearchChunk>();
+        for (var hit : hits) byOrdinal.put(hit.chunk().ordinal(), hit.chunk());
+        for (var hit : ordered) {
+            var anchor = hit.chunk();
+            if (overlaps(selected, anchor)) continue;
+            var first = anchor;
+            var last = anchor;
+            if ("TRANSCRIPT".equals(anchor.sourceKind())) {
+                var before = byOrdinal.get(anchor.ordinal() - 1);
+                var after = byOrdinal.get(anchor.ordinal() + 1);
+                if (adjacent(before, anchor) && !overlaps(selected, before)) first = before;
+                if (adjacent(anchor, after) && !overlaps(selected, after)) last = after;
+            }
+            String text = (first == anchor ? "" : first.content() + " ") + anchor.content()
+                    + (last == anchor ? "" : " " + last.content());
+            var interval = new SearchChunk(anchor.fragmentId(), anchor.ordinal(), anchor.sourceKind(), anchor.sourceOrdinal(),
+                    first.startMs(), last.endMs(), text, null);
+            if (overlaps(selected, interval)) interval = anchor;
+            selected.add(new Ranked(interval, hit.score(), hit.cosine(), hit.literal()));
+            if (selected.size() == count) break;
+        }
+        return selected;
+    }
+    private static boolean adjacent(SearchChunk left, SearchChunk right) {
+        return left != null && right != null && "TRANSCRIPT".equals(left.sourceKind()) && "TRANSCRIPT".equals(right.sourceKind())
+                && left.sourceOrdinal() != null && right.sourceOrdinal() != null && right.sourceOrdinal() == left.sourceOrdinal() + 1
+                && right.startMs() >= left.endMs() && right.startMs() - left.endMs() <= 1000;
+    }
+    private static boolean overlaps(List<Ranked> selected, SearchChunk chunk) {
+        return selected.stream().anyMatch(r -> r.chunk().startMs() < chunk.endMs() && chunk.startMs() < r.chunk().endMs());
     }
     private SearchScope validate(long userId, SearchRequest request) {
         if (userId < 1 || request == null) throw invalid();

@@ -8,11 +8,16 @@ import org.springframework.web.bind.annotation.*;
 
 @RestController
 @Profile("database")
-@RequestMapping("/api/v1/fragments/search")
+@RequestMapping("/api/v1")
 public class SearchController {
     private final SearchService search;
     public SearchController(SearchService search) { this.search = search; }
-    @PostMapping
+    @PostMapping("/search/segments")
+    public ResponseEntity<SearchResponse> segments(@AuthenticationPrincipal CurrentUser user, @RequestBody SearchRequest request,
+                                                    @RequestParam(name = "perVideo", defaultValue = "3") int perVideo) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(search.segments(user.id(), request, perVideo));
+    }
+    @PostMapping("/fragments/search")
     public ResponseEntity<SearchResponse> search(@AuthenticationPrincipal CurrentUser user, @RequestBody SearchRequest request) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(search.search(user.id(), request));
     }
