@@ -11,6 +11,8 @@ import androidx.compose.material.icons.automirrored.rounded.Chat
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.fragpicker.android.feature.search.SearchScreen
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -34,6 +36,13 @@ import java.util.Locale
 
 @Composable
 fun HomeRoute(api: JsonApi, user: UserProfile, onFeed: () -> Unit, onChat: () -> Unit, onHistory: () -> Unit, onOpen: (Long) -> Unit) {
+    var searching by rememberSaveable(user.id) { mutableStateOf(false) }
+    if (searching) {
+        SearchScreen(onBack = { searching = false }, search = { request ->
+            api.request("POST", "/api/v1/fragments/search", request).getJSONArray("items").objects()
+        }) { row -> FragmentCard(api, row, onOpen, "search_hit", LocalOpenVideo.current) }
+        return
+    }
     val model: HomeViewModel = viewModel(key = "home", factory = viewModelFactory { initializer { HomeViewModel(api) } })
     val state by model.state.collectAsStateWithLifecycle()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -50,18 +59,20 @@ fun HomeRoute(api: JsonApi, user: UserProfile, onFeed: () -> Unit, onChat: () ->
             } finally { model.pause() }
         }
     }
-    HomeScreen(api, user, state, { model.refresh() }, onFeed, onChat, onHistory, onOpen)
+    HomeScreen(api, user, state, { model.refresh() }, onFeed, onChat, onHistory, onOpen, onSearch = { searching = true })
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun HomeScreen(api: JsonApi, user: UserProfile, state: HomeState, onRefresh: () -> Unit,
-               onFeed: () -> Unit, onChat: () -> Unit, onHistory: () -> Unit, onOpen: (Long) -> Unit) {
+               onFeed: () -> Unit, onChat: () -> Unit, onHistory: () -> Unit, onOpen: (Long) -> Unit, onSearch: () -> Unit) {
     val digest = state.digest
     val result = digest?.optJSONObject("result")
     Scaffold(containerColor = Color.Transparent, topBar = {
         TopAppBar(title = { Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) },
-            actions = { IconButton(onClick = onRefresh, enabled = !state.loading, modifier = Modifier.testTag("home_refresh")) { Icon(Icons.Rounded.Refresh, "刷新首页") } },
+            actions = {
+                IconButton(onClick = onSearch, modifier = Modifier.testTag("home_search")) { Icon(Icons.Rounded.Search, "搜索知识库") }
+                IconButton(onClick = onRefresh, enabled = !state.loading, modifier = Modifier.testTag("home_refresh")) { Icon(Icons.Rounded.Refresh, "刷新首页") } },
             colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent))
     }) { padding ->
         LazyColumn(Modifier.fillMaxSize().padding(padding).testTag("home_list"),
