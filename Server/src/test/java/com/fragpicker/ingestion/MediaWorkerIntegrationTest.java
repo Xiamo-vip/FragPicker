@@ -1,6 +1,7 @@
 package com.fragpicker.ingestion;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fragpicker.integration.visual.VisualClient;
 import com.fragpicker.integration.aliyun.AliyunCredentialsProperties;
 import com.fragpicker.integration.media.*;
 import com.fragpicker.integration.oss.*;
@@ -242,6 +243,74 @@ class MediaWorkerIntegrationTest {
             } finally { client.shutdown(); }
         }
     }
+    @Autowired private VisualJobStore visual;
+
+    private VisualJobStore.SavedFrame image(VisualJobStore.Lease lease, long ms, String text) {
+        String hash = "c".repeat(64);
+        var media = new StoredMedia("test-bucket", "users/" + lease.userId() + "/fragments/"
+                + lease.fragmentId() + "/frame/" + hash, 32, hash, "image/jpeg");
+        var ocr = new VisualClient.Ocr(text == null ? VisualClient.Status.UNAVAILABLE : VisualClient.Status.OK,
+                "fixture", text, text == null ? null : List.of(new VisualClient.Line(text, 0.95,
+                List.of(List.of(0,0), List.of(30,0), List.of(30,20), List.of(0,20)))));
+        return new VisualJobStore.SavedFrame(ms, hash, media, ocr);
+    }
+
+    @Test void visualEvidenceIsOwnedAtomicAndIndependentOfSpeech() {
+        var item = pending(false);
+        long id = item.fragmentId(), user = owner(item);
+        assertThat(visual.enqueue(user, id)).isFalse();
+        assertThat(worker().runOnce()).isTrue();
+        assertThat(visual.status(user, id)).isNull();
+        assertThat(visual.enqueue(user + 1, id)).isFalse();
+        assertThat(visual.enqueue(user, id)).isTrue();
+        var lease = visual.claim().orElseThrow();
+        assertThat(lease.sourceSha256()).isEqualTo("a".repeat(64));
+        assertThat(visual.renew(lease)).isTrue();
+        assertThat(visual.enqueue(user, id)).isTrue();
+        assertThat(visual.claim()).isEmpty();
+        assertThat(visual.cancel(user + 1, id)).isFalse();
+        assertThat(visual.status(user + 1, id)).isNull();
+        var first = image(lease, 0, "知识检索");
+        assertThatThrownBy(() -> visual.complete(lease, List.of(first, image(lease, 500, ""))))
+                .isInstanceOf(org.springframework.dao.DataAccessException.class);
+        assertThat(visual.status(user, id)).isEqualTo("RUNNING");
+        assertThat(visual.complete(lease, List.of(first, image(lease, 2000, null)))).isTrue();
+        assertThat(visual.complete(lease, List.of(first))).isFalse();
+        assertThat(stage(item)).isEqualTo("TRANSCRIPTION_PENDING");
+        assertThat(visual.status(user, id)).isEqualTo("PARTIAL");
+        assertThat(jdbc.queryForObject("SELECT ocr_text FROM fragment_visual_frames WHERE fragment_id=? AND at_ms=0",
+                String.class, id)).isEqualTo("知识检索");
+        jdbc.update("DELETE FROM fragments WHERE id=?", id);
+        assertThat(visual.status(user, id)).isNull();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM fragment_visual_frames WHERE fragment_id=?", Integer.class, id)).isZero();
+    }
+
+    @Test void visualCancellationExpiryRetryAndStaleCompletion() {
+        var item = pending(false);
+        long id = item.fragmentId(), user = owner(item);
+        worker().runOnce();
+        visual.enqueue(user, id);
+        var abandoned = visual.claim().orElseThrow();
+        jdbc.update("UPDATE visual_jobs SET lease_expires_at='2000-01-01' WHERE fragment_id=?", id);
+        var second = visual.claim().orElseThrow();
+        assertThat(second.attempt()).isEqualTo(2);
+        assertThat(visual.complete(abandoned, List.of(image(abandoned, 0, "过期")))).isFalse();
+        assertThat(visual.fail(second, "VISUAL_HTTP_429", true)).isTrue();
+        assertThat(visual.claim()).isEmpty();
+        jdbc.update("UPDATE visual_jobs SET due_at='2000-01-01' WHERE fragment_id=?", id);
+        assertThat(visual.fail(visual.claim().orElseThrow(), "VISUAL_IO", true)).isTrue();
+        assertThat(visual.status(user, id)).isEqualTo("FAILED");
+        assertThat(visual.retry(user + 1, id)).isFalse();
+        assertThat(visual.retry(user, id)).isTrue();
+        var cancelled = visual.claim().orElseThrow();
+        assertThat(visual.cancel(user, id)).isTrue();
+        assertThat(visual.renew(cancelled)).isFalse();
+        assertThat(visual.retry(user, id)).isTrue();
+        var current = visual.claim().orElseThrow();
+        assertThat(visual.complete(current, List.of(image(current, 0, "完成")))).isTrue();
+        assertThat(visual.status(user, id)).isEqualTo("READY");
+    }
+
     private MediaStorageWorker worker() { return new MediaStorageWorker(store, downloader, storage, parser); }
     private SubmissionResponse queued(String source) {
         var user = new UserAccount(); String name = "media_" + UUID.randomUUID().toString().replace("-", "").substring(0, 16);
