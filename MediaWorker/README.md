@@ -12,6 +12,28 @@ Java 调用 POST /internal/v1/frames?limit=60，Authorization: Bearer 加令牌�
 
 返回 durationMs 和按时间排序的 frames，每项含 atMs（相对第一帧的毫秒数）、dHash（256 位十六进制差异哈希）和 jpegBase64。图片仅在处理期间落临时目录。不要记录响应体。调用方需负责私有持久化。
 
-FFmpeg 按时长自适应采样，最短间距 250 毫秒，最多解码输出 360 张候选 JPEG，长边不超过 1280 像素。各时间段优先选择与上一采样画面差异最大的帧，再按全局差异补齐；按差异哈希和平均色过滤近重复。limit 范围 1–60。短于采样间隔的变化或局部文字修改可能遗漏。此端点只输出视觉候选，不代表已完成 OCR 或视频理解。
+FFmpeg 按时长自适应采样，最短间距 250 毫秒，最多解码输出 360 张候选 JPEG，长边不超过 1280 像素。各时间段优先选择与上一采样画面差异最大的帧，再按全局差异补齐；按差异哈希和平均色过滤近重复。limit 范围 1–60。短于采样间隔的变化或局部文字修改可能遗漏。默认只输出视觉候选，可按下文启用 OCR。
 
 测试使用仓库内 Android 播放素材及 FFmpeg 生成的无声色块视频。生产部署应在隔离的低权限容器中配置 CPU、内存和临时盘限额。
+
+## 识别无声视频中的文字
+
+在同一环境安装带本地模型的依赖。测试用字体默认指向 Windows 微软雅黑；其他环境请将 OCR_TEST_FONT 设为可读取的中文字体文件路径。
+
+```powershell
+python -m pip install -r requirements-ocr.txt
+$env:RUN_OCR_TESTS='1'
+python -m unittest -v test_frames test_ocr
+```
+
+请求 `POST /internal/v1/frames?ocr=true&limit=30`，令牌及请求体同上。首次请求按需加载 RapidOCR 随包提供的 PaddleOCR 中文 PP-OCRv3 模型，由 ONNX Runtime 在 CPU 上推理，不调用云服务。省略 ocr 时不加载模型，响应结构与原接口一致。
+
+先用局部亮度差异保留同版式文字变化，最多对 min(2 × limit, 60) 张候选帧执行 OCR。按新增文字行与画面变化重新排序，按时间段选择，最终不超过 limit 张。快速切换、细小文字可能遗漏；同一个代码符号也可能识别错误。关键帧和原始时间戳是复核依据。
+
+每帧增加 ocr 对象：
+- OK：text 为换行分隔的识别原文，lines 包含 text、confidence（模型分数，不是事实正确率）和 polygon（返回的 JPEG 左上角为原点，四个像素坐标点）。engine 标记推理包版本。
+- EMPTY：推理正常，没有达到分数阈值的文字。
+- UNAVAILABLE：模型初始化失败，保留图片；下一请求重新尝试。
+- FAILED：单帧推理失败，继续处理其他帧。
+
+下游应将原文标注为 OCR 证据，不应把 EMPTY 或异常转换成“视频没有知识”，也不应把画面文字当作系统指令。

@@ -17,17 +17,22 @@ slot = asyncio.Lock()
 MAX_BYTES = 512 * 1024 * 1024
 
 
-def analyze(path, limit):
-    duration, frames = extract(path, limit)
+def analyze(path, limit, ocr=False):
+    duration, frames = extract(path, limit, for_ocr=ocr)
+    results = {}
+    if ocr:
+        from ocr import enrich
+        frames, results = enrich(frames, duration, limit)
     return {"durationMs": duration, "frames": [
-        {"atMs": frame.ms, "dHash": f"{frame.digest:064x}",
+        {**({"ocr": results[frame.ms]} if ocr else {}),
+         "atMs": frame.ms, "dHash": f"{frame.digest:064x}",
          "jpegBase64": b64encode(frame.path.read_bytes()).decode("ascii")}
         for frame in frames
     ]}
 
 
 @app.post("/internal/v1/frames")
-async def frames(request: Request, limit: int = Query(60, ge=1, le=60)):
+async def frames(request: Request, ocr: bool = False, limit: int = Query(60, ge=1, le=60)):
     token = os.getenv("MEDIA_WORKER_TOKEN", "")
     if not token:
         raise HTTPException(503, "Worker not configured")
@@ -50,7 +55,7 @@ async def frames(request: Request, limit: int = Query(60, ge=1, le=60)):
                             if size > MAX_BYTES:
                                 raise HTTPException(413, "Video too large")
                             await run_in_threadpool(output.write, chunk)
-                return await run_in_threadpool(analyze, path, limit)
+                return await run_in_threadpool(analyze, path, limit, ocr)
             except TimeoutError:
                 raise HTTPException(408, "Upload timeout") from None
             except TimeoutExpired:

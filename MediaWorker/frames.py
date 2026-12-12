@@ -5,7 +5,7 @@ import re
 import subprocess
 
 from imageio_ffmpeg import get_ffmpeg_exe
-from PIL import Image
+from PIL import Image, ImageChops
 
 
 class InvalidVideo(ValueError):
@@ -19,17 +19,20 @@ class Candidate:
     digest: int
     rgb: tuple[int, int, int]
     change: float
+    thumbnail: Image.Image | None = None
 
 
-def fingerprint(path):
+def fingerprint(path, for_ocr):
     with Image.open(path) as image:
         rgb = image.convert("RGB").resize((1, 1)).getpixel((0, 0))
-        gray = image.convert("L").resize((17, 16))
+        luminance = image.convert("L")
+        gray_preview = luminance.resize((160, 90)) if for_ocr else None
+        gray = luminance.resize((17, 16))
         bits = 0
         for y in range(16):
             for x in range(16):
                 bits = (bits << 1) | (gray.getpixel((x, y)) > gray.getpixel((x + 1, y)))
-        return bits, rgb
+        return bits, rgb, gray_preview
 
 
 def distance(a, b):
@@ -37,26 +40,36 @@ def distance(a, b):
     return (a.digest ^ b.digest).bit_count() + max(abs(x-y) for x, y in zip(a.rgb, b.rgb)) / 3
 
 
-def choose(frames, duration, limit):
+def choose(frames, duration, limit, *, priority=lambda f: f.change, text=None):
+    def duplicate(a, b):
+        if distance(a, b) > 8:
+            return False
+        if text is not None:
+            return text(a) == text(b)
+        if a.thumbnail is not None and b.thumbnail is not None:
+            histogram = ImageChops.difference(a.thumbnail, b.thumbnail).histogram()
+            return sum(histogram[32:]) < 8
+        return True
+
     groups = [[] for _ in range(limit)]
     for frame in frames:
         groups[min(limit - 1, frame.ms * limit // duration)].append(frame)
     kept = []
     for group in groups:
-        for frame in sorted(group, key=lambda f: -f.change):
-            if all(distance(frame, old) > 8 for old in kept):
+        for frame in sorted(group, key=priority, reverse=True):
+            if not any(duplicate(frame, old) for old in kept):
                 kept.append(frame)
                 break
     if len(kept) < limit:
-        for frame in sorted(frames, key=lambda f: -f.change):
+        for frame in sorted(frames, key=priority, reverse=True):
             if len(kept) == limit:
                 break
-            if all(distance(frame, old) > 8 for old in kept):
+            if not any(duplicate(frame, old) for old in kept):
                 kept.append(frame)
     return sorted(kept, key=lambda f: f.ms)
 
 
-def extract(video: Path, limit: int):
+def extract(video: Path, limit: int, *, for_ocr=False):
     if not 1 <= limit <= 60:
         raise ValueError("limit")
     command = [get_ffmpeg_exe(), "-nostdin", "-hide_banner", "-nostats",
@@ -93,8 +106,8 @@ def extract(video: Path, limit: int):
     frames = []
     for image, stamp in zip(images, timestamps):
         ms = round(float(stamp) * 1000)
-        digest, rgb = fingerprint(image)
+        digest, rgb, preview = fingerprint(image, for_ocr)
         current = Candidate(ms, image, digest, rgb, 0)
         change = distance(current, frames[-1]) if frames else 0
-        frames.append(Candidate(ms, image, digest, rgb, change))
-    return duration, choose(frames, duration, limit)
+        frames.append(Candidate(ms, image, digest, rgb, change, preview))
+    return duration, choose(frames, duration, min(60, limit * 2) if for_ocr else limit)
