@@ -55,3 +55,5 @@ Windows 本地验证：配置好 MySQL 命令行工具后，在仓库根目录�
 经 Java 用户鉴权调用 GET /api/v1/visual/{fragmentId}?limit=10&afterMs=-1，按 atMs 递增，limit 为 1–20。nextAfterMs 是下一页的排他游标（0 也有效）；缺失或 null 表示结束。每帧包含 atMs、ocrStatus、ocrText 和可选 image.url、image.expiresAt。短期链接仅用于查看，不持久化。图片服务不可用时原文仍可查看。
 
 POST /api/v1/visual/{fragmentId}/start 由用户主动为单条视频入队，重复调用不重建；/cancel 取消排队或运行中的任务；/retry 重试失败或已取消的任务。成功返回 202 后重新获取状态。canProcess 表示已启用且视频已存储，结合 status 判断可执行的操作。未启动 NOT_STARTED；排队 QUEUED；运行 RUNNING；有原文 READY；仅画面 IMAGE_ONLY；识别不完整 PARTIAL；失败 FAILED；取消 CANCELLED。
+
+POST /api/v1/search/visual?perVideo=3 使用与片段搜索相同的 JSON 请求，query 与可选 keyword 按画面文字子串匹配，不将 % 和 _ 当作通配符。支持作者、日期、分类过滤。按收藏日期倒序，limit 限制视频数（默认 10，最多 20），每个视频取最早的 1–10 个命中帧。match.sourceKind 为 OCR，startMs 是时间点，没有推断的 endMs 或语义分数。无需转写或向量索引。

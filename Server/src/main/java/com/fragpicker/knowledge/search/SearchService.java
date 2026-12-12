@@ -24,6 +24,25 @@ public class SearchService {
     public SearchService(SearchMapper data, @Lazy LocalEmbeddingService embeddings, SearchProperties properties, ObjectMapper json) {
         properties.validate(); this.data = data; this.embeddings = embeddings; this.properties = properties; this.json = json;
     }
+    public record VisualResult(List<VisualCard> items) {}
+    public record VisualCard(long fragmentId, String title, String author, java.time.LocalDate businessDate,
+                             String videoMediaPath, String coverMediaPath, SearchResponse.Match match) {
+        @Override public String toString() { return "VisualCard[content=REDACTED]"; }
+    }
+
+    public VisualResult visual(long userId, SearchRequest request, int perVideo) {
+        if (perVideo < 1 || perVideo > 10) throw invalid();
+        var scope = validate(userId, request);
+        return new VisualResult(data.visual(scope, perVideo).stream().map(row -> {
+            String path = "/api/v1/fragments/" + row.fragmentId() + "/media?kind=";
+            // A frame proves a point in time, not how long the displayed text remained visible.
+            var match = new SearchResponse.Match(Math.toIntExact(row.atMs()), "OCR", null,
+                    row.atMs(), null, row.excerpt());
+            return new VisualCard(row.fragmentId(), row.title(), row.author(), row.businessDate(),
+                    path + "VIDEO", row.cover() ? path + "COVER" : null, match);
+        }).toList());
+    }
+
     public SearchResponse search(long userId, SearchRequest request) {
         return execute(userId, request, 0);
     }

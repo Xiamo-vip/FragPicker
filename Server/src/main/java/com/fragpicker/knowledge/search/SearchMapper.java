@@ -5,6 +5,45 @@ import java.util.List;
 
 @Mapper
 public interface SearchMapper {
+    record VisualHit(long fragmentId, String title, String author, java.time.LocalDate businessDate,
+                     boolean cover, long atMs, String excerpt) {
+        @Override public String toString() { return "VisualHit[content=REDACTED]"; }
+    }
+
+    // Visual-only clips need neither a transcript nor a completed embedding index.
+    @Select("""
+        <script>
+        WITH matches AS (
+            SELECT v.fragment_id, v.user_id, v.at_ms,
+                SUBSTRING(v.ocr_text,GREATEST(1,LOCATE(#{scope.query},v.ocr_text)-80),480) AS excerpt,
+                ROW_NUMBER() OVER (PARTITION BY v.fragment_id ORDER BY v.at_ms) AS frame_rank,
+                DENSE_RANK() OVER (ORDER BY f.business_date DESC, f.id DESC) AS video_rank
+            FROM fragment_visual_frames v
+            JOIN fragments f ON f.id=v.fragment_id AND f.user_id=v.user_id
+            JOIN fragment_stored_media s ON s.user_id=v.user_id AND s.fragment_id=v.fragment_id AND s.kind='VIDEO'
+            LEFT JOIN fragment_video_metadata m ON m.fragment_id=v.fragment_id AND m.user_id=v.user_id
+            LEFT JOIN fragment_knowledge k ON k.fragment_id=v.fragment_id AND k.user_id=v.user_id
+            WHERE v.user_id=#{scope.userId} AND v.ocr_status='OK' AND LOCATE(#{scope.query},v.ocr_text)&gt;0
+            <if test="scope.fromDate != null">AND f.business_date &gt;= #{scope.fromDate}</if>
+            <if test="scope.toDate != null">AND f.business_date &lt;= #{scope.toDate}</if>
+            <if test="scope.author != null">AND LOCATE(#{scope.author},m.author_name)&gt;0</if>
+            <if test="scope.category != null">AND JSON_CONTAINS(k.categories,JSON_QUOTE(#{scope.category}))=1</if>
+            <if test="scope.keyword != null">AND LOCATE(#{scope.keyword},v.ocr_text)&gt;0</if>
+        )
+        SELECT x.fragment_id, LEFT(COALESCE(k.display_title,m.title,'未命名视频'),500) AS title,
+            LEFT(m.author_name,100) AS author,f.business_date,
+            EXISTS (SELECT 1 FROM fragment_stored_media c WHERE c.user_id=x.user_id
+                AND c.fragment_id=x.fragment_id AND c.kind='COVER') AS cover,x.at_ms,x.excerpt
+        FROM matches x JOIN fragments f ON f.id=x.fragment_id AND f.user_id=x.user_id
+        LEFT JOIN fragment_video_metadata m ON m.fragment_id=x.fragment_id AND m.user_id=x.user_id
+        LEFT JOIN fragment_knowledge k ON k.fragment_id=x.fragment_id AND k.user_id=x.user_id
+        WHERE x.video_rank &lt;= #{scope.limit} AND x.frame_rank &lt;= #{perVideo}
+        ORDER BY x.video_rank, x.at_ms
+        </script>
+        """)
+    @Options(timeout = 5)
+    List<VisualHit> visual(@Param("scope") SearchScope scope, @Param("perVideo") int perVideo);
+
     String FROM = """
             FROM fragment_indexes i JOIN fragments f ON f.id = i.fragment_id AND f.user_id = i.user_id
             JOIN fragment_knowledge k ON k.fragment_id = i.fragment_id AND k.user_id = i.user_id

@@ -51,6 +51,47 @@ class FragmentMediaIntegrationTest {
     }
     @AfterEach void cleanup() { for (long owner : owned) jdbc.update("DELETE FROM users WHERE id = ?", owner); }
 
+    @Test void searchesScreenTextWithoutSpeechOrEmbeddingAndKeepsTimePoints() {
+        var owner = login();
+        var other = login();
+        long id = submit(owner.token());
+        seed(owner.id(), id, MediaKind.VIDEO);
+        jdbc.update("""
+            INSERT INTO visual_jobs (user_id,fragment_id,source_sha256,status,due_at,created_at,updated_at)
+            VALUES (?,?,REPEAT('a',64),'PARTIAL',NOW(),NOW(),NOW())
+            """, owner.id(), id);
+        for (int i = 0; i < 4; i++) jdbc.update("""
+            INSERT INTO fragment_visual_frames
+            (fragment_id,user_id,at_ms,dhash,bucket,object_key,sha256,size_bytes,ocr_status,ocr_text,ocr_evidence)
+            VALUES (?,?,?,REPEAT('a',64),'test-bucket','private-key',REPEAT('b',64),64,'OK',?,JSON_OBJECT())
+            """, id, owner.id(), 2000*i, "说明".repeat(400) + "Excel 求和 %_ " + i);
+        String url = "/api/v1/search/visual";
+        var query = Map.of("query", "求和", "keyword", "%_", "userId", other.id());
+        var request = new HttpEntity<>(query, headers(owner.token()));
+        var response = http.postForEntity(url, request, JsonNode.class);
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(response.getHeaders().getCacheControl()).isEqualTo("no-store");
+        var items = response.getBody().path("items");
+        assertThat(items).hasSize(3);
+        assertThat(items.at("/0/match/sourceKind").asText()).isEqualTo("OCR");
+        assertThat(items.at("/0/match/startMs").asLong(-1)).isZero();
+        assertThat(items.at("/0/match/endMs").asLong(-1)).isEqualTo(-1);
+        assertThat(items.at("/1/match/text").asText()).contains("求和 %_ 1").hasSizeLessThan(480);
+        assertThat(items.toString()).doesNotContain("private-key", "test-bucket", "semanticScore");
+        assertThat(http.postForEntity(url + "?perVideo=10", request, JsonNode.class)
+                .getBody().at("/items/3/match/startMs").asLong()).isEqualTo(6000);
+        assertThat(http.postForEntity(url + "?perVideo=0", request, JsonNode.class).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(http.postForEntity(url, new HttpEntity<>(query, headers(other.token())), JsonNode.class)
+                .getBody().path("items")).isEmpty();
+        for (var filter : List.of("author", "keyword", "category", "toDate")) {
+            String value = switch (filter) { case "category" -> "LEARNING"; case "toDate" -> "2000-01-01"; default -> "_%"; };
+            assertThat(http.postForEntity(url, new HttpEntity<>(Map.of("query","求和", filter,value), headers(owner.token())),
+                    JsonNode.class).getBody().path("items")).isEmpty();
+        }
+        jdbc.update("DELETE FROM fragments WHERE id=?", id);
+        assertThat(http.postForEntity(url, request, JsonNode.class).getBody().path("items")).isEmpty();
+    }
+
     private ResponseEntity<JsonNode> visual(String token, long id, String suffix) {
         return http.exchange("/api/v1/visual/" + id + suffix, suffix.startsWith("/") ? HttpMethod.POST : HttpMethod.GET,
                 new HttpEntity<>(headers(token)), JsonNode.class);
