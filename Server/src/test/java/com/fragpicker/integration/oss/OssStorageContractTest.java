@@ -36,6 +36,10 @@ class OssStorageContractTest {
             String response = "";
             if (status != 200) {
                 response = "<Error><Code>" + errorCode + "</Code><Message>provider-secret</Message><RequestId>fixture</RequestId><HostId>fixture</HostId></Error>";
+            } else if ("GET".equals(exchange.getRequestMethod()) && exchange.getRequestURI().getPath().contains("/video/")) {
+                exchange.sendResponseHeaders(200, uploaded.length);
+                try (var output = exchange.getResponseBody()) { output.write(uploaded); }
+                return;
             } else if ("GET".equals(exchange.getRequestMethod())) {
                 response = "<AccessControlPolicy><Owner><ID>fixture</ID><DisplayName>fixture</DisplayName></Owner><AccessControlList><Grant>"
                         + acl + "</Grant></AccessControlList></AccessControlPolicy>";
@@ -58,6 +62,36 @@ class OssStorageContractTest {
                 .region("cn-shenzhen").credentialsProvider(new DefaultCredentialProvider("fixture-ak", "fixture-secret"))
                 .clientConfiguration(conf).build();
         storage = new OssMediaStorage(client, props(1024), Clock.systemUTC());
+    }
+
+    @Test void privateFrameUploadAndOwnerBoundSigning() throws Exception {
+        var jpeg = Files.write(directory.resolve("frame.jpg"), new byte[]{-1, -40, -1, -39});
+        var frame = storage.putFrame(10, 20, jpeg);
+        assertThat(uploadHeaders.getFirst("x-oss-object-acl")).isEqualTo("private");
+        assertThat(uploadHeaders.getFirst("Content-Type")).isEqualTo("image/jpeg");
+        assertThat(frame.key()).isEqualTo("users/10/fragments/20/frame/" + frame.sha256());
+        assertThat(storage.signedFrame(10, 20, frame.bucket(), frame.key())).isNotNull();
+        assertThatThrownBy(() -> storage.signedFrame(11, 20, frame.bucket(), frame.key()))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> storage.signedFrame(10, 20, "other", frame.key()))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test void visualInputChecksOwnerSizeDigestAndCleansFailedDownloads() throws Exception {
+        byte[] content = {1, 2, 3, 4};
+        var stored = storage.put(10, 20, MediaKind.VIDEO, Files.write(directory.resolve("source"), content), "video/mp4");
+        var temp = directory.resolve("visual");
+        try (var copy = storage.visualInput(10, 20, stored.bucket(), stored.key(), 4, temp)) {
+            assertThat(Files.readAllBytes(copy.file())).isEqualTo(content);
+        }
+        assertThatThrownBy(() -> storage.visualInput(10, 21, stored.bucket(), stored.key(), 4, temp))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> storage.visualInput(10, 20, stored.bucket(), stored.key(), 3, temp))
+                .isInstanceOfSatisfying(OssStorageFailure.class, e -> assertThat(e.code()).isEqualTo(OssStorageFailure.Code.INTEGRITY_ERROR));
+        uploaded = new byte[]{4, 3, 2, 1};
+        assertThatThrownBy(() -> storage.visualInput(10, 20, stored.bucket(), stored.key(), 4, temp))
+                .isInstanceOfSatisfying(OssStorageFailure.class, e -> assertThat(e.code()).isEqualTo(OssStorageFailure.Code.INTEGRITY_ERROR));
+        try (var files = Files.list(temp)) { assertThat(files).isEmpty(); }
     }
 
     @AfterEach void close() { if (client != null) client.shutdown(); if (fixture != null) fixture.stop(0); }

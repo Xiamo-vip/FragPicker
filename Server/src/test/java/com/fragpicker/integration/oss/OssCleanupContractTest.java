@@ -49,6 +49,14 @@ class OssCleanupContractTest {
         assertThat(query).contains("list-type=2","max-keys=100","prefix="+prefix);assertThat(deleteBody).contains("<Key>"+key+"</Key>");
         empty=true;assertThat(storage.deleteOwnedPage("fixture-private",10,20,()->true)).isTrue();assertThat(reads).hasValue(2);assertThat(deletes).hasValue(1);
     }
+    @Test void purgesFrameKeysWithAndWithoutVersioning() {
+        key=prefix+"frame/"+"a".repeat(64);
+        assertThat(storage.deleteOwnedPage("fixture-private",10,20,()->true)).isFalse();
+        assertThat(deleteBody).contains(key);
+        versioning="Enabled";versioned=true;
+        assertThat(storage.deleteOwnedPage("fixture-private",10,20,()->true)).isFalse();
+        assertThat(deleteBody).contains(key, "old-version", "marker-version");
+    }
     @Test void rejectsMalformedOrForeignKeysBeforeBulkDelete() {
         key="users/11/fragments/20/video/"+"b".repeat(64);
         assertThatThrownBy(()->storage.deleteOwnedPage("fixture-private",10,20,()->true)).isInstanceOf(OssStorageFailure.class);assertThat(deletes).hasValue(0);

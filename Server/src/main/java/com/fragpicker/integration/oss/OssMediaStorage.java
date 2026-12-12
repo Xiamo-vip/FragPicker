@@ -1,6 +1,7 @@
 package com.fragpicker.integration.oss;
 
 import com.aliyun.oss.*;
+import com.fragpicker.integration.media.DownloadedMedia;
 import com.aliyun.oss.model.*;
 import java.io.IOException;
 import java.nio.file.*;
@@ -27,12 +28,70 @@ public class OssMediaStorage {
         catch (ClientException failure) { throw new OssStorageFailure(UNAVAILABLE, true); }
     }
 
+    private String framePrefix(long owner, long video) {
+        if (owner <= 0 || video <= 0) throw new IllegalArgumentException("Invalid frame owner");
+        return "users/" + owner + "/fragments/" + video + "/frame/";
+    }
+
+    public StoredMedia putFrame(long owner, long video, Path jpeg) {
+        return upload(framePrefix(owner, video), jpeg, "image/jpeg", Math.min(properties.maxCoverBytes(), 3L << 20));
+    }
+
+    public SignedMediaUrl signedFrame(long owner, long video, String bucket, String key) {
+        String base = framePrefix(owner, video);
+        if (!properties.bucket().equals(bucket) || key == null || !key.startsWith(base)
+                || !key.substring(base.length()).matches("[a-f0-9]{64}"))
+            throw new IllegalArgumentException("Invalid frame key");
+        return sign(key, properties.signedUrlTtl());
+    }
+
+    /** Read the original privately through the SDK; the caller closes the temporary copy. */
+    public DownloadedMedia visualInput(long owner, long video, String bucket, String key, long size, Path directory) {
+        requireOwnedKey(owner, video, MediaKind.VIDEO, key);
+        if (!properties.bucket().equals(bucket)) throw new OssStorageFailure(NOT_FOUND, false);
+        if (size <= 0 || size > Math.min(properties.maxVideoBytes(), 512L << 20))
+            throw new OssStorageFailure(FILE_TOO_LARGE, false);
+        try {
+            Files.createDirectories(directory);
+            Path file = Files.createTempFile(directory, "visual-", ".mp4");
+            boolean verified = false;
+            try {
+                MessageDigest sha = MessageDigest.getInstance("SHA-256");
+                long total = 0;
+                try (var object = client.getObject(bucket, key);
+                     var input = object.getObjectContent();
+                     var output = Files.newOutputStream(file)) {
+                    byte[] buffer = new byte[65536];
+                    int count;
+                    while ((count = input.read(buffer)) != -1) {
+                        total += count;
+                        if (total > size) throw new OssStorageFailure(INTEGRITY_ERROR, false);
+                        sha.update(buffer, 0, count);
+                        output.write(buffer, 0, count);
+                    }
+                }
+                if (total != size || !key.endsWith(HexFormat.of().formatHex(sha.digest())))
+                    throw new OssStorageFailure(INTEGRITY_ERROR, false);
+                verified = true;
+                return new DownloadedMedia(file, size, "video/mp4");
+            } finally {
+                if (!verified) Files.deleteIfExists(file);
+            }
+        } catch (OSSException e) { throw mapped(e); }
+        catch (ClientException | IOException e) { throw new OssStorageFailure(UNAVAILABLE, true); }
+        catch (java.security.NoSuchAlgorithmException e) { throw new IllegalStateException("SHA-256 unavailable"); }
+    }
+
     public StoredMedia put(long userId, long fragmentId, MediaKind kind, Path file, String contentType) {
         prefix(userId, fragmentId, kind);
         if (!kind.allows(contentType)) throw new IllegalArgumentException("Unsupported media content type");
         long limit = kind == MediaKind.VIDEO ? properties.maxVideoBytes() : properties.maxCoverBytes();
+        return upload(prefix(userId, fragmentId, kind), file, contentType, limit);
+    }
+
+    private StoredMedia upload(String base, Path file, String contentType, long limit) {
         var digest = digest(file, limit);
-        String key = prefix(userId, fragmentId, kind) + digest.sha256();
+        String key = base + digest.sha256();
         var metadata = new ObjectMetadata();
         metadata.setContentLength(digest.size()); metadata.setContentType(contentType); metadata.setContentMD5(digest.md5());
         metadata.setObjectAcl(CannedAccessControlList.Private);
@@ -100,7 +159,7 @@ public class OssMediaStorage {
             var keys=page.getObjectSummaries().stream().map(OSSObjectSummary::getKey).toList();
             // Validate the entire page before issuing a delete, even if the provider response is malformed.
             for(String key:keys) {
-                if(key==null || !key.startsWith(scope) || !key.substring(scope.length()).matches("(video|cover)/[a-f0-9]{64}"))
+                if(key==null || !key.startsWith(scope) || !key.substring(scope.length()).matches("(video|cover|frame)/[a-f0-9]{64}"))
                     throw new OssStorageFailure(PROVIDER_REJECTED,false);
             }
             if(keys.isEmpty())return !page.isTruncated();
@@ -123,7 +182,7 @@ public class OssMediaStorage {
         var keys=new ArrayList<DeleteVersionsRequest.KeyVersion>();var expected=new HashSet<ObjectVersion>();
         for(var object:page.getVersionSummaries()) {
             var key=object.getKey();var version=object.getVersionId();
-            if(key==null || !key.startsWith(scope) || !key.substring(scope.length()).matches("(video|cover)/[a-f0-9]{64}")
+            if(key==null || !key.startsWith(scope) || !key.substring(scope.length()).matches("(video|cover|frame)/[a-f0-9]{64}")
                 || version==null || version.isBlank() || version.length()>1024 || version.codePoints().anyMatch(cp->Character.isISOControl(cp)||Character.isWhitespace(cp)))
                 throw new OssStorageFailure(PROVIDER_REJECTED,false);
             if(!expected.add(new ObjectVersion(key,version)))throw new OssStorageFailure(PROVIDER_REJECTED,false);
