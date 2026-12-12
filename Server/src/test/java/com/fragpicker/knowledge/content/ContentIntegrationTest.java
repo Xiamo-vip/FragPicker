@@ -102,6 +102,51 @@ class ContentIntegrationTest {
         assertThat(daily.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(daily.getBody().path("items").get(0).path("displayTitle").asText()).isEqualTo("切线与导数");
     }
+    @Test void savesTimedNotesWithOwnedEvidenceAndCleansUpWithTheVideo() {
+        var user = login();
+        var foreign = login();
+        var item = fragment(user);
+        fill(user, item, "示例");
+        long video = item.fragmentId();
+        knowledge.insertSentence(video, user.id(), 0, new TingwuResult.Sentence("0", "0", 0, 0, 1000, "第一句"));
+        knowledge.insertSentence(video, user.id(), 1, new TingwuResult.Sentence("0", "0", 1, 1000, 2000, "第二句"));
+        var draft = Map.of("fragmentId", video, "startMs", 0, "endMs", 1000, "note", "切线");
+        var create = segment(user, HttpMethod.POST, "", draft);
+        assertThat(create.getStatusCode()).isEqualTo(HttpStatus.OK);
+        long id = create.getBody().path("id").asLong();
+        assertThat(id).isPositive();
+        var path = "/" + id;
+        assertThat(segment(user, HttpMethod.POST, "", draft).getBody()).isEqualTo(create.getBody());
+        var detail = segment(user, HttpMethod.GET, path, null);
+        assertThat(detail.getHeaders().getCacheControl()).contains("no-store");
+        assertThat(detail.getBody().path("evidence")).hasSize(1);
+        assertThat(detail.getBody().at("/evidence/0/excerpt").asText()).isEqualTo("第一句");
+        assertThat(segment(foreign, HttpMethod.POST, "", draft).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(segment(foreign, HttpMethod.GET, path, null).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(segment(foreign, HttpMethod.DELETE, path, null).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        var update = Map.of("revision", 1, "note", "学习变化率");
+        assertThat(segment(foreign, HttpMethod.PUT, path, update).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(segment(user, HttpMethod.PUT, path, update).getBody().path("revision").asLong()).isEqualTo(2);
+        assertThat(segment(user, HttpMethod.PUT, path, Map.of("revision", 1, "note", "覆盖")).getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(segment(user, HttpMethod.GET, "?keyword=变化率", null).getBody().path("items")).hasSize(1);
+        assertThat(segment(user, HttpMethod.GET, "?before=" + id, null).getBody().path("items")).isEmpty();
+        assertThat(segment(foreign, HttpMethod.GET, "?fragmentId=" + video, null).getBody().path("items")).isEmpty();
+        for (int end : List.of(0, -1, 2001)) {
+            assertThat(segment(user, HttpMethod.POST, "", Map.of("fragmentId",video,"startMs",0,"endMs",end))
+                    .getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        }
+        assertThat(segment(user, HttpMethod.DELETE, path, null).getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM segment_evidence WHERE segment_id=?", Integer.class, id)).isZero();
+        long again = segment(user, HttpMethod.POST, "", draft).getBody().path("id").asLong();
+        assertThat(again).isGreaterThan(id);
+        var deleted = http.exchange("/api/v1/fragments/" + video, HttpMethod.DELETE, new HttpEntity<>(headers(user)), JsonNode.class);
+        assertThat(deleted.getStatusCode()).isEqualTo(HttpStatus.ACCEPTED);
+        assertThat(segment(user, HttpMethod.GET, "/" + again, null).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM segment_evidence WHERE segment_id=?", Integer.class, again)).isZero();
+    }
+    private ResponseEntity<JsonNode> segment(Account user, HttpMethod method, String suffix, Object body) {
+        return http.exchange("/api/v1/segments" + suffix, method, new HttpEntity<>(body, headers(user)), JsonNode.class);
+    }
     private SubmissionResponse fragment(Account owner) { return submissions.submit(owner.id(), UUID.randomUUID().toString(), new SubmissionRequest("https://b23.tv/" + UUID.randomUUID() + "/", "学习数学")); }
     private void fill(Account owner, SubmissionResponse item, String original) {
         knowledge.insert(item.fragmentId(), owner.id(), 2000, original, "[\"导数\",\"变化率\"]");

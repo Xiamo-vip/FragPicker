@@ -687,3 +687,11 @@ Test-MySql.ps1 -AndroidAuth -AndroidPreviewFixture 提供可复现的设备测�
 登录后调用 `POST /api/v1/search/segments?perVideo=3`，沿用 `/api/v1/fragments/search` 的请求体（例如 `{"query":"导数","limit":10}`）与响应结构。原接口仍每个视频只返回一个最佳命中。
 
 新接口只返回有效时间区间；`limit` 限制视频数，`perVideo` 限制每条视频的区间数（默认 3，可扩大到 10）。`items` 按视频最佳分、组内片段分降序排列，同一视频可出现多次。用 `fragmentId` 和 `match.chunkOrdinal` 联合区分结果。命中可包含前后各一句相邻匹配转写，时间间隙不超过一秒；分数和序号指向核心命中，文字和播放范围覆盖合并后的区间。无时间戳内容仍可通过原接口查找。
+
+## 个人知识片段与笔记（V17）
+
+- 登录后 `POST /api/v1/segments` 提交 `{"fragmentId":42,"startMs":0,"endMs":1000,"note":"回顾切线"}`。区间左闭右开；已整理视频的相同区间重复保存返回已有记录，笔记冲突返回 409。
+- `GET /api/v1/segments` 按 ID 倒序每页 50 条；可用 fragmentId、keyword（笔记子串）筛选，nextBefore 非空时传入 before 读取下一页。
+- `GET /api/v1/segments/{id}` 返回 segment 和 evidence，原文快照取保存时重叠的前 32 句转写，每句最多 1000 字，无转写仍可标记时间。
+- `PUT /api/v1/segments/{id}` 提交 revision 和 note（最多 1000 字），版本过期且内容不同时返回 409。
+- `DELETE /api/v1/segments/{id}` 成功返回 204。删除原视频同时移除片段和证据。迁移仅建表，不处理历史视频。
