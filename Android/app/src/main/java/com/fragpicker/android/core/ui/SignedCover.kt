@@ -41,7 +41,7 @@ fun SignedCover(api: JsonApi, id: Long, available: Boolean, modifier: Modifier =
     }
 }
 
-private suspend fun loadCover(url: String): ImageBitmap = suspendCancellableCoroutine { continuation ->
+internal suspend fun loadCover(url: String): ImageBitmap = suspendCancellableCoroutine { continuation ->
     val uri = URI(url)
     require(uri.scheme == "https" && uri.host != null && uri.userInfo == null)
     val connection = uri.toURL().openConnection() as HttpURLConnection

@@ -62,7 +62,7 @@ class JsonApi(val auth: AuthRepository, val userId: Long, val baseUrl: String = 
                     }.orEmpty()
                     if (status !in 200..299) throw AuthApiFailure(status,
                         runCatching { JSONObject(text).optString("code", "HTTP_ERROR") }.getOrDefault("HTTP_ERROR"))
-                    continuation.resume(if (status == 204) JSONObject() else JSONObject(text))
+                    continuation.resume(if (status == 204 || (status == 202 && text.isBlank())) JSONObject() else JSONObject(text))
                 } catch (failure: Exception) { continuation.resumeWithException(failure) }
                 finally { connection.disconnect() }
             }

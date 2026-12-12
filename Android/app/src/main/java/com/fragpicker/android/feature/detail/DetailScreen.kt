@@ -45,6 +45,14 @@ fun DetailRoute(api: JsonApi, target: VideoDestination, onBack: () -> Unit, onDe
     val list = androidx.compose.foundation.lazy.rememberLazyListState()
     val scope = rememberCoroutineScope()
     var section by rememberSaveable(id) { mutableIntStateOf(0) }
+    val timeline = if (section == 4) {
+        val visualScope = rememberCoroutineScope()
+        val panel = remember(api, id) {
+            VisualTimeline(visualScope) { method, suffix -> api.request(method, "/api/v1/visual/$id$suffix") }
+        }
+        LaunchedEffect(panel) { panel.load() }
+        panel
+    } else null
     if (marking) SegmentEditor(api, id, clipStart ?: 0, clipEnd ?: 0, null,
         { marking = false }, { marking = false; section = 3; scope.launch { list.scrollToItem(0) } })
     val hasMedia = state.content?.optionalString("videoMediaPath") != null
@@ -113,7 +121,7 @@ fun DetailRoute(api: JsonApi, target: VideoDestination, onBack: () -> Unit, onDe
                 }
                 item {
                     PrimaryTabRow(selectedTabIndex = section) {
-                        listOf("概览", "章节", "原文", "笔记").forEachIndexed { index, label -> Tab(selected = section == index,
+                        listOf("概览", "章节", "原文", "笔记", "图文").forEachIndexed { index, label -> Tab(selected = section == index,
                             onClick = { section = index }, text = { Text(label) }, modifier = Modifier.testTag("detail_tab_$index")) }
                     }
                 }
@@ -142,6 +150,13 @@ fun DetailRoute(api: JsonApi, target: VideoDestination, onBack: () -> Unit, onDe
                             else if (state.chapters.isEmpty()) Text("暂无时间要点，可切换原文阅读。")
                             state.chapterError?.let { Text(it, color = MaterialTheme.colorScheme.error); TextButton(onClick = { model.loadChapters(first = true) }) { Text("重试章节") } }
                         }
+                    }
+                    4 -> if (timeline != null) visualTimeline(timeline, hasMedia) { at ->
+                        clipStart = at
+                        clipEnd = null
+                        jump(at)
+                        replay = seekVersion
+                        scope.launch { list.scrollToItem(0) }
                     }
                     3 -> item {
                         val duration = content.optionalObject("knowledge")?.optLong("durationMs") ?: 0

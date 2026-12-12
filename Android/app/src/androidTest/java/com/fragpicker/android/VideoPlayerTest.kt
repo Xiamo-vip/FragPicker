@@ -10,6 +10,8 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.platform.app.InstrumentationRegistry
 import com.fragpicker.android.core.theme.*
+import com.fragpicker.android.feature.detail.VisualTimeline
+import com.fragpicker.android.feature.detail.visualTimeline
 import com.fragpicker.android.feature.detail.VideoPlayer
 import com.fragpicker.android.feature.detail.VideoChapter
 import androidx.compose.ui.semantics.SemanticsActions
@@ -24,6 +26,65 @@ import org.junit.Assert.assertEquals
 
 class VideoPlayerTest {
     @get:Rule val compose = createComposeRule()
+    @Test fun visualEvidencePaginatesFromZeroAndSeeksWithoutAnImage() {
+        var played = -1L
+        val requests = mutableListOf<String>()
+        compose.setContent {
+            val scope = rememberCoroutineScope()
+            val timeline = remember {
+                VisualTimeline(scope) { _, path ->
+                    requests.add(path)
+                    val first = path.endsWith("=-1")
+                    JSONObject().put("status", "READY")
+                        .put("nextAfterMs", if (first) 0 else JSONObject.NULL)
+                        .put("frames", org.json.JSONArray().put(JSONObject()
+                            .put("atMs", if (first) 0 else 2000)
+                            .put("ocrText", if (first) "知识检索" else "知识复习")))
+                }
+            }
+            LaunchedEffect(timeline) { timeline.load() }
+            FragmentsPickerTheme(ThemeMode.DARK) {
+                androidx.compose.foundation.lazy.LazyColumn(Modifier.statusBarsPadding()) {
+                    visualTimeline(timeline, true) { played = it }
+                }
+            }
+        }
+        compose.onNodeWithText("知识检索").assertExists()
+        compose.onNodeWithText("加载更多画面").performScrollTo().performClick()
+        compose.onNodeWithText("知识复习").assertExists()
+        compose.onNodeWithTag("frame_jump_2000").performScrollTo().performClick()
+        compose.runOnIdle {
+            assertEquals(2000L, played)
+            assertEquals(listOf("?limit=6&afterMs=-1", "?limit=6&afterMs=0"), requests)
+        }
+    }
+
+    @Test fun visualTaskRecoversOfflineAndCancelsOnlyWhenRequested() {
+        val calls = mutableListOf<String>()
+        compose.setContent {
+            val scope = rememberCoroutineScope()
+            val timeline = remember {
+                VisualTimeline(scope) { method, path ->
+                    calls.add(method + path)
+                    if (calls.size == 1) throw java.io.IOException()
+                    JSONObject().put("status", if (calls.size < 4) "RUNNING" else "CANCELLED")
+                        .put("canProcess", true).put("frames", org.json.JSONArray())
+                }
+            }
+            LaunchedEffect(timeline) { timeline.load() }
+            FragmentsPickerTheme(ThemeMode.LIGHT) {
+                androidx.compose.foundation.lazy.LazyColumn(Modifier.statusBarsPadding()) {
+                    visualTimeline(timeline, false) {}
+                }
+            }
+        }
+        compose.onNodeWithText("无法连接服务器", substring = true).assertExists()
+        compose.onNodeWithText("刷新画面").performClick()
+        compose.onNodeWithText("取消分析").performClick()
+        compose.onNodeWithText("重新分析").assertExists()
+        compose.runOnIdle { assertEquals(listOf("POST/cancel"), calls.filter { it.startsWith("POST") }) }
+    }
+
     @Test fun handlesLegacyAndIncompleteSources() {
         val item = JSONObject().put("fragmentId", 7L)
         assertEquals(VideoDestination(7), item.videoMatch())
