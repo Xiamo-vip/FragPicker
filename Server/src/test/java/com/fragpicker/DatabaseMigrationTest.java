@@ -38,7 +38,7 @@ class DatabaseMigrationTest {
     void migratesEmptyMySqlAndSecondMigrationIsNoOp() {
         assertThat(dataSource.getMaximumPoolSize()).isEqualTo(4);
         assertThat(dataSource.getMinimumIdle()).isZero();
-        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("16");
+        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("21");
         assertThat(flyway.migrate().migrationsExecuted).isZero();
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM information_schema.tables "
                 + "WHERE table_schema = DATABASE() AND table_name IN ('users', 'refresh_tokens')", Integer.class))
@@ -156,6 +156,42 @@ class DatabaseMigrationTest {
                 try (var connection = java.sql.DriverManager.getConnection(url, username, password); var statement = connection.createStatement();
                      var row = statement.executeQuery("SELECT COUNT(*) FROM fragment_deletions")) {
                     assertThat(row.next()).isTrue(); assertThat(row.getLong(1)).isZero();
+                }
+                assertThat(Flyway.configure().dataSource(url, username, password).target("18").load().migrate().migrationsExecuted).isEqualTo(4);
+                try (var connection = java.sql.DriverManager.getConnection(url, username, password);
+                     var statement = connection.createStatement()) {
+                    statement.execute("""
+                        INSERT INTO knowledge_segments(user_id,fragment_id,start_ms,end_ms,note,created_at,updated_at)
+                        VALUES (1,1,0,1200,'旧时间笔记',NOW(),NOW())
+                        """);
+                    statement.execute("""
+                        INSERT INTO visual_jobs (user_id,fragment_id,source_sha256,status,due_at,created_at,updated_at)
+                        VALUES (1,1,REPEAT('a',64),'READY',NOW(),NOW(),NOW())
+                        """);
+                    statement.execute("""
+                        INSERT INTO fragment_visual_frames
+                        (fragment_id,user_id,at_ms,dhash,bucket,object_key,sha256,size_bytes,ocr_status,ocr_text,ocr_evidence)
+                        VALUES (1,1,0,REPEAT('a',64),'test','frame',REPEAT('b',64),64,'OK','旧画面文字',JSON_OBJECT())
+                        """);
+                }
+                var upgrade = Flyway.configure().dataSource(url, username, password).target("21").load();
+                assertThat(upgrade.migrate().migrationsExecuted).isEqualTo(3);
+                assertThat(upgrade.migrate().migrationsExecuted).isZero();
+                try (var connection = java.sql.DriverManager.getConnection(url, username, password);
+                     var statement = connection.createStatement();
+                     var rows = statement.executeQuery("""
+                         SELECT v.ocr_text,v.caption_status,v.caption_text,n.note,n.end_ms,t.answer
+                         FROM fragment_visual_frames v JOIN knowledge_segments n USING (fragment_id,user_id)
+                         JOIN chat_turns t ON t.user_id=v.user_id WHERE v.fragment_id=1 AND v.at_ms=0
+                         """)) {
+                    assertThat(rows.next()).isTrue();
+                    assertThat(rows.getString("ocr_text")).isEqualTo("旧画面文字");
+                    assertThat(rows.getString("caption_status")).isEqualTo("NOT_REQUESTED");
+                    assertThat(rows.getString("caption_text")).isNull();
+                    assertThat(rows.getString("note")).isEqualTo("旧时间笔记");
+                    assertThat(rows.getLong("end_ms")).isEqualTo(1200);
+                    assertThat(rows.getString("answer")).isEqualTo("旧答案");
+                    assertThat(rows.next()).isFalse();
                 }
             } finally { ddl.execute("DROP DATABASE " + schema); }
         }
