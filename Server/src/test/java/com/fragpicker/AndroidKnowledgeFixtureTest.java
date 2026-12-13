@@ -21,6 +21,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 @EnabledIfEnvironmentVariable(named = "DB_TEST_URL", matches = ".+/fragpicker_test\\?.+")
 @EnabledIfEnvironmentVariable(named = "ANDROID_KNOWLEDGE_FIXTURE", matches = "true")
 class AndroidKnowledgeFixtureTest {
+    @Autowired com.fragpicker.chat.ChatSessionService sessions;
+    @Autowired com.fragpicker.chat.persistence.ChatTurnStore turns;
+    @Autowired com.fragpicker.knowledge.search.SearchService search;
     @Autowired RegistrationService registrations;
     @Autowired SubmissionService submissions;
     @Autowired KnowledgeResultMapper knowledge;
@@ -42,6 +45,17 @@ class AndroidKnowledgeFixtureTest {
         assertThat(worker.runOnce()).isTrue(); assertThat(worker.runOnce()).isTrue();
         assertThat(jdbc.queryForObject("SELECT status FROM fragments WHERE id = ?", String.class, fragment)).isEqualTo("READY");
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM fragments WHERE status = 'READY'", Integer.class)).isEqualTo(2);
+        var request = new com.fragpicker.knowledge.search.SearchRequest(
+                "导数描述函数的瞬时变化率", null, null, null, null, null, 1);
+        var hit = search.hybridSegments(owner, request, 3).items().stream()
+                .filter(h -> h.fragmentId() == fragment && "TRANSCRIPT".equals(h.match().sourceKind()))
+                .findFirst().orElseThrow();
+        long session = sessions.create(owner, UUID.randomUUID().toString(),
+                new com.fragpicker.chat.CreateSessionRequest("核对导数原文")).sessionId();
+        var ticket = turns.begin(owner, session, UUID.randomUUID().toString(), "导数是什么？").turn();
+        String answer = "导数描述函数的瞬时变化率[资料" + fragment + "#" + hit.match().chunkOrdinal() + "]";
+        assertThat(turns.complete(ticket, new com.fragpicker.chat.turn.ChatTurnResult(
+                answer, List.of(hit), false, 2, 1))).isTrue();
         if ("1".equals(System.getenv("ANDROID_CLIP_FIXTURE"))) {
             var result = visual.getObject().analyze(java.nio.file.Path.of(System.getenv("VISUAL_TEST_SHAPES")), true);
             var blue = result.frames().get(1);
