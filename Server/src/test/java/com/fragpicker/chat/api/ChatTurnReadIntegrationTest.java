@@ -50,6 +50,26 @@ class ChatTurnReadIntegrationTest {
         assertThat(body.path("cards").get(0).path("match").path("startMs").asLong()).isZero(); assertThat(Instant.parse(body.path("completedAt").asText())).isBetween(Instant.now().minusSeconds(30), Instant.now());
         assertThat(body.toString()).doesNotContain("leaseToken", "leaseExpiresAt", "authVersion", "userId", "idempotencyKey", "reasoning", "objectKey", "apiKey");
     }
+    @Test void supportUsesOnlySurvivingOwnedSnapshots() {
+        var owner = login();
+        long session = session(owner);
+        var turn = turns.begin(owner.id(), session, UUID.randomUUID().toString(), "离线检索").turn();
+        long id = submissions.submit(owner.id(), UUID.randomUUID().toString(),
+                new SubmissionRequest("https://b23.tv/" + UUID.randomUUID(), null)).fragmentId();
+        jdbc.update("UPDATE fragments SET status = 'READY' WHERE id = ?", id);
+        var card = new SearchResponse.Hit(id, "课程", null, LocalDate.of(2026,10,6), "摘要", List.of(),
+                null, null, .5, .5, false, new SearchResponse.Match(7, "TRANSCRIPT", 0, 0L, 2000L, "系统支持离线检索。"));
+        String answer = "系统支持离线检索[资料" + id + "#7]";
+        assertThat(turns.complete(turn, new ChatTurnResult(answer, List.of(card), false, 2, 1))).isTrue();
+        var check = get(owner, session, turn.id()).getBody().at("/evidenceReview/checks/0");
+        assertThat(check.path("status").asText()).isEqualTo("SUPPORTED");
+        assertThat(check.path("cardIndex").asInt(-1)).isZero();
+        jdbc.update("DELETE FROM fragments WHERE id=?", id);
+        var missing = get(owner, session, turn.id()).getBody().at("/evidenceReview/checks/0");
+        assertThat(missing.path("status").asText()).isEqualTo("INSUFFICIENT");
+        assertThat(missing.path("reason").asText()).isEqualTo("SOURCE_MISSING");
+        assertThat(missing.hasNonNull("cardIndex")).isFalse();
+    }
     @Test void exposesRunningAndInterruptedStatesWithoutInventingAnAnswer() {
         var owner = login(); long session = session(owner); var turn = turns.begin(owner.id(), session, UUID.randomUUID().toString(), "待完成").turn();
         var running = get(owner, session, turn.id()).getBody(); assertThat(running.path("state").asText()).isEqualTo("RUNNING"); assertThat(running.path("answer").isNull()).isTrue(); assertThat(running.path("cards")).isEmpty();

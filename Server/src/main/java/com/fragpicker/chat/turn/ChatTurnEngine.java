@@ -16,14 +16,12 @@ import org.springframework.stereotype.Service;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.*;
-import java.util.regex.Pattern;
 
 /** Bounded streaming/tool protocol. No DB transaction is held while waiting for the model. */
 @Service
 @Profile("database")
 public class ChatTurnEngine {
     private static final int MAX_ANSWER_UNITS = 24000, MAX_THINKING_UNITS = 64000, MAX_ARGUMENT_UNITS = 49152;
-    private static final Pattern CITATION = Pattern.compile("\\[资料[1-9][0-9]{0,18}(?:#(?:0|[1-9][0-9]{0,9}))?]");
     private static final String SYSTEM = """
             你是 FragmentsPicker 的个人知识助手，帮助当前用户回顾自己保存的短视频知识。
             查找具体句子、操作步骤或时间位置时先调用 findKnowledgeSegments；查找整条视频时先调用 findSavedKnowledge；按某天总结回顾时先调用 getDailyDigest，不能根据常识或旧聊天猜测个人资料。
@@ -38,7 +36,7 @@ public class ChatTurnEngine {
             默认控制在120～300个中文字符内；简单问题可以更短，用户明确要求详细解释时才展开。
             用少量加粗突出关键信息，长回答才使用二级标题；避免宽表格和过多层级，代码使用带语言名的代码块。
             不用客套开场，不复述问题，不展示思考过程，不重复来源卡片中的长摘要。每段只表达一个重点。
-            同一视频的不同片段分别引用，不得省略片段序号。只引用能支持当前结论的片段。
+            同一视频的不同片段分别引用，不得省略片段序号。只引用能支持当前结论的片段。每个结论之后紧跟对应标记，多个标记连续书写。保留原文的条件、否定词和数字，不要将模型推断当作原文。
             findSavedKnowledge 返回的是搜索候选，不是应当全部展示的推荐。逐条核对标题、摘要和片段，只选择与用户当前请求直接有关的资料。
             用户寻找一个指定视频时，找到明确匹配就只返回那个视频；不能用相近主题的其他视频凑数。无法明确匹配时简短说明并询问一个必要线索。
             每个实际选中的资料都在正文中使用原样标记，不引用、不罗列未选中的候选；普通回答、无关结果或没有找到时不要添加资料标记。
@@ -89,7 +87,7 @@ public class ChatTurnEngine {
     private List<SearchResponse.Hit> resolveCitations(String answer, com.fragpicker.knowledge.tool.HistorySearchTool tool) {
         record Key(long video, int chunk) {}
         var selected = new LinkedHashMap<Key, SearchResponse.Hit>();
-        var matcher = CITATION.matcher(answer);
+        var matcher = EvidenceReview.CITATION.matcher(answer);
         int offset = 0;
         while ((offset = answer.indexOf("[资料", offset)) >= 0) {
             if (!matcher.region(offset, answer.length()).lookingAt())
