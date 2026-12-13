@@ -802,3 +802,10 @@ fragment_similarities 按较小、较大视频 ID 保存一对记录，双方都
 - 优先返回 SAME_FILE、SAME_PLATFORM_RESOURCE。转写 ≥0.80 或至少 3 帧对齐且画面 ≥0.75 为 SIMILAR_CONTENT；
   其后语义 ≥0.78 为 RELATED_KNOWLEDGE。否则区分 NO_STRONG_MATCH 和 INSUFFICIENT。
   阈值是工程初值，并非评测结论。直接比较仅适用于选定的两条视频，不代表全库查重。
+
+### V25 相似发现任务存储
+
+similarity_discovery 每位用户每个源视频最多一条进度记录。generation 区分重新分析的轮次；
+upper_id 是启动时的候选编号上界，cursor_id 是最后检查的编号，不是候选视频外键。删除候选不影响后续扫描。
+initial_count 是启动时数量，不是实时总数。similarity_discovery_hits 仅保存命中的双方编号。
+源视频删除会级联清理任务和命中；删除参照视频会清理相应命中。迁移不会为旧视频自动创建任务。

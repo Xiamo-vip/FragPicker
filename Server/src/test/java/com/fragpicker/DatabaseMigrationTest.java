@@ -38,7 +38,7 @@ class DatabaseMigrationTest {
     void migratesEmptyMySqlAndSecondMigrationIsNoOp() {
         assertThat(dataSource.getMaximumPoolSize()).isEqualTo(4);
         assertThat(dataSource.getMinimumIdle()).isZero();
-        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("24");
+        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("25");
         assertThat(flyway.migrate().migrationsExecuted).isZero();
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM information_schema.tables "
                 + "WHERE table_schema = DATABASE() AND table_name IN ('users', 'refresh_tokens')", Integer.class))
@@ -241,6 +241,9 @@ class DatabaseMigrationTest {
                 var v24 = Flyway.configure().dataSource(url, username, password).target("24").load();
                 assertThat(v24.migrate().migrationsExecuted).isEqualTo(1);
                 assertThat(v24.migrate().migrationsExecuted).isZero();
+                var v25 = Flyway.configure().dataSource(url, username, password).target("25").load();
+                assertThat(v25.migrate().migrationsExecuted).isEqualTo(1);
+                assertThat(v25.migrate().migrationsExecuted).isZero();
                 try (var connection = java.sql.DriverManager.getConnection(url, username, password);
                      var statement = connection.createStatement()) {
                     try (var row = statement.executeQuery("""
@@ -251,6 +254,10 @@ class DatabaseMigrationTest {
                         assertThat(row.getString("note")).isEqualTo("想记住公式");
                         assertThat(row.getString("custom_label")).isEqualTo("竞赛答辩");
                         assertThat(row.getInt("pairs")).isZero();
+                    }
+                    try (var row = statement.executeQuery("SELECT COUNT(*) FROM similarity_discovery")) {
+                        assertThat(row.next()).isTrue();
+                        assertThat(row.getLong(1)).isZero();
                     }
                     statement.execute("DELETE FROM fragments WHERE id=1");
                     try (var row = statement.executeQuery("SELECT COUNT(*) FROM collection_intents")) {
@@ -301,7 +308,28 @@ class DatabaseMigrationTest {
         jdbc.update(insert, user, ids[2], ids[3], false, 0.86, "{}");
         assertThatThrownBy(() -> jdbc.update(insert, user, ids[1], ids[2], true, null, "{}"))
                 .isInstanceOf(org.springframework.dao.DuplicateKeyException.class);
+        String job = """
+                INSERT INTO similarity_discovery(user_id,fragment_id,algorithm_version,status,upper_id,
+                    initial_count,due_at,started_at,updated_at)
+                VALUES(?,?,'v1','PENDING',?,2,NOW(),NOW(),NOW())
+                """;
+        String hit = "INSERT INTO similarity_discovery_hits(user_id,fragment_id,reference_id) VALUES(?,?,?)";
+        assertThatThrownBy(() -> jdbc.update(job, user, ids[4], ids[3]))
+                .isInstanceOf(org.springframework.dao.DataAccessException.class);
+        jdbc.update(job, user, ids[1], ids[3]);
+        jdbc.update(job, user, ids[2], ids[3]);
+        assertThatThrownBy(() -> jdbc.update(job, user, ids[2], ids[3])).isInstanceOf(DuplicateKeyException.class);
+        for (long ref : new long[]{ids[1], ids[4]}) {
+            assertThatThrownBy(() -> jdbc.update(hit, user, ids[1], ref))
+                    .isInstanceOf(org.springframework.dao.DataAccessException.class);
+        }
+        assertThatThrownBy(() -> jdbc.update("UPDATE similarity_discovery SET cursor_id=upper_id+1 WHERE user_id=?", user))
+                .isInstanceOf(org.springframework.dao.DataAccessException.class);
+        jdbc.update(hit, user, ids[1], ids[2]);
+        jdbc.update(hit, user, ids[2], ids[3]);
         jdbc.update("DELETE FROM fragments WHERE user_id=? AND id=?", user, ids[2]);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM similarity_discovery WHERE user_id=?", Integer.class, user)).isOne();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM similarity_discovery_hits WHERE user_id=?", Integer.class, user)).isZero();
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM fragment_similarities WHERE user_id=?", Integer.class, user)).isZero();
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM fragment_platform_keys WHERE user_id=?", Integer.class, user)).isOne();
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM fragments WHERE user_id=?", Integer.class, user)).isEqualTo(2);
