@@ -12,6 +12,12 @@ import org.springframework.web.bind.annotation.*;
 public class SearchController {
     private final SearchService search;
     public SearchController(SearchService search) { this.search = search; }
+    @PostMapping("/search/notes")
+    public ResponseEntity<SearchService.NoteResult> notes(@AuthenticationPrincipal CurrentUser user,
+            @RequestBody SearchRequest request, @RequestParam(defaultValue = "3") int perVideo) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(search.notes(user.id(), request, perVideo));
+    }
+
     @PostMapping("/search/visual")
     public ResponseEntity<SearchService.VisualResult> visual(@AuthenticationPrincipal CurrentUser user,
             @RequestBody SearchRequest request, @RequestParam(defaultValue = "3") int perVideo) {

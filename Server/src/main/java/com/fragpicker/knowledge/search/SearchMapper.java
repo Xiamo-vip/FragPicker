@@ -5,6 +5,53 @@ import java.util.List;
 
 @Mapper
 public interface SearchMapper {
+    record NoteHit(long fragmentId, long segmentId, int noteRank, String title, String author,
+                   java.time.LocalDate businessDate, boolean video, boolean cover, long startMs, long endMs, String note) {
+        @Override public String toString() { return "NoteHit[content=REDACTED]"; }
+    }
+
+    // Rank only the owner's matching rows. Manual notes need no speech or embedding index.
+    @Select("""
+        <script>
+        WITH ranked_notes AS (
+            SELECT n.id, n.fragment_id, n.user_id,
+                ROW_NUMBER() OVER (PARTITION BY n.fragment_id ORDER BY n.start_ms, n.end_ms, n.id) AS note_rank,
+                DENSE_RANK() OVER (ORDER BY f.business_date DESC, f.id DESC) AS video_rank
+            FROM knowledge_segments n
+            JOIN fragments f ON f.id=n.fragment_id AND f.user_id=n.user_id
+            WHERE n.user_id=#{scope.userId} AND LOCATE(#{scope.query},n.note)&gt;0
+            <if test="scope.keyword != null">AND LOCATE(#{scope.keyword},n.note)&gt;0</if>
+            <if test="scope.fromDate != null">AND f.business_date &gt;= #{scope.fromDate}</if>
+            <if test="scope.toDate != null">AND f.business_date &lt;= #{scope.toDate}</if>
+            <if test="scope.author != null">
+                AND EXISTS (SELECT 1 FROM fragment_video_metadata a WHERE a.fragment_id=n.fragment_id
+                    AND a.user_id=n.user_id AND LOCATE(#{scope.author},a.author_name)&gt;0)
+            </if>
+            <if test="scope.category != null">
+                AND EXISTS (SELECT 1 FROM fragment_knowledge b WHERE b.fragment_id=n.fragment_id
+                    AND b.user_id=n.user_id AND JSON_CONTAINS(b.categories,JSON_QUOTE(#{scope.category}))=1)
+            </if>
+        )
+        SELECT x.fragment_id, x.id AS segment_id, x.note_rank,
+            LEFT(COALESCE(k.display_title,m.title,'未命名视频'),500) AS title,
+            LEFT(m.author_name,100) AS author, f.business_date,
+            EXISTS (SELECT 1 FROM fragment_stored_media v WHERE v.user_id=x.user_id
+                AND v.fragment_id=x.fragment_id AND v.kind='VIDEO') AS video,
+            EXISTS (SELECT 1 FROM fragment_stored_media c WHERE c.user_id=x.user_id
+                AND c.fragment_id=x.fragment_id AND c.kind='COVER') AS cover,
+            n.start_ms, n.end_ms, n.note
+        FROM ranked_notes x
+        JOIN knowledge_segments n ON n.id=x.id AND n.user_id=x.user_id
+        JOIN fragments f ON f.id=x.fragment_id AND f.user_id=x.user_id
+        LEFT JOIN fragment_video_metadata m ON m.fragment_id=x.fragment_id AND m.user_id=x.user_id
+        LEFT JOIN fragment_knowledge k ON k.fragment_id=x.fragment_id AND k.user_id=x.user_id
+        WHERE x.video_rank &lt;= #{scope.limit} AND x.note_rank &lt;= #{perVideo}
+        ORDER BY x.video_rank, x.note_rank
+        </script>
+        """)
+    @Options(timeout = 5)
+    List<NoteHit> notes(@Param("scope") SearchScope scope, @Param("perVideo") int perVideo);
+
     record VisualHit(long fragmentId, String title, String author, java.time.LocalDate businessDate,
                      boolean cover, long atMs, String excerpt) {
         @Override public String toString() { return "VisualHit[content=REDACTED]"; }

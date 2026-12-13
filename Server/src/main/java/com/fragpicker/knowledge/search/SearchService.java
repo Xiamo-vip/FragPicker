@@ -24,6 +24,25 @@ public class SearchService {
     public SearchService(SearchMapper data, @Lazy LocalEmbeddingService embeddings, SearchProperties properties, ObjectMapper json) {
         properties.validate(); this.data = data; this.embeddings = embeddings; this.properties = properties; this.json = json;
     }
+    public record NoteResult(List<NoteCard> items) {}
+    public record NoteCard(long fragmentId, long segmentId, String title, String author, java.time.LocalDate businessDate,
+                           String videoMediaPath, String coverMediaPath, SearchResponse.Match match) {
+        @Override public String toString() { return "NoteCard[content=REDACTED]"; }
+    }
+
+    public NoteResult notes(long userId, SearchRequest request, int perVideo) {
+        if (perVideo < 1 || perVideo > 10) throw invalid();
+        var scope = validate(userId, request);
+        return new NoteResult(data.notes(scope, perVideo).stream().map(row -> {
+            String path = "/api/v1/fragments/" + row.fragmentId() + "/media?kind=";
+            // The rank is for presentation only. Keep the durable BIGINT segment id separate.
+            var match = new SearchResponse.Match(row.noteRank() - 1, "USER_NOTE", null,
+                    row.startMs(), row.endMs(), row.note());
+            return new NoteCard(row.fragmentId(), row.segmentId(), row.title(), row.author(), row.businessDate(),
+                    row.video() ? path + "VIDEO" : null, row.cover() ? path + "COVER" : null, match);
+        }).toList());
+    }
+
     public record VisualResult(List<VisualCard> items) {}
     public record VisualCard(long fragmentId, String title, String author, java.time.LocalDate businessDate,
                              String videoMediaPath, String coverMediaPath, SearchResponse.Match match) {

@@ -102,6 +102,52 @@ class ContentIntegrationTest {
         assertThat(daily.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(daily.getBody().path("items").get(0).path("displayTitle").asText()).isEqualTo("切线与导数");
     }
+    private ResponseEntity<JsonNode> notes(Account owner, String suffix, Object body) {
+        return http.exchange("/api/v1/search/notes" + suffix, HttpMethod.POST,
+                new HttpEntity<>(body, headers(owner)), JsonNode.class);
+    }
+
+    @Test void noteSearchFiltersBeforeRankingAndUsesOnlyAuthenticatedOwner() {
+        var owner = login();
+        var other = login();
+        var item = fragment(owner);
+        fill(owner, item, "资料");
+        long video = item.fragmentId();
+        long firstId = 0;
+        for (int i = 3; i >= 0; i--) {
+            var saved = segment(owner, HttpMethod.POST, "", Map.of("fragmentId", video, "startMs", i * 200,
+                    "endMs", i * 200 + 150, "note", "复习切线 " + i + (i == 3 ? " 50%_重点" : "")));
+            assertThat(saved.getStatusCode()).isEqualTo(HttpStatus.OK);
+            firstId = saved.getBody().path("id").asLong();
+        }
+        var day = get(owner, video).getBody().path("businessDate").asText();
+        var filters = Map.of("query", "切线", "author", "数学", "category", "LEARNING", "fromDate", day, "toDate", day);
+        var response = notes(owner, "", filters);
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(response.getHeaders().getCacheControl()).isEqualTo("no-store");
+        var rows = response.getBody().path("items");
+        assertThat(rows).hasSize(3);
+        assertThat(rows.get(0).path("segmentId").asLong()).isEqualTo(firstId);
+        assertThat(rows.get(0).hasNonNull("videoMediaPath")).isFalse();
+        var match = rows.get(0).path("match");
+        assertThat(match.path("sourceKind").asText()).isEqualTo("USER_NOTE");
+        assertThat(match.path("startMs").asLong(-1)).isZero();
+        assertThat(match.path("endMs").asLong()).isEqualTo(150);
+        assertThat(match.path("text").asText()).isEqualTo("复习切线 0");
+        assertThat(notes(owner, "?perVideo=10", filters).getBody().path("items")).hasSize(4);
+        var exact = notes(owner, "?perVideo=1", Map.of("query", "切线", "keyword", "%_"));
+        assertThat(exact.getBody().at("/items/0/match/startMs").asLong()).isEqualTo(600);
+        assertThat(notes(other, "?userId=" + owner.id(), filters).getBody().path("items")).isEmpty();
+        for (var filter : Map.of("author", "物理", "category", "ART", "toDate", "2000-01-01").entrySet()) {
+            assertThat(notes(owner, "", Map.of("query", "切线", filter.getKey(), filter.getValue()))
+                    .getBody().path("items")).isEmpty();
+        }
+        assertThat(notes(owner, "?perVideo=11", filters).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(notes(owner, "", Map.of("query", " ")).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        segment(owner, HttpMethod.DELETE, "/" + firstId, null);
+        assertThat(notes(owner, "", filters).getBody().at("/items/0/match/startMs").asLong()).isEqualTo(200);
+    }
+
     @Test void silentVideoNotesUseVerifiedDurationAndKeepOcrSeparateFromSpeech() {
         var user = login();
         var foreign = login();
@@ -125,6 +171,9 @@ class ContentIntegrationTest {
         var saved = segment(user, HttpMethod.POST, "", draft);
         assertThat(saved.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(saved.getBody().path("note").asText()).isEqualTo("人工记录操作步骤");
+        var hit = notes(user, "", Map.of("query", "操作步骤")).getBody().at("/items/0");
+        assertThat(hit.path("videoMediaPath").asText()).endsWith("/" + video + "/media?kind=VIDEO");
+        assertThat(hit.at("/match/endMs").asLong()).isEqualTo(1200);
         assertThat(segment(user, HttpMethod.GET, "/" + saved.getBody().path("id").asLong(), null)
                 .getBody().path("evidence")).isEmpty();
         assertThat(get(user, video).getBody().path("status").asText()).isEqualTo("FAILED");
