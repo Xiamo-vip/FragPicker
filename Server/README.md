@@ -787,3 +787,18 @@ fragment_similarities 按较小、较大视频 ID 保存一对记录，双方都
   true 代表对应证据命中，false 不代表已确认不同。平台键相同不等于文件相同。未保存视频文件时没有文件证据。
 - 新投喂从 B 站 BV/av 直接链接（按 p 分集）、抖音视频直链、小红书笔记直链提取平台键。短链及其他域名只按链接和已存文件处理。
   V24 之前的收藏尚无平台键。不同链接仍可同时保留，同链接沿用原幂等逻辑。
+
+### 双视频内容比对
+
+登录后 POST /api/v1/similarities/{id}/compare/{reference}（无请求体）。id 为当前视频，reference 为对照视频。
+只读取本人资料，反向比较复用同一对存储键；返回方向以本次请求为准。无媒体下载、外部推理或自动删除。
+每次按当前输入重新计算，落库仅保存分值、版本、摘要和对齐位置；相同输入重试不更新分析时间。
+缺失的分值不是零。sampled 表示抽样或截断，invalidVectors 表示已跳过损坏向量。
+
+- frameScore：最多 120 帧，剔除近乎纯色的哈希及完全重复哈希，按 256 位 dHash 汉明距离 ≤16 做有序一对一对齐，分值为两倍匹配数除以双方有效帧总数。
+- transcriptScore：最多 256 句，每句前 512 字符，以规范化字符三元组集合计算 Dice，独立三元组不足 6 个不评分。
+- knowledgeScore：最多 128 个带时间的原文或 OCR 块，使用现有本地 BGE 向量，分别对两个方向的最佳非负余弦取平均。
+  passages 返回当前片段和最接近的对照片段。IDENTICAL 为原文相同，CHECK_DIFFERENCES 为相似但需核对（余弦 ≥0.80），其余为 POSSIBLE_ADDITION 候选，不证明用户未掌握或该内容确实新增。
+- 优先返回 SAME_FILE、SAME_PLATFORM_RESOURCE。转写 ≥0.80 或至少 3 帧对齐且画面 ≥0.75 为 SIMILAR_CONTENT；
+  其后语义 ≥0.78 为 RELATED_KNOWLEDGE。否则区分 NO_STRONG_MATCH 和 INSUFFICIENT。
+  阈值是工程初值，并非评测结论。直接比较仅适用于选定的两条视频，不代表全库查重。

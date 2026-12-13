@@ -310,6 +310,89 @@ class SearchIntegrationTest {
         assertThat(http.postForEntity(url, body, JsonNode.class).getBody()).isEqualTo(response.getBody());
     }
 
+    private ResponseEntity<JsonNode> compare(Account owner, long current, long previous) {
+        var headers = new HttpHeaders();
+        headers.setBearerAuth(owner.token());
+        return http.postForEntity("/api/v1/similarities/" + current + "/compare/" + previous,
+                new HttpEntity<>(headers), JsonNode.class);
+    }
+
+    @Test void comparesOwnedRealBgeEvidenceReversiblyWithoutCachingTextOrStaleInputs() {
+        var owner = login();
+        var other = login();
+        var a = pending(owner, "求导", "高数", "甲", "LEARNING");
+        String text = "导数是函数图像在某一点的切线斜率";
+        knowledge.insertSentence(a.fragmentId(), owner.id(), 0,
+                new TingwuResult.Sentence("0", "0", 0, 1000, 2000, text));
+        assertThat(new IndexWorker(indexes, model).runOnce()).isTrue();
+        var b = pending(owner, "数学", "入门", "乙", "LEARNING");
+        knowledge.insertSentence(b.fragmentId(), owner.id(), 0,
+                new TingwuResult.Sentence("0", "0", 0, 3000, 4000, text));
+        assertThat(new IndexWorker(indexes, model).runOnce()).isTrue();
+        long lo = a.fragmentId(), hi = b.fragmentId();
+        assertThat(compare(other, hi, lo).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(compare(owner, hi, hi).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        for (long video : List.of(lo, hi)) {
+            jdbc.update("""
+                    INSERT INTO visual_jobs(user_id,fragment_id,source_sha256,status,due_at,created_at,updated_at)
+                    VALUES (?,?,REPEAT('a',64),'READY',NOW(),NOW(),NOW())
+                    """, owner.id(), video);
+            int time = video == hi ? 500 : 0;
+            for (String hash : List.of("a","3","5")) {
+                jdbc.update("""
+                        INSERT INTO fragment_visual_frames(fragment_id,user_id,at_ms,dhash,bucket,object_key,sha256,size_bytes,ocr_status)
+                        VALUES (?,?,?,REPEAT(?,64),'test-bucket','private-key',REPEAT('b',64),64,'EMPTY')
+                        """, video, owner.id(), time, hash);
+                time += 1000;
+            }
+        }
+        var response = compare(owner, hi, lo);
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(response.getHeaders().getCacheControl()).isEqualTo("no-store");
+        var result = response.getBody();
+        assertThat(result.path("relation").asText()).isEqualTo("SIMILAR_CONTENT");
+        assertThat(result.path("frameScore").asDouble()).isEqualTo(1);
+        assertThat(result.at("/framePairs/2/currentMs").asLong()).isEqualTo(2500);
+        assertThat(result.at("/framePairs/2/referenceMs").asLong()).isEqualTo(2000);
+        assertThat(result.path("knowledgeScore").asDouble()).isGreaterThan(.99);
+        assertThat(result.at("/passages/0/current/startMs").asLong()).isEqualTo(3000);
+        assertThat(result.at("/passages/0/reference/text").asText()).isEqualTo(text);
+        assertThat(result.at("/passages/0/status").asText()).isEqualTo("IDENTICAL");
+        assertThat(result.toString()).doesNotContain("embedding", "source_url", "sha256");
+        String snapshot = "SELECT CONCAT(HEX(input_digest),analyzed_at) FROM fragment_similarities WHERE user_id=?";
+        var stored = jdbc.queryForObject(snapshot, String.class, owner.id());
+        assertThat(compare(owner, lo, hi).getBody().at("/passages/0/current/startMs").asLong()).isEqualTo(1000);
+        assertThat(jdbc.queryForObject(snapshot, String.class, owner.id())).isEqualTo(stored);
+        assertThat(jdbc.queryForObject("SELECT evidence FROM fragment_similarities WHERE user_id=?", String.class, owner.id()))
+                .doesNotContain(text, "embedding");
+        jdbc.update("UPDATE fragment_sentences SET content='今天来讲另一个完全不同的知识点' WHERE fragment_id=?", hi);
+        assertThat(compare(owner, hi, lo).getBody().path("transcriptScore").asDouble()).isLessThan(.1);
+        assertThat(jdbc.queryForObject(snapshot, String.class, owner.id())).isNotEqualTo(stored);
+        var foreign = pending(other, "其他", "私有", "丙", "LEARNING");
+        assertThat(compare(owner, hi, foreign.fragmentId()).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        var empty = pending(owner, "等待", "无数据", "丁", "LEARNING");
+        assertThat(compare(owner, hi, empty.fragmentId()).getBody().path("relation").asText()).isEqualTo("INSUFFICIENT");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM fragment_similarities WHERE user_id=?", Integer.class, owner.id())).isOne();
+    }
+
+    @Test void comparesAcrossLongTimelinesAndInvalidatesMissingVectors() {
+        var owner = login();
+        var a = pending(owner, "旧视频", "基础", "甲", "LEARNING");
+        ready(a, 1, "旧案例");
+        var b = pending(owner, "长视频", "进阶", "乙", "LEARNING");
+        ready(b, 270, "补充案例");
+        var result = compare(owner, b.fragmentId(), a.fragmentId()).getBody();
+        assertThat(result.path("sampled").asBoolean()).isTrue();
+        assertThat(result.path("passages")).hasSize(128);
+        assertThat(result.at("/passages/0/current/ordinal").asInt(-1)).isZero();
+        assertThat(result.at("/passages/127/current/ordinal").asInt()).isEqualTo(269);
+        jdbc.update("UPDATE fragment_index_chunks SET embedding=? WHERE fragment_id=?", new byte[2048], a.fragmentId());
+        var partial = compare(owner, b.fragmentId(), a.fragmentId()).getBody();
+        assertThat(partial.path("invalidVectors").asBoolean()).isTrue();
+        assertThat(partial.path("relation").asText()).isEqualTo("INSUFFICIENT");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM fragment_similarities WHERE user_id=?", Integer.class, owner.id())).isZero();
+    }
+
     private SubmissionResponse pending(Account owner, String summary, String title, String author, String category) {
         var item = submissions.submit(owner.id(), UUID.randomUUID().toString(), new SubmissionRequest("https://b23.tv/" + UUID.randomUUID() + "/", null));
         jdbc.update("UPDATE ingestion_jobs SET stage = 'INDEX_PENDING' WHERE id = ?", item.jobId()); jdbc.update("UPDATE fragments SET status = 'INDEX_PENDING' WHERE id = ?", item.fragmentId());
