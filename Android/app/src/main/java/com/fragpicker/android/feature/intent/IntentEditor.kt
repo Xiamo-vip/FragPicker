@@ -5,6 +5,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -95,40 +96,55 @@ internal fun IntentPanel(editor: IntentEditor) {
         editor.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         return
     }
-    var choice by remember(editor) { mutableStateOf(editor.kind) }
-    var draft by remember(editor) { mutableStateOf(editor.custom) }
+    IntentDialog(editor.kind, editor.custom, editor.busy, editor.stale, editor.error,
+        onReload = { scope.launch { if (editor.load()) editing = false } },
+        onDismiss = { editing = false },
+        onSave = { choice, draft -> scope.launch { if (editor.save(choice, draft)) editing = false } })
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun IntentDialog(
+    initial: IntentKind, custom: String, busy: Boolean = false, stale: Boolean = false,
+    error: String? = null, onReload: (() -> Unit)? = null, onDismiss: () -> Unit,
+    onSave: (IntentKind, String) -> Unit
+) {
+    val ready = !stale
+    var choice by rememberSaveable { mutableStateOf(initial) }
+    var draft by rememberSaveable { mutableStateOf(custom) }
     val label = draft.trim()
     val length = label.codePointCount(0, label.length)
-    val valid = choice != IntentKind.CUSTOM || (length in 1..80 && label.none { it.isISOControl() })
-    AlertDialog(onDismissRequest = { if (!editor.busy) editing = false }, title = { Text("为什么收藏？") },
+    val valid = choice != IntentKind.CUSTOM || (length in 1..80 && label.none { it.isISOControl() }
+        && label.any { !it.isWhitespace() && it.category != CharCategory.FORMAT })
+    AlertDialog(onDismissRequest = { if (!busy) onDismiss() }, title = { Text("为什么收藏？") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("随时可以修改，不影响原来的备注。", style = MaterialTheme.typography.bodySmall)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     IntentKind.entries.forEach { option ->
                         FilterChip(selected = choice == option, onClick = { choice = option },
-                            enabled = !editor.busy && ready, modifier = Modifier.testTag("intent_${option.name}"),
+                            enabled = !busy && ready, modifier = Modifier.testTag("intent_${option.name}"),
                             label = { Text(if (option == IntentKind.NONE) "清空意图" else option.label) })
                     }
                 }
                 if (choice == IntentKind.CUSTOM) {
                     OutlinedTextField(draft, { draft = it }, label = { Text("自定义意图") },
-                        singleLine = true, isError = !valid, enabled = ready && !editor.busy,
+                        singleLine = true, isError = !valid, enabled = ready && !busy,
                         supportingText = { Text("$length / 80") },
                         modifier = Modifier.fillMaxWidth().testTag("intent_custom"))
                 }
-                if (editor.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-                editor.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
         },
-        dismissButton = { TextButton(onClick = { editing = false }, enabled = !editor.busy) { Text("取消") } },
+        dismissButton = { TextButton(onClick = onDismiss, enabled = !busy) { Text("取消") } },
         confirmButton = {
-            if (editor.stale) {
-                TextButton(enabled = !editor.busy, modifier = Modifier.testTag("intent_reload"),
-                    onClick = { scope.launch { if (editor.load()) editing = false } }) { Text("读取最新意图") }
+            if (stale && onReload != null) {
+                TextButton(enabled = !busy, modifier = Modifier.testTag("intent_reload"),
+                    onClick = onReload) { Text("读取最新意图") }
             } else {
-                Button(enabled = valid && !editor.busy, modifier = Modifier.testTag("intent_save"), onClick = {
-                    scope.launch { if (editor.save(choice, draft)) editing = false }
+                Button(enabled = valid && !busy, modifier = Modifier.testTag("intent_save"), onClick = {
+                    onSave(choice, if (choice == IntentKind.CUSTOM) label else "")
                 }) { Text("保存") }
             }
         })

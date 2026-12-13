@@ -1,5 +1,6 @@
 package com.fragpicker.android.feature.feed
 
+import com.fragpicker.android.feature.intent.*
 import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.foundation.layout.*
@@ -45,17 +46,26 @@ fun FeedRoute(api: JsonApi, user: UserProfile, onOpen: ((Long) -> Unit)? = null,
     DisposableEffect(model) { onDispose { model.pause() } }
     var share by rememberSaveable { mutableStateOf("") }
     var note by rememberSaveable { mutableStateOf("") }
+    var kind by rememberSaveable { mutableStateOf(IntentKind.NONE) }
+    var custom by rememberSaveable { mutableStateOf("") }
+    var choosing by rememberSaveable { mutableStateOf(false) }
+    fun resetIntent() { kind = IntentKind.NONE; custom = ""; choosing = false }
+    if (choosing) IntentDialog(kind, custom, onDismiss = { choosing = false }) { selected, label ->
+        kind = selected
+        custom = label
+        choosing = false
+    }
     var replaceDraft by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(incomingId, state.sending) {
         if (incomingId != null && incomingText != null && !state.sending) {
-            if (share.isBlank() || share == incomingText) { share = incomingText; onImported(incomingId) }
+            if ((share.isBlank() && note.isBlank() && kind == IntentKind.NONE) || share == incomingText) { share = incomingText; onImported(incomingId) }
             else replaceDraft = true
         }
     }
     if (replaceDraft && incomingId != null && incomingText != null) AlertDialog(
         onDismissRequest = { replaceDraft = false; onImported(incomingId) }, title = { Text("收到新的视频分享") },
-        text = { Text("当前已有投喂草稿，可以替换链接与备注，或保留当前草稿。") },
-        confirmButton = { TextButton(onClick = { share = incomingText; note = ""; replaceDraft = false; onImported(incomingId) }) { Text("替换草稿") } },
+        text = { Text("当前已有投喂草稿，可以替换链接、备注与意图，或保留当前草稿。") },
+        confirmButton = { TextButton(onClick = { share = incomingText; note = ""; resetIntent(); replaceDraft = false; onImported(incomingId) }) { Text("替换草稿") } },
         dismissButton = { TextButton(onClick = { replaceDraft = false; onImported(incomingId) }) { Text("保留草稿") } })
     val keyboard = LocalSoftwareKeyboardController.current
     val scroll = rememberScrollState()
@@ -79,17 +89,29 @@ fun FeedRoute(api: JsonApi, user: UserProfile, onOpen: ((Long) -> Unit)? = null,
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             ElevatedCard(shape = MaterialTheme.shapes.extraLarge) {
                 Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    OutlinedTextField(share, { if (it.length <= 4096) share = it }, label = { Text("视频分享链接") },
+                    OutlinedTextField(share, {
+                        if (it.length <= 4096) {
+                            if (share.isNotBlank() && it.isBlank()) resetIntent()
+                            share = it
+                        }
+                    }, label = { Text("视频分享链接") },
                         placeholder = { Text("支持粘贴链接或整段分享内容") }, minLines = 2, maxLines = 4,
                         enabled = !state.sending, modifier = Modifier.fillMaxWidth().testTag("feed_share"))
                     TextButton(onClick = {
                         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                         clipboard.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)
-                            ?.toString()?.take(4096)?.let { share = it }
+                            ?.toString()?.take(4096)?.let { if (share.isNotBlank() && share != it) resetIntent(); share = it }
                     }, enabled = !state.sending) { Icon(Icons.Rounded.ContentPaste, null); Spacer(Modifier.width(8.dp)); Text("粘贴分享内容") }
                     OutlinedTextField(note, { if (it.length <= 1000) note = it }, label = { Text("想记住什么？（可选）") },
                         maxLines = 3, enabled = !state.sending, modifier = Modifier.fillMaxWidth().testTag("feed_note"))
-                    Button(onClick = { keyboard?.hide(); model.submit(share, note) }, enabled = !state.sending,
+                    TextButton(enabled = !state.sending, modifier = Modifier.testTag("feed_intent"),
+                        onClick = { keyboard?.hide(); choosing = true }) {
+                        Text(when (kind) {
+                            IntentKind.NONE -> "添加收藏意图（可选）"
+                            else -> "收藏意图 · " + custom.ifEmpty { kind.label }
+                        })
+                    }
+                    Button(onClick = { keyboard?.hide(); model.submit(share, note, kind, custom) }, enabled = !state.sending,
                         modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("feed_submit")) {
                         Icon(Icons.Rounded.AddLink, null); Spacer(Modifier.width(8.dp)); Text(if (state.sending) "正在投喂…" else "收进知识空间")
                     }
@@ -114,7 +136,7 @@ internal fun FeedFeedback(state: FeedState, onOpen: ((Long) -> Unit)? = null) {
         state.sending -> "正在提交"
         visual == ProcessingVisual.COMPLETE -> "已整理完成"
         visual == ProcessingVisual.FAILED -> "处理未完成"
-        state.duplicate -> "这条内容已在知识空间"
+        state.duplicate -> "这条内容已在知识空间，保留原有收藏意图"
         else -> "后台已接收"
     }, if (state.sending) "正在确认后台是否已接收。"
         else "${state.date} · ${phaseLabel(state.status)}\n处理可在后台继续，稍后也能从回顾页查看。",

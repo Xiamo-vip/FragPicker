@@ -29,6 +29,12 @@ class FeedIntegrationTest {
         compose.waitUntil(30_000) { compose.onAllNodesWithTag("feed_submit").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("feed_submit").performScrollTo().performClick()
         compose.onNodeWithTag("feed_error").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("feed_intent").performScrollTo().performClick()
+        compose.onNodeWithTag("intent_CUSTOM").performScrollTo().performClick()
+        compose.onNodeWithTag("intent_save").assertIsNotEnabled()
+        compose.onNodeWithTag("intent_custom").performScrollTo().performTextInput("  Week 1  ")
+        compose.onNodeWithTag("intent_save").performClick()
+        compose.onNodeWithTag("feed_intent").assertTextContains("Week 1", substring = true)
         compose.onNodeWithTag("feed_share").performScrollTo().performTextInput("https://www.bilibili.com/video/BV1GJ411x7h7")
         compose.onNodeWithTag("feed_submit").performScrollTo().performClick()
         compose.waitUntil(30_000) { compose.onAllNodesWithTag("feed_result").fetchSemanticsNodes().isNotEmpty() }
@@ -45,6 +51,10 @@ class FeedIntegrationTest {
         val savedId = application.getSharedPreferences("feed_last", android.content.Context.MODE_PRIVATE)
             .getLong("${api.baseUrl}:$userId", 0)
         assertTrue(savedId > 0)
+        val intent = runBlocking { api.request("GET", "/api/v1/collection-intents/$savedId") }
+        assertEquals("CUSTOM", intent.getString("kind"))
+        assertEquals("Week 1", intent.getString("customLabel"))
+        assertEquals(1, intent.getInt("revision"))
         val date = runBlocking { api.request("GET", "/api/v1/fragments/$savedId").getString("businessDate") }
         val page = runBlocking { api.request("GET", "/api/v1/fragments?date=$date&limit=20") }
         assertEquals(1, page.getJSONArray("items").length())

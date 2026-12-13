@@ -1,5 +1,6 @@
 package com.fragpicker.android.feature.feed
 
+import com.fragpicker.android.feature.intent.*
 import android.content.SharedPreferences
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -20,28 +21,38 @@ class FeedViewModel(private val api: JsonApi, private val preferences: SharedPre
     private var polling: Job? = null
     private var observing = false
     private var requestKey = UUID.randomUUID().toString()
-    private var requestPayload: Pair<String, String>? = null
+    private data class Payload(val share: String, val note: String, val kind: IntentKind, val custom: String) {
+        override fun toString() = "Payload[redacted]"
+        fun json() = JSONObject().put("shareText", share).put("note", note).apply {
+            if (kind != IntentKind.NONE) {
+                val intent = JSONObject().put("kind", kind.name)
+                if (kind == IntentKind.CUSTOM) intent.put("customLabel", custom)
+                put("intent", intent)
+            }
+        }
+    }
+    private var requestPayload: Payload? = null
 
-    fun submit(share: String, note: String) {
+    internal fun submit(share: String, note: String, kind: IntentKind = IntentKind.NONE, custom: String = "") {
         if (state.value.sending) return
         if (share.isBlank() || share.length > 4096 || !Regex("https?://\\S+").containsMatchIn(share) || note.length > 1000) {
             mutable.value = state.value.copy(error = "请输入包含视频链接的分享内容，备注最多1000字。")
             return
         }
-        val payload = share.trim() to note.trim()
+        val payload = Payload(share.trim(), note.trim(), kind, if (kind == IntentKind.CUSTOM) custom.trim() else "")
         if (payload != requestPayload) { requestKey = UUID.randomUUID().toString(); requestPayload = payload }
         polling?.cancel(); polling = null
         mutable.value = state.value.copy(sending = true, error = null)
         viewModelScope.launch {
             try {
-                val result = api.request("POST", "/api/v1/fragments", JSONObject().put("shareText", payload.first).put("note", payload.second), requestKey)
+                val result = api.request("POST", "/api/v1/fragments", payload.json(), requestKey)
                 val id = result.getLong("fragmentId")
                 preferences.edit().putLong(preferenceKey, id).apply()
                 mutable.value = FeedState(id = id, status = result.getString("status"), date = result.getString("businessDate"), duplicate = result.getBoolean("duplicate"))
                 if (observing) startPolling()
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (failure: Exception) {
-                mutable.value = state.value.copy(sending = false, error = failureMessage(failure) + " 若提交结果未确认，请保留内容再次提交；会使用同一请求键。")
+                mutable.value = state.value.copy(sending = false, error = failureMessage(failure) + " 若提交结果未确认，请在本页保持链接、备注和意图不变后重试。")
             }
         }
     }
