@@ -52,9 +52,10 @@ public interface VisualJobMapper {
 
     @Insert("""
         INSERT INTO fragment_visual_frames(fragment_id,user_id,at_ms,dhash,bucket,object_key,sha256,
-          size_bytes,ocr_status,ocr_text,ocr_evidence)
+          size_bytes,ocr_status,ocr_text,ocr_evidence,caption_status,caption_model,caption_text)
         VALUES(#{lease.fragmentId},#{lease.userId},#{frame.atMs},#{frame.dHash},#{frame.media.bucket},
-          #{frame.media.key},#{frame.media.sha256},#{frame.media.sizeBytes},#{status},#{text},#{evidence})
+          #{frame.media.key},#{frame.media.sha256},#{frame.media.sizeBytes},#{status},#{text},#{evidence},
+          COALESCE(#{frame.caption.status},'NOT_REQUESTED'),#{frame.caption.model},#{frame.caption.text})
         """)
     int insert(@Param("lease") Lease lease, @Param("frame") SavedFrame frame,
                @Param("status") String status, @Param("text") String text, @Param("evidence") String evidence);

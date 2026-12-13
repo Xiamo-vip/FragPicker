@@ -28,6 +28,7 @@ public class VisualWorker {
     private final StoredMediaMapper media;
     private final VisualClient client;
     private final boolean semantic;
+    private final int captionLimit;
     private final OssMediaStorage storage;
     private final DeletionMapper deletions;
     private final MediaDownloadProperties download;
@@ -44,6 +45,7 @@ public class VisualWorker {
         this.media = media;
         this.client = client;
         this.semantic = properties.semantic();
+        this.captionLimit = properties.captionLimit();
         this.storage = storage;
         this.deletions = deletions;
         this.download = download;
@@ -96,12 +98,12 @@ public class VisualWorker {
                     Files.write(path, frame.jpegBase64());
                     uploading = true;
                     var object = storage.putFrame(lease.userId(), lease.fragmentId(), path);
-                    saved.add(new VisualJobStore.SavedFrame(frame.atMs(), frame.dHash(), object, frame.ocr(), embedding));
+                    saved.add(new VisualJobStore.SavedFrame(frame.atMs(), frame.dHash(), object, frame.ocr(), embedding, frame.caption()));
                 } finally {
                     Files.deleteIfExists(path);
                 }
             }
-            committed = jobs.complete(lease, saved);
+            committed = jobs.complete(lease, saved, captionLimit);
         } catch (VisualClient.Failure e) {
             jobs.fail(lease, e.getMessage(), e.retryable());
         } catch (OssStorageFailure e) {

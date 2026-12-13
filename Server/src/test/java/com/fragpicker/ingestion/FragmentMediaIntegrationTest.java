@@ -208,6 +208,10 @@ class FragmentMediaIntegrationTest {
             (fragment_id,user_id,at_ms,dhash,bucket,object_key,sha256,size_bytes,ocr_status,ocr_text,ocr_evidence)
             VALUES (?,?,?,REPEAT('a',64),'test-bucket',?,REPEAT('b',64),64,'OK',?,JSON_OBJECT())
             """, id, owner.id(), at, key, "原文" + at);
+        jdbc.update("""
+            UPDATE fragment_visual_frames SET caption_status='OK', caption_model='fixture:v1',
+                caption_text='A plot with a blue line.' WHERE user_id=? AND fragment_id=? AND at_ms=2000
+            """, owner.id(), id);
         assertThat(visual(stranger.token(), id, "?userId=" + owner.id()).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
         assertThat(visual(stranger.token(), id, "/cancel").getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
         verifyNoInteractions(storage);
@@ -217,10 +221,14 @@ class FragmentMediaIntegrationTest {
         var first = visual(owner.token(), id, "?limit=1");
         assertThat(first.getHeaders().getCacheControl()).isEqualTo("no-store");
         assertThat(first.getBody().path("nextAfterMs").asLong(-1)).isZero();
+        assertThat(first.getBody().at("/frames/0").hasNonNull("caption")).isFalse();
         assertThat(first.getBody().at("/frames/0/image/url").asText()).isEqualTo("https://example.invalid/image");
         assertThat(first.getBody().toString()).doesNotContain("objectKey", "bucket", "sha256");
         var last = visual(owner.token(), id, "?afterMs=0&limit=1").getBody();
         assertThat(last.at("/frames/0/ocrText").asText()).isEqualTo("原文2000");
+        assertThat(last.at("/frames/0/caption/sourceKind").asText()).isEqualTo("MODEL_INFERENCE");
+        assertThat(last.at("/frames/0/caption/text").asText()).isEqualTo("A plot with a blue line.");
+        assertThat(last.at("/frames/0/caption/model").asText()).isEqualTo("fixture:v1");
         assertThat(last.at("/frames/0/image").isNull() || last.at("/frames/0/image").isMissingNode()).isTrue();
         assertThat(last.path("nextAfterMs").asLong(-1)).isEqualTo(-1);
         jdbc.update("UPDATE visual_jobs SET status='QUEUED' WHERE fragment_id=?", id);

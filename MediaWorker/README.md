@@ -92,3 +92,5 @@ Java 开启 VISUAL_CLIENT_ENABLED、VISUAL_SEMANTIC_ENABLED 后，登录用户�
 内部 POST /internal/v1/frames?captions=3 只对最终保留的帧按时间选取至多三帧，首尾优先；只取一帧时选最接近中间时刻的帧。参数范围 0–8，默认 0。未选中时无 caption 字段。选中时 caption.status 为 OK、UNAVAILABLE 或 FAILED，成功时返回 model 和 text。单帧使用一张缩放到 512×512 的全局视图，固定英文提示，最多生成 48 个 token；整次描述共享 90 秒软预算，在帧和解码步之间检查，不强制中止进行中的算子。
 
 描述是模型推断，可能遗漏细节或产生误判，不能当作画面原文、语音转写或操作事实。模型缺失、损坏或单帧推理失败不删除 JPEG、OCR 及 CLIP 结果。配置 MEDIA_CAPTION_DIR 后设置 RUN_CAPTION_TESTS=1 并执行 python -m unittest test_caption，验证无文字短片的颜色描述与错误降级。此测试不代表真实业务准确率。
+
+Java 使用 VISUAL_CAPTION_LIMIT（0–8，默认 0）决定每次任务请求的描述数。V21 只在已有帧表中新增字段，旧记录默认 NOT_REQUESTED，不批量处理。GET /api/v1/visual/{id} 返回每帧可选的 caption，含 status、model、text、sourceKind=MODEL_INFERENCE。仅 OK 含文本，OCR 仍保存在独立字段。描述缺失时任务标记 PARTIAL，优先保留 OCR 与图像向量错误原因。描述不作为语音、OCR 或自动完成无解说视频的依据。

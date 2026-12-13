@@ -15,7 +15,12 @@ import org.springframework.web.bind.annotation.*;
 @Profile("database")
 @RequestMapping("/api/v1/visual/{id}")
 public class VisualController {
-    public record Frame(long atMs, String ocrStatus, String ocrText, SignedMediaUrl image) {}
+    public record Caption(String status, String model, String text, String sourceKind) {
+        @Override public String toString() { return "Caption[status=" + status + "]"; }
+    }
+    public record Frame(long atMs, String ocrStatus, String ocrText, SignedMediaUrl image, Caption caption) {
+        @Override public String toString() { return "Frame[atMs=" + atMs + "]"; }
+    }
     public record Page(long fragmentId, String status, String errorCode, boolean canProcess,
                        List<Frame> frames, Long nextAfterMs) {}
 
@@ -42,7 +47,8 @@ public class VisualController {
         var state = owned(owner, id);
         var rows = read.frames(owner, id, afterMs, limit + 1);
         var frames = rows.stream().limit(limit).map(row -> new Frame(row.atMs(), row.ocrStatus(),
-                row.ocrText(), sign(owner, id, row))).toList();
+                row.ocrText(), sign(owner, id, row), "NOT_REQUESTED".equals(row.captionStatus()) ? null
+                        : new Caption(row.captionStatus(), row.captionModel(), row.captionText(), "MODEL_INFERENCE"))).toList();
         Long next = rows.size() > limit ? rows.get(limit - 1).atMs() : null;
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new Page(id, state.status(),
                 state.errorCode(), enabled && state.videoStored(), frames, next));

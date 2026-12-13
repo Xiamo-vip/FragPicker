@@ -53,7 +53,21 @@ public final class VisualClient implements AutoCloseable {
         }
     }
 
-    public record Frame(@com.fasterxml.jackson.annotation.JsonProperty(required = true) long atMs, String dHash, byte[] jpegBase64, Ocr ocr, Embedding semantic) {}
+    public record Caption(Status status, String model, String text) {
+        public Caption {
+            if (status == Status.OK) {
+                if (model == null || !model.matches("[A-Za-z0-9._:-]{1,128}") || text == null || text.isBlank()
+                        || text.codePointCount(0, text.length()) > 512 || text.codePoints().anyMatch(Character::isISOControl))
+                    throw invalid();
+            } else if ((status != Status.FAILED && status != Status.UNAVAILABLE) || model != null || text != null) {
+                throw invalid();
+            }
+        }
+
+        @Override public String toString() { return "Caption[status=" + status + "]"; }
+    }
+
+    public record Frame(@com.fasterxml.jackson.annotation.JsonProperty(required = true) long atMs, String dHash, byte[] jpegBase64, Ocr ocr, Embedding semantic, Caption caption) {}
     public record Result(long durationMs, List<Frame> frames) {}
 
     public static final class Failure extends RuntimeException {
@@ -121,7 +135,8 @@ public final class VisualClient implements AutoCloseable {
 
     public Result analyze(Path video, boolean semantic) {
         var request = new HttpPost(properties.endpoint().resolve("/internal/v1/frames?limit="
-                + properties.frameLimit() + "&ocr=" + properties.ocr() + (semantic ? "&semantic=true" : "")));
+                + properties.frameLimit() + "&ocr=" + properties.ocr() + (semantic ? "&semantic=true" : "")
+                + (properties.captionLimit() > 0 ? "&captions=" + properties.captionLimit() : "")));
         request.setHeader("Authorization", "Bearer " + properties.token());
         request.setEntity(new FileEntity(video.toFile(), ContentType.create("video/mp4")));
         try {
@@ -149,6 +164,7 @@ public final class VisualClient implements AutoCloseable {
             throw invalid();
         }
         long last = -1;
+        int captions = 0;
         for (var frame : result.frames) {
             if (frame == null || frame.atMs <= last || frame.atMs >= result.durationMs
                     || frame.dHash == null || !frame.dHash.matches("[0-9a-f]{64}")) throw invalid();
@@ -159,6 +175,7 @@ public final class VisualClient implements AutoCloseable {
                     || bytes[bytes.length - 1] != -39) throw invalid();
             // Older workers ignore the optional flag; keep usable frames and OCR in that case.
             if (!semantic && frame.semantic != null) throw invalid();
+            if (frame.caption != null && ++captions > properties.captionLimit()) throw invalid();
             if (properties.ocr()) validateOcr(frame.ocr);
             else if (frame.ocr != null) throw invalid();
         }

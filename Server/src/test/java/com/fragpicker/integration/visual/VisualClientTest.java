@@ -6,6 +6,7 @@ import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
@@ -60,6 +61,17 @@ class VisualClientTest {
         }
         assertThrows(VisualClient.Failure.class,
                 () -> new VisualClient.Embedding(VisualClient.Status.OK, "test", new float[511]));
+    }
+
+    @Test void captionsRejectMalformedStatusAndHideGeneratedText() {
+        var ok = new VisualClient.Caption(VisualClient.Status.OK, "model:v1", "private caption");
+        assertFalse(ok.toString().contains("private"));
+        assertThrows(VisualClient.Failure.class, () -> new VisualClient.Caption(VisualClient.Status.FAILED, null, "text"));
+        assertThrows(VisualClient.Failure.class, () -> new VisualClient.Caption(VisualClient.Status.OK, null, "text"));
+        for (var bad : List.of(" ", "x".repeat(513), "foo\nbar"))
+            assertThrows(VisualClient.Failure.class, () -> new VisualClient.Caption(VisualClient.Status.OK, "test", bad));
+        assertThrows(IllegalStateException.class, () -> new VisualClient(new VisualProperties(true,
+                URI.create("http://127.0.0.1:8091"), "test-only", 4, true, Duration.ofSeconds(30), false, 9)));
     }
 
     @Test void invalidConfigDoesNotExposeCredentials() {

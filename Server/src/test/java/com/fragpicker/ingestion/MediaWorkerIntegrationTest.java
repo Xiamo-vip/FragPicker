@@ -268,7 +268,8 @@ class MediaWorkerIntegrationTest {
         assertThat(visual.status(user, id)).isEqualTo("QUEUED");
         var props = new com.fragpicker.integration.visual.VisualProperties(true,
                 URI.create(System.getenv("VISUAL_TEST_URL")), System.getenv("VISUAL_TEST_TOKEN"), 3, true,
-                Duration.ofSeconds(60), "1".equals(System.getenv("RUN_CLIP_TESTS")));
+                Duration.ofSeconds(60), "1".equals(System.getenv("RUN_CLIP_TESTS")),
+                "1".equals(System.getenv("RUN_CAPTION_TESTS")) ? 2 : 0);
         var files = new MediaDownloadProperties(directory, 1000000, 1000000,
                 Duration.ofSeconds(1), Duration.ofSeconds(2), Duration.ofSeconds(5), 0);
         when(storage.visualInput(eq(user), eq(id), anyString(), anyString(), anyLong(), eq(directory)))
@@ -306,6 +307,12 @@ class MediaWorkerIntegrationTest {
         }
         assertThat(visual.status(user, id)).isEqualTo("READY");
         assertThat(stage(item)).isEqualTo("TRANSCRIPTION_PENDING");
+        var captions = jdbc.queryForList("""
+                SELECT at_ms FROM fragment_visual_frames WHERE user_id=? AND fragment_id=?
+                    AND caption_status='OK' AND caption_text IS NOT NULL AND caption_model IS NOT NULL ORDER BY at_ms
+                """, Long.class, user, id);
+        if (props.captionLimit() > 0) assertThat(captions).containsExactly(0L, 3000L);
+        else assertThat(captions).isEmpty();
         assertThat(jdbc.queryForList("SELECT at_ms FROM fragment_visual_frames WHERE fragment_id=? ORDER BY at_ms",
                 Long.class, id)).containsExactly(0L, 2000L, 3000L);
         assertThat(jdbc.queryForList("SELECT ocr_text FROM fragment_visual_frames WHERE fragment_id=? ORDER BY at_ms",
@@ -322,6 +329,27 @@ class MediaWorkerIntegrationTest {
                 "fixture", text, text == null ? null : List.of(new VisualClient.Line(text, 0.95,
                 List.of(List.of(0,0), List.of(30,0), List.of(30,20), List.of(0,20)))));
         return new VisualJobStore.SavedFrame(ms, hash, media, ocr);
+    }
+
+    @Test void missingCaptionPreservesOcrAndDoesNotInventText() {
+        var item = pending(false);
+        long id = item.fragmentId(), user = owner(item);
+        assertThat(worker().runOnce()).isTrue();
+        assertThat(visual.enqueue(user, id)).isTrue();
+        var lease = visual.claim().orElseThrow();
+        var first = image(lease, 0, "屏幕文字");
+        var unavailable = new VisualJobStore.SavedFrame(0, first.dHash(), first.media(), first.ocr(), null,
+                new VisualClient.Caption(VisualClient.Status.UNAVAILABLE, null, null));
+        assertThat(visual.complete(lease, List.of(unavailable, image(lease, 500, "第二帧")), 2)).isTrue();
+        assertThat(visual.status(user, id)).isEqualTo("PARTIAL");
+        assertThat(jdbc.queryForObject("SELECT error_code FROM visual_jobs WHERE fragment_id=?", String.class, id))
+                .isEqualTo("VISUAL_CAPTION_INCOMPLETE");
+        assertThat(jdbc.queryForList("""
+                SELECT caption_status FROM fragment_visual_frames WHERE fragment_id=?
+                    AND caption_text IS NULL AND ocr_text IS NOT NULL ORDER BY at_ms
+                """, String.class, id)).containsExactly("UNAVAILABLE", "NOT_REQUESTED");
+        assertThatThrownBy(() -> jdbc.update("UPDATE fragment_visual_frames SET caption_text='bad' WHERE fragment_id=?", id))
+                .isInstanceOf(org.springframework.dao.DataAccessException.class);
     }
 
     @Test void disabledVisualEmbeddingKeepsPartialOcrWithoutCreatingRows() {

@@ -19,7 +19,10 @@ public class VisualJobStore {
     public record Pending(long fragmentId, long userId, int attempts, String sourceSha256) {}
     public record Lease(long fragmentId, long userId, int attempt, String sourceSha256, String token) {}
     public record SavedFrame(long atMs, String dHash, StoredMedia media, VisualClient.Ocr ocr,
-                             VisualClient.Embedding embedding) {
+                             VisualClient.Embedding embedding, VisualClient.Caption caption) {
+        public SavedFrame(long atMs, String dHash, StoredMedia media, VisualClient.Ocr ocr, VisualClient.Embedding embedding) {
+            this(atMs, dHash, media, ocr, embedding, null);
+        }
         public SavedFrame(long atMs, String dHash, StoredMedia media, VisualClient.Ocr ocr) {
             this(atMs, dHash, media, ocr, null);
         }
@@ -67,6 +70,14 @@ public class VisualJobStore {
     /** The lease transition and all frame writes commit together, after external I/O. */
     @Transactional
     public boolean complete(Lease lease, List<SavedFrame> frames) {
+        return complete(lease, frames, 0);
+    }
+
+    @Transactional
+    public boolean complete(Lease lease, List<SavedFrame> frames, int captionLimit) {
+        if (captionLimit < 0 || captionLimit > 8) throw new IllegalArgumentException("Caption limit");
+        int captionCount = 0;
+        int generated = 0;
         if (frames.isEmpty() || frames.size() > 60) throw new IllegalArgumentException("Visual frame count");
         boolean text = false, incomplete = false, missingVector = false;
         long previous = -1;
@@ -78,6 +89,10 @@ public class VisualJobStore {
                     || !frame.dHash.matches("[a-f0-9]{64}") || frame.atMs <= previous)
                 throw new IllegalArgumentException("Visual frame metadata");
             previous = frame.atMs;
+            if (frame.caption != null) {
+                if (++captionCount > captionLimit) throw new IllegalArgumentException("Caption count");
+                if (frame.caption.status() == VisualClient.Status.OK) generated++;
+            }
             if (frame.embedding != null && frame.embedding.status() != VisualClient.Status.OK) missingVector = true;
             if (frame.ocr != null) {
                 switch (frame.ocr.status()) {
@@ -87,7 +102,10 @@ public class VisualJobStore {
                 }
             }
         }
-        String error = incomplete ? "VISUAL_OCR_INCOMPLETE" : missingVector ? "VISUAL_EMBEDDING_INCOMPLETE" : null;
+        // A legacy worker may omit all requested captions; keep its frames and OCR.
+        boolean missingCaption = generated < Math.min(frames.size(), captionLimit);
+        String error = incomplete ? "VISUAL_OCR_INCOMPLETE" : missingVector ? "VISUAL_EMBEDDING_INCOMPLETE"
+                : missingCaption ? "VISUAL_CAPTION_INCOMPLETE" : null;
         String state = error != null ? "PARTIAL" : text ? "READY" : "IMAGE_ONLY";
         if (jobs.finish(lease, state, error, 0) != 1) return false;
         for (SavedFrame frame : frames) {
