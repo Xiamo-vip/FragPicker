@@ -40,6 +40,28 @@ class VisualClientTest {
                 .run(context -> assertEquals(1, context.getBeansOfType(VisualClient.class).size()));
     }
 
+    @Test void onlyScoresFiniteUnitVectorsFromTheSameModel() {
+        float[] values = new float[512];
+        values[0] = 1;
+        var original = new VisualClient.Embedding(VisualClient.Status.OK, "test:v1", values);
+        values[0] = -1;
+        original.vector()[0] = 0;
+        assertEquals(-1, original.similarity(new VisualClient.Embedding(VisualClient.Status.OK, "test:v1", values)));
+        assertThrows(IllegalArgumentException.class, () -> original.similarity(
+                new VisualClient.Embedding(VisualClient.Status.OK, "test:v2", values)));
+        for (var failed : new VisualClient.Status[]{VisualClient.Status.FAILED, VisualClient.Status.UNAVAILABLE}) {
+            assertThrows(IllegalArgumentException.class,
+                    () -> original.similarity(new VisualClient.Embedding(failed, null, null)));
+            assertThrows(VisualClient.Failure.class, () -> new VisualClient.Embedding(failed, "test", values));
+        }
+        for (var bad : new float[]{Float.NaN, Float.POSITIVE_INFINITY, 0f, 0.5f}) {
+            values[0] = bad;
+            assertThrows(VisualClient.Failure.class, () -> new VisualClient.Embedding(VisualClient.Status.OK, "test", values));
+        }
+        assertThrows(VisualClient.Failure.class,
+                () -> new VisualClient.Embedding(VisualClient.Status.OK, "test", new float[511]));
+    }
+
     @Test void invalidConfigDoesNotExposeCredentials() {
         var props = settings(URI.create("file:///tmp/test"));
         assertFalse(props.toString().contains("test-only"));
@@ -67,9 +89,38 @@ class VisualClientTest {
                 assertEquals(code == 429 || code == 503, failure.retryable());
                 assertFalse(failure.getMessage().contains("private"));
             }
+            for (String invalid : new String[]{" ", "条".repeat(257), "a\nb"}) {
+                assertThrows(VisualClient.Failure.class, () -> client.embedText(invalid));
+            }
             assertEquals(6, count.get());
+            for (int code : new int[]{401, 307, 429, 503, 200}) {
+                status.set(code);
+                var failure = assertThrows(VisualClient.Failure.class, () -> client.embedText("private query"));
+                assertEquals(code == 429 || code == 503, failure.retryable());
+                assertFalse(failure.getMessage().contains("private"));
+            }
+            assertEquals(11, count.get());
         } finally {
             server.stop(0);
+        }
+    }
+
+    @Test
+    @EnabledIfEnvironmentVariable(named = "RUN_CLIP_TESTS", matches = "1")
+    @EnabledIfEnvironmentVariable(named = "VISUAL_TEST_LOCAL", matches = "1")
+    void localClipMatchesTextAndFramesAcrossHttp() throws Exception {
+        var props = new VisualProperties(true, URI.create(System.getenv("VISUAL_TEST_URL")),
+                System.getenv("VISUAL_TEST_TOKEN"), 3, true, Duration.ofSeconds(60));
+        try (var client = new VisualClient(props)) {
+            var text = client.embedText("知识检索");
+            var result = client.analyze(Path.of(System.getenv("VISUAL_TEST_FILE")), true);
+            assertEquals(3, result.frames().size());
+            for (var frame : result.frames()) {
+                assertEquals(VisualClient.Status.OK, frame.ocr().status());
+                assertEquals(VisualClient.Status.OK, frame.semantic().status());
+                assertEquals(text.model(), frame.semantic().model());
+                assertTrue(Double.isFinite(text.similarity(frame.semantic())));
+            }
         }
     }
 
@@ -90,6 +141,7 @@ class VisualClientTest {
                 assertEquals(VisualClient.Status.OK, frame.ocr().status());
                 assertTrue(frame.ocr().text().replace(" ", "").contains(expected[i]));
                 assertTrue(frame.jpegBase64().length > 100);
+                assertNull(frame.semantic());
             }
         }
     }
