@@ -24,6 +24,8 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.fragpicker.android.core.network.*
 import com.fragpicker.android.core.ui.SignedCover
 import com.fragpicker.android.core.ui.VideoDestination
+import com.fragpicker.android.feature.intent.IntentEditor
+import com.fragpicker.android.feature.intent.IntentPanel
 import org.json.JSONObject
 import kotlinx.coroutines.launch
 
@@ -36,6 +38,10 @@ fun DetailRoute(api: JsonApi, target: VideoDestination, onBack: () -> Unit, onDe
     DisposableEffect(store) { onDispose { store.clear() } }
     val model: DetailViewModel = viewModel(viewModelStoreOwner = owner, factory = viewModelFactory { initializer { DetailViewModel(api, id) } })
     val state by model.state.collectAsStateWithLifecycle()
+    val intent = remember(api, id) {
+        IntentEditor(id) { method, body -> api.request(method, "/api/v1/collection-intents/$id", body) }
+    }
+    LaunchedEffect(intent) { intent.load() }
     var seekMs by rememberSaveable(id) { mutableLongStateOf(target.startMs ?: 0L) }
     var seekVersion by rememberSaveable(id) { mutableIntStateOf(0) }
     var marking by rememberSaveable(id) { mutableStateOf(false) }
@@ -81,6 +87,7 @@ fun DetailRoute(api: JsonApi, target: VideoDestination, onBack: () -> Unit, onDe
                         Text("${content.optionalString("author") ?: content.optString("sourceHost")} · ${content.optString("businessDate")}",
                             style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        IntentPanel(intent)
                         FilledTonalButton(onClick = { runCatching { uriHandler.openUri(content.getString("sourceUrl")) } },
                             modifier = Modifier.fillMaxWidth().testTag("detail_source")) {
                             Icon(Icons.AutoMirrored.Rounded.OpenInNew, null); Spacer(Modifier.width(8.dp)); Text("打开原始视频")
