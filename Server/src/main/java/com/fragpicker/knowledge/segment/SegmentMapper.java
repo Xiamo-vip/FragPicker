@@ -16,8 +16,14 @@ public interface SegmentMapper {
         """;
 
     @Select("""
-        SELECT k.duration_ms FROM fragments f JOIN fragment_knowledge k ON k.fragment_id=f.id AND k.user_id=f.user_id
-        WHERE f.user_id=#{user} AND f.id=#{fragment} AND f.status='READY' FOR UPDATE
+        SELECT CASE WHEN f.status='READY' THEN k.duration_ms
+                    WHEN f.status='FAILED' AND j.stage='FAILED' AND j.error_code='TINGWU_NO_SPEECH'
+                        AND j.silent_duration_ms>0 AND v.fragment_id IS NOT NULL THEN j.silent_duration_ms END
+        FROM fragments f
+        LEFT JOIN ingestion_jobs j ON j.fragment_id=f.id AND j.user_id=f.user_id
+        LEFT JOIN fragment_knowledge k ON k.fragment_id=f.id AND k.user_id=f.user_id
+        LEFT JOIN fragment_stored_media v ON v.fragment_id=f.id AND v.user_id=f.user_id AND v.kind='VIDEO'
+        WHERE f.user_id=#{user} AND f.id=#{fragment} FOR UPDATE
         """)
     Long lockDuration(@Param("user") long user, @Param("fragment") long fragment);
 
@@ -57,6 +63,15 @@ public interface SegmentMapper {
         WHERE user_id=#{user} AND segment_id=#{id} ORDER BY start_ms,source_ordinal
         """)
     List<Evidence> evidence(@Param("user") long user, @Param("id") long id);
+
+    @Insert("""
+        INSERT INTO segment_evidence(segment_id,user_id,source_kind,source_ordinal,start_ms,end_ms,excerpt)
+        SELECT #{id},user_id,'OCR',at_ms,at_ms,at_ms,LEFT(ocr_text,1000)
+        FROM fragment_visual_frames WHERE fragment_id=#{draft.fragmentId} AND user_id=#{user}
+          AND ocr_status='OK' AND at_ms>=#{draft.startMs} AND at_ms<#{draft.endMs}
+        ORDER BY at_ms LIMIT 60
+        """)
+    int snapshotFrames(@Param("user") long user, @Param("id") long id, @Param("draft") Draft draft);
 
     @Update("""
         UPDATE knowledge_segments SET note=#{note}, revision=revision+1, updated_at=UTC_TIMESTAMP(3)

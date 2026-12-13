@@ -11,7 +11,11 @@ public interface ContentMapper {
                 EXISTS (SELECT 1 FROM fragment_stored_media v WHERE v.fragment_id = f.id AND v.user_id = f.user_id AND v.kind = 'VIDEO') AS video,
                 EXISTS (SELECT 1 FROM fragment_stored_media c WHERE c.fragment_id = f.id AND c.user_id = f.user_id AND c.kind = 'COVER') AS cover,
                 (SELECT COUNT(*) FROM fragment_sentences s WHERE s.fragment_id = f.id AND s.user_id = f.user_id) AS sentence_count,
-                (SELECT COUNT(*) FROM fragment_key_points p WHERE p.fragment_id = f.id AND p.user_id = f.user_id) AS key_point_count
+                (SELECT COUNT(*) FROM fragment_key_points p WHERE p.fragment_id = f.id AND p.user_id = f.user_id) AS key_point_count,
+                CASE WHEN f.status='FAILED' AND j.stage='FAILED' AND j.error_code='TINGWU_NO_SPEECH'
+                    AND j.silent_duration_ms>0 AND EXISTS (SELECT 1 FROM fragment_stored_media v
+                    WHERE v.fragment_id=f.id AND v.user_id=f.user_id AND v.kind='VIDEO')
+                    THEN j.silent_duration_ms END AS manual_duration_ms
             FROM fragments f LEFT JOIN ingestion_jobs j ON j.fragment_id = f.id AND j.user_id = f.user_id
             LEFT JOIN fragment_video_metadata m ON m.fragment_id = f.id AND m.user_id = f.user_id
             WHERE f.id = #{id} AND f.user_id = #{user}

@@ -102,6 +102,58 @@ class ContentIntegrationTest {
         assertThat(daily.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(daily.getBody().path("items").get(0).path("displayTitle").asText()).isEqualTo("切线与导数");
     }
+    @Test void silentVideoNotesUseVerifiedDurationAndKeepOcrSeparateFromSpeech() {
+        var user = login();
+        var foreign = login();
+        var item = fragment(user);
+        long video = item.fragmentId();
+        var draft = Map.of("fragmentId", video, "startMs", 0, "endMs", 1200, "note", "人工记录操作步骤");
+        jdbc.update("UPDATE fragments SET status='FAILED' WHERE id=?", video);
+        jdbc.update("UPDATE ingestion_jobs SET stage='FAILED',error_code='TINGWU_NO_SPEECH' WHERE fragment_id=?", video);
+        jdbc.update("""
+            INSERT INTO fragment_stored_media(fragment_id,user_id,kind,bucket,object_key,size_bytes,sha256,content_type,stored_at)
+            VALUES (?,?,'VIDEO','test-private','test-only',10,REPEAT('a',64),'video/mp4',NOW())
+            """, video, user.id());
+        assertThat(segment(user, HttpMethod.POST, "", draft).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        jdbc.update("UPDATE ingestion_jobs SET silent_duration_ms=1200 WHERE fragment_id=?", video);
+        var content = get(user, video).getBody();
+        assertThat(content.path("manualDurationMs").asLong()).isEqualTo(1200);
+        assertThat(content.hasNonNull("knowledge")).isFalse();
+        assertThat(segment(foreign, HttpMethod.POST, "", draft).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(segment(user, HttpMethod.POST, "", Map.of("fragmentId", video, "startMs", 0, "endMs", 1201))
+                .getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        var saved = segment(user, HttpMethod.POST, "", draft);
+        assertThat(saved.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(saved.getBody().path("note").asText()).isEqualTo("人工记录操作步骤");
+        assertThat(segment(user, HttpMethod.GET, "/" + saved.getBody().path("id").asLong(), null)
+                .getBody().path("evidence")).isEmpty();
+        assertThat(get(user, video).getBody().path("status").asText()).isEqualTo("FAILED");
+
+        jdbc.update("UPDATE ingestion_jobs SET error_code='TINGWU_TASK_TIMEOUT' WHERE fragment_id=?", video);
+        assertThat(segment(user, HttpMethod.POST, "", draft).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(get(user, video).getBody().hasNonNull("manualDurationMs")).isFalse();
+
+        var ready = fragment(user);
+        fill(user, ready, "图文示例");
+        jdbc.update("""
+            INSERT INTO visual_jobs (fragment_id,user_id,source_sha256,status,due_at,created_at,updated_at)
+            VALUES (?,?,REPEAT('a',64),'READY',NOW(),NOW(),NOW())
+            """, ready.fragmentId(), user.id());
+        for (int at : List.of(0, 999, 1000)) jdbc.update("""
+            INSERT INTO fragment_visual_frames
+            (fragment_id,user_id,at_ms,dhash,bucket,object_key,sha256,size_bytes,ocr_status,ocr_text,ocr_evidence)
+            VALUES (?,?,?,REPEAT('a',64),'test-private','test-only',REPEAT('b',64),12,'OK',?,JSON_OBJECT())
+            """, ready.fragmentId(), user.id(), at, "原文" + at);
+        var clip = segment(user, HttpMethod.POST, "", Map.of("fragmentId", ready.fragmentId(), "startMs", 0, "endMs", 1000));
+        var evidence = segment(user, HttpMethod.GET, "/" + clip.getBody().path("id").asLong(), null)
+                .getBody().path("evidence");
+        assertThat(evidence).hasSize(2);
+        assertThat(evidence.get(0).path("sourceKind").asText()).isEqualTo("OCR");
+        assertThat(evidence.get(0).path("startMs").asLong(-1)).isZero();
+        assertThat(evidence.get(1).path("endMs").asLong()).isEqualTo(999);
+        assertThat(evidence.get(1).path("excerpt").asText()).isEqualTo("原文999");
+    }
+
     @Test void savesTimedNotesWithOwnedEvidenceAndCleansUpWithTheVideo() {
         var user = login();
         var foreign = login();

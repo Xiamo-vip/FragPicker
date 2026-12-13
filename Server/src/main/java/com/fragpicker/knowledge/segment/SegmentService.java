@@ -45,6 +45,7 @@ public class SegmentService {
         data.insert(user, draft, note);
         var saved = data.byRange(user, draft);
         data.snapshot(user, saved.id(), draft);
+        data.snapshotFrames(user, saved.id(), draft);
         return saved;
     }
 
