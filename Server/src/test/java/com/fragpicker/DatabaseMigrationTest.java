@@ -38,7 +38,7 @@ class DatabaseMigrationTest {
     void migratesEmptyMySqlAndSecondMigrationIsNoOp() {
         assertThat(dataSource.getMaximumPoolSize()).isEqualTo(4);
         assertThat(dataSource.getMinimumIdle()).isZero();
-        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("22");
+        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("23");
         assertThat(flyway.migrate().migrationsExecuted).isZero();
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM information_schema.tables "
                 + "WHERE table_schema = DATABASE() AND table_name IN ('users', 'refresh_tokens')", Integer.class))
@@ -212,6 +212,36 @@ class DatabaseMigrationTest {
                     assertThat(row.next()).isTrue();
                     assertThat(row.getInt("chunk_ordinal")).isEqualTo(3);
                     assertThat(row.getString("excerpt")).isEqualTo("旧证据");
+                }
+                try (var connection = java.sql.DriverManager.getConnection(url, username, password);
+                     var statement = connection.createStatement()) {
+                    statement.execute("UPDATE fragments SET note='想记住公式' WHERE id=1");
+                }
+                assertThat(Flyway.configure().dataSource(url, username, password).target("23").load()
+                        .migrate().migrationsExecuted).isEqualTo(1);
+                try (var connection = java.sql.DriverManager.getConnection(url, username, password);
+                     var statement = connection.createStatement()) {
+                    try (var row = statement.executeQuery("""
+                            SELECT f.note,i.kind FROM fragments f LEFT JOIN collection_intents i
+                            ON i.user_id=f.user_id AND i.fragment_id=f.id WHERE f.id=1
+                            """)) {
+                        assertThat(row.next()).isTrue();
+                        assertThat(row.getString("note")).isEqualTo("想记住公式");
+                        assertThat(row.getString("kind")).isNull();
+                    }
+                    String insert = "INSERT INTO collection_intents(user_id,fragment_id,kind,custom_label,updated_at) VALUES ";
+                    for (String invalid : java.util.List.of("(2,1,'EXAM',NULL,NOW())", "(1,1,'CUSTOM','   ',NOW())",
+                            "(1,1,'PROJECT','非法标签',NOW())", "(1,1,'UNKNOWN',NULL,NOW())")) {
+                        assertThatThrownBy(() -> statement.execute(insert + invalid)).isInstanceOf(java.sql.SQLException.class);
+                    }
+                    statement.execute(insert + "(1,1,'CUSTOM','竞赛答辩',NOW())");
+                    assertThatThrownBy(() -> statement.execute(insert + "(1,1,'EXAM',NULL,NOW())"))
+                            .isInstanceOf(java.sql.SQLIntegrityConstraintViolationException.class);
+                    statement.execute("DELETE FROM fragments WHERE id=1");
+                    try (var row = statement.executeQuery("SELECT COUNT(*) FROM collection_intents")) {
+                        assertThat(row.next()).isTrue();
+                        assertThat(row.getLong(1)).isZero();
+                    }
                 }
             } finally { ddl.execute("DROP DATABASE " + schema); }
         }
