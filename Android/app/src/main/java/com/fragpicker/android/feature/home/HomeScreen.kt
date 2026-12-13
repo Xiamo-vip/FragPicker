@@ -39,7 +39,7 @@ fun HomeRoute(api: JsonApi, user: UserProfile, onFeed: () -> Unit, onChat: () ->
     var searching by rememberSaveable(user.id) { mutableStateOf(false) }
     if (searching) {
         SearchScreen(onBack = { searching = false }, search = { endpoint, request ->
-            api.request("POST", endpoint, request).getJSONArray("items").objects()
+            api.request("POST", endpoint, request)
         }) { row -> FragmentCard(api, row, onOpen, "search_hit", LocalOpenVideo.current) }
         return
     }

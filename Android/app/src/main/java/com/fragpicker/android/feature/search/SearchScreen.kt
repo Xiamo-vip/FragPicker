@@ -27,7 +27,7 @@ import org.json.JSONObject
 import java.time.LocalDate
 
 private enum class SearchMode(val label: String, val key: String) {
-    VIDEOS("按视频", "videos"), SEGMENTS("按片段", "segments"),
+    UNIFIED("综合", "unified"), VIDEOS("按视频", "videos"), SEGMENTS("按片段", "segments"),
     VISUAL("画面文字", "visual"), NOTES("我的笔记", "notes"), IMAGES("画面描述", "images")
 }
 
@@ -37,7 +37,7 @@ private val categories = listOf("LEARNING", "TECHNOLOGY", "LIFESTYLE", "HEALTH",
 @Composable
 fun SearchScreen(
     onBack: () -> Unit,
-    search: suspend (String, JSONObject) -> List<JSONObject>,
+    search: suspend (String, JSONObject) -> JSONObject,
     result: @Composable (JSONObject) -> Unit
 ) {
     BackHandler(onBack = onBack)
@@ -51,6 +51,8 @@ fun SearchScreen(
     var expanded by rememberSaveable { mutableStateOf(false) }
     var mode by rememberSaveable { mutableStateOf(SearchMode.VIDEOS) }
     var hybrid by rememberSaveable { mutableStateOf(true) }
+    val unified = mode == SearchMode.UNIFIED
+    var partial by remember { mutableStateOf<String?>(null) }
     val visual = mode == SearchMode.VISUAL
     val notes = mode == SearchMode.NOTES
     val images = mode == SearchMode.IMAGES
@@ -101,6 +103,7 @@ fun SearchScreen(
         error = null
         try {
             val endpoint = when {
+                unified -> "/api/v1/search/unified?perVideo=$perVideo"
                 images -> "/api/v1/search/images?perVideo=$perVideo"
                 notes -> "/api/v1/search/notes?perVideo=$perVideo"
                 visual -> "/api/v1/search/visual?perVideo=$perVideo"
@@ -110,7 +113,8 @@ fun SearchScreen(
             }
             val response = search(endpoint, JSONObject(body))
             ensureActive()
-            hits = response
+            hits = response.getJSONArray("items").objects()
+            partial = missingChannels(response.optJSONObject("unavailable"))
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
@@ -198,6 +202,9 @@ fun SearchScreen(
             }
             if (loading) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
             error?.let { message -> item { Text(message, color = MaterialTheme.colorScheme.error) } }
+            if (unified && submitted == null) item {
+                Text("同时查找视频原文、画面文字、笔记和相似画面。同一时间点可切换来源。")
+            }
             if (visual) item { Text("直接查找画面中出现的文字或代码，无需视频解说。结果按收藏日期排列。") }
             if (notes) item { Text("查找自己写的时间笔记。日期筛选按视频收藏日计算。") }
             if (images && error == null) item {
@@ -206,9 +213,16 @@ fun SearchScreen(
             if (mode == SearchMode.VIDEOS && submitted == null && error == null) item { Text("用自己的话描述视频，或添加原文关键词。不需要开启 AI 对话。") }
             if (submitted != null && request != submitted) item { Text("条件已变更，重新搜索后更新结果。") }
             hits?.let { rows ->
+                if (unified && partial != null) item {
+                    Text("仅显示部分来源 · $partial", style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
                 val counts = rows.groupingBy { it.getLong("fragmentId") }.eachCount()
                 item {
                     Text(when {
+                        unified && rows.isEmpty() && partial != null -> "可用来源中暂无匹配结果。"
+                        unified && rows.isEmpty() -> "没有找到匹配的时间点，试试缩短描述或放宽筛选。"
+                        unified -> "${counts.size} 条视频 · ${rows.size} 个时间点"
                         images && rows.isEmpty() -> "没有找到相似画面。可简化描述，或确认视频已完成画面编码。"
                         images -> "${counts.size} 条视频 · ${rows.size} 个相似画面"
                         notes && rows.isEmpty() -> "没有找到匹配的时间笔记，试试更短的词或放宽筛选。"
@@ -232,9 +246,70 @@ fun SearchScreen(
                 }
                 items(rows, key = {
                     val ordinal = it.optJSONObject("match")?.optInt("chunkOrdinal", -1) ?: -1
-                    if (it.has("segmentId")) "note:${it.getLong("segmentId")}" else "${it.getLong("fragmentId")}:$ordinal"
-                }) { row -> result(row) }
+                    if (unified) "unified:${it.getLong("fragmentId")}:${it.getJSONObject("match").getLong("startMs")}"
+                    else if (it.has("segmentId")) "note:${it.getLong("segmentId")}" else "${it.getLong("fragmentId")}:$ordinal"
+                }) { row ->
+                    if (unified) EvidenceResult(row, result) else result(row)
+                }
             }
         }
+    }
+}
+
+private fun missingChannels(status: JSONObject?): String? {
+    if (status == null || status.length() == 0) return null
+    return status.keys().asSequence().sorted().joinToString("；") { key ->
+        when (status.optString(key)) {
+            "IMAGE_SEARCH_DISABLED" -> "相似画面检索未开启"
+            "SEARCH_SCOPE_TOO_LARGE", "SEARCH_TIMEOUT" -> "部分检索范围过大，请缩小日期范围"
+            "SEARCH_INDEX_CHANGED" -> "知识库刚刚更新，请重新搜索"
+            else -> when (key) {
+                "HYBRID" -> "混合检索暂不可用"
+                "IMAGES" -> "相似画面检索暂不可用"
+                else -> "部分来源暂不可用"
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun EvidenceResult(row: JSONObject, result: @Composable (JSONObject) -> Unit) {
+    val sources = remember(row) { row.optJSONArray("evidence")?.objects().orEmpty() }
+    if (sources.isEmpty()) {
+        result(row)
+        return
+    }
+    val labels = sources.map {
+        when (it.getJSONObject("match").optString("sourceKind")) {
+            "USER_NOTE" -> "我的笔记"
+            "IMAGE_SIMILARITY" -> "相似画面"
+            "OCR" -> "画面文字"
+            "TRANSCRIPT" -> "语音原文"
+            "KEY_POINT" -> "知识要点"
+            else -> "片段"
+        }
+    }
+    var selected by remember(row) { mutableIntStateOf(0) }
+    val tag = "unified_${row.getLong("fragmentId")}_${row.getJSONObject("match").getLong("startMs")}"
+    Column(Modifier.fillMaxWidth().testTag(tag), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (sources.size == 1) {
+            Text(labels.first(), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+        } else {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                labels.forEachIndexed { index, label ->
+                    val suffix = if (labels.count { it == label } > 1) " " + labels.take(index + 1).count { it == label } else ""
+                    FilterChip(selected == index, onClick = { selected = index }, label = { Text(label + suffix) })
+                }
+            }
+        }
+        val source = sources[selected]
+        val item = remember(row, selected) {
+            // Only replace the displayed match, never mutate the cached primary playback interval.
+            JSONObject(row, arrayOf("fragmentId", "title", "author", "businessDate", "videoMediaPath", "coverMediaPath"))
+                .put("match", source.getJSONObject("match"))
+                .put("segmentId", source.opt("segmentId"))
+        }
+        key(selected) { result(item) }
     }
 }

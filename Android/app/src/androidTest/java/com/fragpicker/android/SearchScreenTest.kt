@@ -16,10 +16,56 @@ import org.junit.Test
 class SearchScreenTest {
     @get:Rule val ui = createComposeRule()
 
-    @Test fun imageSearchPreservesFramePointAndDistinguishesDisabledFromNoMatch() {
+    @androidx.compose.runtime.Composable
+    private fun FixtureSearch(
+        search: suspend (String, JSONObject) -> List<JSONObject>,
+        result: @androidx.compose.runtime.Composable (JSONObject) -> Unit
+    ) {
+        SearchScreen({}, { path, body ->
+            JSONObject().put("items", org.json.JSONArray(search(path, body)))
+        }, result)
+    }
+
+    @Test fun unifiedSwitchesEvidenceWithoutChangingOtherIntervalsAndReportsPartialSearch() {
         ui.setContent {
             FragmentsPickerTheme(ThemeMode.LIGHT) {
                 SearchScreen({}, { path, body ->
+                    assertEquals("/api/v1/search/unified?perVideo=3", path)
+                    if (body.getString("query") == "空") {
+                        JSONObject("""{"items":[],"unavailable":{"HYBRID":"SEARCH_INDEX_INVALID"}}""")
+                    } else JSONObject("""{
+                        "unavailable":{"IMAGES":"IMAGE_SEARCH_DISABLED"},
+                        "items":[{"fragmentId":42,"videoMediaPath":"/video","match":{"startMs":0},"evidence":[
+                            {"segmentId":42,"match":{"sourceKind":"USER_NOTE","startMs":0,"endMs":900,"text":"公式"}},
+                            {"match":{"sourceKind":"OCR","startMs":0,"text":"SUM"}}]},
+                            {"fragmentId":42,"videoMediaPath":"/video","match":{"startMs":900},"evidence":[
+                            {"match":{"sourceKind":"TRANSCRIPT","startMs":900,"endMs":2000,"text":"求和"}}]}]
+                    }""")
+                }) { Text(it.videoMatch().let { t -> "${t.startMs}:${t.endMs}:${t.highlightText}" }) }
+            }
+        }
+        ui.onNodeWithTag("search_unified").performClick()
+        ui.onNodeWithTag("search_query").performTextInput("公式")
+        ui.onNodeWithTag("search_submit").performClick()
+        ui.onNodeWithText("相似画面检索未开启", substring = true).assertExists()
+        ui.onNodeWithText("0:900:我的笔记：公式").assertExists()
+        ui.onNodeWithTag("search_list").performScrollToNode(hasText("900:2000:求和"))
+        ui.onNode(hasText("画面文字") and hasAnyAncestor(hasTestTag("unified_42_0")))
+            .performScrollTo().performClick()
+        ui.onNodeWithText("0:null:SUM").assertExists()
+        ui.onNodeWithText("900:2000:求和").assertExists()
+        ui.onNodeWithTag("search_list").performScrollToNode(hasTestTag("search_query"))
+        ui.onNodeWithTag("search_query").performTextReplacement("空")
+        ui.onNodeWithTag("search_submit").performClick()
+        ui.onNodeWithText("混合检索暂不可用", substring = true).assertExists()
+        ui.onNodeWithText("可用来源中暂无匹配结果。").assertExists()
+        ui.onNodeWithText("0:null:SUM").assertDoesNotExist()
+    }
+
+    @Test fun imageSearchPreservesFramePointAndDistinguishesDisabledFromNoMatch() {
+        ui.setContent {
+            FragmentsPickerTheme(ThemeMode.LIGHT) {
+                FixtureSearch({ path, body ->
                     assertEquals("/api/v1/search/images?perVideo=3", path)
                     when (body.getString("query")) {
                         "暂停" -> throw com.fragpicker.android.core.auth.AuthApiFailure(503, "IMAGE_SEARCH_DISABLED")
@@ -48,7 +94,7 @@ class SearchScreenTest {
     @Test fun notesKeepIntervalAndDoNotLeakIntoOtherModes() {
         ui.setContent {
             FragmentsPickerTheme(ThemeMode.DARK) {
-                SearchScreen({}, { path, request ->
+                FixtureSearch({ path, request ->
                     if (path == "/api/v1/search/notes?perVideo=3" && request.getString("query") == "切线") {
                         listOf(JSONObject().put("fragmentId", 7).put("segmentId", 4000000000L)
                             .put("videoMediaPath", "/video")
@@ -74,7 +120,7 @@ class SearchScreenTest {
         val paths = mutableListOf<String>()
         ui.setContent {
             FragmentsPickerTheme(ThemeMode.DARK) {
-                SearchScreen({}, { path, request ->
+                FixtureSearch({ path, request ->
                     paths.add(path)
                     assertEquals("SUM", request.getString("query"))
                     if (path.contains("/visual")) listOf(JSONObject().put("fragmentId", 7)
@@ -97,7 +143,7 @@ class SearchScreenTest {
         val paths = mutableListOf<String>()
         ui.setContent {
             FragmentsPickerTheme(ThemeMode.LIGHT) {
-                SearchScreen({}, { path, request ->
+                FixtureSearch({ path, request ->
                     assertEquals("导数", request.getString("query"))
                     paths.add(path)
                     val count = when (path) {
@@ -126,7 +172,7 @@ class SearchScreenTest {
         val paths = mutableListOf<String>()
         ui.setContent {
             FragmentsPickerTheme(ThemeMode.DARK) {
-                SearchScreen({}, { path, body ->
+                FixtureSearch({ path, body ->
                     paths.add(path)
                     assertEquals("导数", body.getString("query"))
                     assertEquals("张老师", body.getString("author"))
@@ -163,7 +209,7 @@ class SearchScreenTest {
         val requests = mutableListOf<JSONObject>()
         ui.setContent {
             FragmentsPickerTheme(ThemeMode.LIGHT) {
-                SearchScreen({}, { path, request ->
+                FixtureSearch({ path, request ->
                     assertEquals("/api/v1/fragments/search", path)
                     requests.add(request)
                     if (requests.size == 1) listOf(JSONObject().put("fragmentId", 17).put("title", "导数")) else emptyList()
@@ -288,6 +334,12 @@ class SearchDeviceIntegrationTest {
             waitFor(hasTestTag("search_list"))
             ui.onNodeWithTag("search_list").performScrollToNode(hasTestTag("search_query"))
             ui.onNodeWithTag("search_query").performTextReplacement("蓝色的正方形")
+            tap("search_unified")
+            tap("search_submit")
+            waitFor(hasText("个时间点", substring = true))
+            ui.onNodeWithTag("search_list").performScrollToNode(hasText("相似画面"))
+            ui.onNodeWithText("相似画面").assertExists()
+            ui.onNodeWithTag("search_list").performScrollToNode(hasTestTag("search_images"))
             tap("search_images")
             tap("search_submit")
             waitFor(hasText("1 条视频 · 1 个相似画面"))
