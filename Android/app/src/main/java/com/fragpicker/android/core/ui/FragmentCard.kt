@@ -17,7 +17,10 @@ internal fun JSONObject.videoMatch(): VideoDestination {
         it >= 0 && optionalString("videoMediaPath") != null
     }
     val end = match.optLong("endMs", -1).takeIf { start != null && it > start }
-    return VideoDestination(id, start, end, match.optionalString("text")?.take(1000))
+    val excerpt = match.optionalString("text")?.let {
+        if (match.optString("sourceKind") == "USER_NOTE") "我的笔记：$it" else it.take(1000)
+    }
+    return VideoDestination(id, start, end, excerpt)
 }
 
 @Composable
@@ -54,7 +57,8 @@ fun FragmentCard(api: JsonApi, item: JSONObject, onOpen: (Long) -> Unit, tagPref
                 ?: Text("${statusLabel(item.optionalString("status"))} · 整理完成后显示摘要", color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (target != null && onPlayMatch != null) {
                 SourceExcerpt(target, onPlayMatch)
-                if (target.startMs != null && target.endMs != null) {
+                if (target.startMs != null && target.endMs != null &&
+                    item.optJSONObject("match")?.optString("sourceKind") != "USER_NOTE") {
                     com.fragpicker.android.feature.detail.SaveSegmentButton(api, id, target.startMs, target.endMs)
                 }
             }

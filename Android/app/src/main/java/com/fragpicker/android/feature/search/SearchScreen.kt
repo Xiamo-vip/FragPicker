@@ -23,6 +23,11 @@ import kotlinx.coroutines.CancellationException
 import org.json.JSONObject
 import java.time.LocalDate
 
+private enum class SearchMode(val label: String, val key: String) {
+    VIDEOS("按视频", "videos"), SEGMENTS("按片段", "segments"),
+    VISUAL("画面文字", "visual"), NOTES("我的笔记", "notes")
+}
+
 private val categories = listOf("LEARNING", "TECHNOLOGY", "LIFESTYLE", "HEALTH", "FINANCE", "ART", "ENTERTAINMENT", "OTHER")
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -41,7 +46,9 @@ fun SearchScreen(
     var to by rememberSaveable { mutableStateOf("") }
     var category by rememberSaveable { mutableStateOf<String?>(null) }
     var expanded by rememberSaveable { mutableStateOf(false) }
-    var visual by rememberSaveable { mutableStateOf(false) }
+    var mode by rememberSaveable { mutableStateOf(SearchMode.VIDEOS) }
+    val visual = mode == SearchMode.VISUAL
+    val notes = mode == SearchMode.NOTES
     var perVideo by rememberSaveable { mutableIntStateOf(0) }
     var submitted by rememberSaveable { mutableStateOf<String?>(null) }
     var revision by remember { mutableIntStateOf(0) }
@@ -71,13 +78,14 @@ fun SearchScreen(
     }
 
     // Reissue only the last submitted query on return, never persist account results in a Bundle.
-    LaunchedEffect(submitted, revision, perVideo, visual) {
+    LaunchedEffect(submitted, revision, perVideo, mode) {
         val body = submitted ?: return@LaunchedEffect
         loading = true
         hits = null
         error = null
         try {
             val endpoint = when {
+                notes -> "/api/v1/search/notes?perVideo=$perVideo"
                 visual -> "/api/v1/search/visual?perVideo=$perVideo"
                 perVideo == 0 -> "/api/v1/fragments/search"
                 else -> "/api/v1/search/segments?perVideo=$perVideo"
@@ -99,7 +107,11 @@ fun SearchScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item {
                 OutlinedTextField(query, { query = it.take(256) }, singleLine = true,
-                    label = { Text("还记得哪些细节？") }, placeholder = { Text(if (visual) "比如：SUM 或 数据透视表" else "比如：讲变化率的数学视频") },
+                    label = { Text("还记得哪些细节？") }, placeholder = { Text(when {
+                        notes -> "输入时间笔记中的文字"
+                        visual -> "比如：SUM 或 数据透视表"
+                        else -> "比如：讲变化率的数学视频"
+                    }) },
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(onSearch = { submit() }),
                     modifier = Modifier.fillMaxWidth().testTag("search_query"))
@@ -116,12 +128,12 @@ fun SearchScreen(
             }
             item {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = !visual && perVideo == 0, onClick = { visual = false; perVideo = 0 },
-                        label = { Text("按视频") }, modifier = Modifier.testTag("search_videos"))
-                    FilterChip(selected = !visual && perVideo > 0, onClick = { visual = false; perVideo = 3 },
-                        label = { Text("按片段") }, modifier = Modifier.testTag("search_segments"))
-                    FilterChip(selected = visual, onClick = { visual = true; perVideo = 3 },
-                        label = { Text("画面文字") }, modifier = Modifier.testTag("search_visual"))
+                    SearchMode.entries.forEach { choice ->
+                        FilterChip(selected = mode == choice, onClick = {
+                            mode = choice
+                            perVideo = if (choice == SearchMode.VIDEOS) 0 else 3
+                        }, label = { Text(choice.label) }, modifier = Modifier.testTag("search_${choice.key}"))
+                    }
                 }
             }
             if (expanded) item {
@@ -147,12 +159,15 @@ fun SearchScreen(
             if (loading) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
             error?.let { message -> item { Text(message, color = MaterialTheme.colorScheme.error) } }
             if (visual) item { Text("直接查找画面中出现的文字或代码，无需视频解说。结果按收藏日期排列。") }
-            if (!visual && submitted == null && error == null) item { Text("用自己的话描述视频，或添加原文关键词。不需要开启 AI 对话。") }
+            if (notes) item { Text("查找自己写的时间笔记。日期筛选按视频收藏日计算。") }
+            if (!visual && !notes && submitted == null && error == null) item { Text("用自己的话描述视频，或添加原文关键词。不需要开启 AI 对话。") }
             if (submitted != null && request != submitted) item { Text("条件已变更，重新搜索后更新结果。") }
             hits?.let { rows ->
                 val counts = rows.groupingBy { it.getLong("fragmentId") }.eachCount()
                 item {
                     Text(when {
+                        notes && rows.isEmpty() -> "没有找到匹配的时间笔记，试试更短的词或放宽筛选。"
+                        notes -> "${counts.size} 条视频 · ${rows.size} 条笔记"
                         visual && rows.isEmpty() -> "未找到画面文字，试试更短的词，或在视频详情的图文页检查识别状态。"
                         visual -> "${counts.size} 条视频 · ${rows.size} 个画面"
                         rows.isEmpty() && perVideo > 0 -> "未找到带时间的片段，切换到按视频搜索可查看摘要和笔记。"
@@ -162,13 +177,17 @@ fun SearchScreen(
                     })
                     if (perVideo == 3 && counts.values.any { it == 3 }) {
                         TextButton(onClick = { perVideo = 10 }, modifier = Modifier.testTag("search_more")) {
-                            Text(if (visual) "展开更多画面 · 每条视频最多 10 帧" else "展开更多片段 · 每条视频最多 10 段")
+                            Text(when {
+                                notes -> "展开更多笔记 · 每条视频最多 10 条"
+                                visual -> "展开更多画面 · 每条视频最多 10 帧"
+                                else -> "展开更多片段 · 每条视频最多 10 段"
+                            })
                         }
                     }
                 }
                 items(rows, key = {
                     val ordinal = it.optJSONObject("match")?.optInt("chunkOrdinal", -1) ?: -1
-                    "${it.getLong("fragmentId")}:$ordinal"
+                    if (it.has("segmentId")) "note:${it.getLong("segmentId")}" else "${it.getLong("fragmentId")}:$ordinal"
                 }) { row -> result(row) }
             }
         }

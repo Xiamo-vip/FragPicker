@@ -16,6 +16,31 @@ import org.junit.Test
 class SearchScreenTest {
     @get:Rule val ui = createComposeRule()
 
+    @Test fun notesKeepIntervalAndDoNotLeakIntoOtherModes() {
+        ui.setContent {
+            FragmentsPickerTheme(ThemeMode.DARK) {
+                SearchScreen({}, { path, request ->
+                    if (path == "/api/v1/search/notes?perVideo=3" && request.getString("query") == "切线") {
+                        listOf(JSONObject().put("fragmentId", 7).put("segmentId", 4000000000L)
+                            .put("videoMediaPath", "/video")
+                            .put("match", JSONObject().put("sourceKind", "USER_NOTE").put("startMs", 0)
+                                .put("endMs", 1250).put("text", "复习切线")))
+                    } else emptyList()
+                }) { Text(it.videoMatch().let { t -> "${t.startMs}:${t.endMs}:${t.highlightText}" }) }
+            }
+        }
+        ui.onNodeWithTag("search_notes").performScrollTo().performClick()
+        ui.onNodeWithTag("search_query").performTextInput("切线")
+        ui.onNodeWithTag("search_submit").performClick()
+        ui.onNodeWithText("0:1250:我的笔记：复习切线").assertExists()
+        ui.onNodeWithTag("search_videos").performClick()
+        ui.onNodeWithText("0:1250:我的笔记：复习切线").assertDoesNotExist()
+        ui.onNodeWithTag("search_query").performTextReplacement("不存在")
+        ui.onNodeWithTag("search_submit").performClick()
+        ui.onNodeWithTag("search_notes").performClick()
+        ui.onNodeWithText("没有找到匹配的时间笔记", substring = true).assertExists()
+    }
+
     @Test fun screenTextIsIndependentOfTranscriptAndRetainsZeroTime() {
         val paths = mutableListOf<String>()
         ui.setContent {
@@ -146,13 +171,27 @@ class SearchDeviceIntegrationTest {
         ui.onNodeWithTag("segment_note").performTextReplacement("回顾导数")
         ui.onNodeWithTag("segment_submit").performClick()
         waitFor(hasText("回顾导数") and !hasSetTextAction())
-        tap("delete_note")
-        ui.onNodeWithTag("confirm_delete_note").performClick()
-        waitFor(hasText("还没有笔记", substring = true))
         ui.onNodeWithContentDescription("返回").performClick()
         waitFor(hasText("1 条视频 · ", substring = true))
         ui.onNodeWithTag("search_list").performScrollToNode(hasTestTag("search_segments"))
         ui.onNodeWithTag("search_segments").assertIsSelected()
+        tap("search_notes")
+        waitFor(hasText("1 条视频 · 1 条笔记"))
+        ui.onNodeWithTag("search_list").performScrollToNode(hasText("我的笔记：回顾导数"))
+        ui.onNodeWithTag("search_list").performScrollToNode(hasText("播放片段", substring = true))
+        ui.onNodeWithText("播放片段", substring = true).performClick()
+        waitFor(hasTestTag("detail_page"))
+        ui.onNodeWithTag("detail_page").performScrollToNode(hasText("我的笔记：回顾导数"))
+        ui.onNodeWithTag("detail_page").performScrollToNode(hasTestTag("detail_tab_3"))
+        tap("detail_tab_3")
+        ui.onNodeWithTag("detail_page").performScrollToNode(hasTestTag("delete_note"))
+        tap("delete_note")
+        ui.onNodeWithTag("confirm_delete_note").performClick()
+        waitFor(hasText("还没有笔记", substring = true))
+        ui.onNodeWithContentDescription("返回").performClick()
+        waitFor(hasText("没有找到匹配的时间笔记", substring = true))
+        ui.onNodeWithTag("search_list").performScrollToNode(hasTestTag("search_notes"))
+        ui.onNodeWithTag("search_notes").assertIsSelected()
         tap("search_visual")
         waitFor(hasText("1 条视频 · 1 个画面"))
         ui.onNodeWithTag("search_list").performScrollToNode(hasText("画面原文：导数公式"))
