@@ -750,6 +750,11 @@ OCR 只优先按行，避免将代码标点当自然语言。前后重叠 48–9
 
 ### 收藏意图（V23）
 
+投喂 POST /api/v1/fragments 可带可选字段，如 {"shareText":"https://b23.tv/example","note":"导数","intent":{"kind":"CUSTOM","customLabel":"期末复习"}}。
+预设只传 kind。省略 intent、传 null 或 {"kind":"NONE"} 等同原一键投喂，兼容原幂等摘要。
+意图与新视频、任务同事务保存；同键修改意图返回 409，重放或重复链接不覆盖已有意图。自定义标签按去除首尾空白后的内容比较。
+修改已有意图请使用下方带 revision 的接口。
+
 登录后 GET /api/v1/collection-intents/{fragmentId} 获取 kind、customLabel、revision、title。
 未设置时为 NONE、版本 0。PUT 同一路径，示例：`{"kind":"CUSTOM","customLabel":"竞赛答辩","revision":0}`。
 预设 USE_LATER（以后要用）、LEARNING（正在学习）、PROJECT（项目参考）、INSPIRATION（灵感来源）、

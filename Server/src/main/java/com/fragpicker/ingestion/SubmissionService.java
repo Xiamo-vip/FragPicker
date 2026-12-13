@@ -1,5 +1,6 @@
 package com.fragpicker.ingestion;
 
+import com.fragpicker.knowledge.intent.IntentService;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.fragpicker.common.api.ApiException;
 import com.fragpicker.user.UserAccountMapper;
@@ -28,10 +29,13 @@ public class SubmissionService {
     private final SubmissionRecordMapper requests;
     private final ShareLinkResolver links;
     private final Clock clock;
+    private final IntentService intents;
     private final com.fragpicker.digest.DigestScheduleStore digestChanges;
 
     public SubmissionService(UserAccountMapper users, FragmentRecordMapper fragments, IngestionJobMapper jobs,
-                             SubmissionRecordMapper requests, ShareLinkResolver links, Clock clock, com.fragpicker.digest.DigestScheduleStore digestChanges) {
+                             SubmissionRecordMapper requests, ShareLinkResolver links, Clock clock,
+                             com.fragpicker.digest.DigestScheduleStore digestChanges, IntentService intents) {
+        this.intents = intents;
         this.users = users; this.fragments = fragments; this.jobs = jobs;
         this.requests = requests; this.links = links; this.clock = clock;
         this.digestChanges = digestChanges;
@@ -43,7 +47,15 @@ public class SubmissionService {
         var source = links.resolve(input.shareText());
         String note = input.note() == null ? "" : input.note().strip();
         String url = source.toASCIIString();
-        String requestHash = sha256(url.length() + ":" + url + note.length() + ":" + note);
+        var intent = input.intent() == null ? null : input.intent().normalized();
+        // Keep the exact pre-V23 digest for one-tap submissions and old pending retries.
+        String payload = url.length() + ":" + url + note.length() + ":" + note;
+        boolean hasIntent = intent != null && !IntentService.Kind.NONE.name().equals(intent.kind());
+        if (hasIntent) {
+            String label = intent.customLabel() == null ? "" : intent.customLabel();
+            payload += ":intent:" + intent.kind() + ":" + label.length() + ":" + label;
+        }
+        String requestHash = sha256(payload);
         // Same lock order as session operations. Per-user serialization avoids duplicate paid jobs.
         var user = users.lockById(userId);
         if (user == null || !Boolean.TRUE.equals(user.getEnabled())) throw new ApiException(HttpStatus.UNAUTHORIZED, "SESSION_INVALID", "请重新登录");
@@ -68,6 +80,9 @@ public class SubmissionService {
             fragment.setBusinessDate(now.atZone(ZoneId.of(user.getBusinessZone())).toLocalDate());
             fragment.setBusinessZone(user.getBusinessZone()); fragment.setStatus("QUEUED"); fragment.setCreatedAt(utcNow);
             fragments.insert(fragment);
+            if (hasIntent) {
+                intents.change(userId, fragment.getId(), new IntentService.Edit(intent.kind(), intent.customLabel(), 0L));
+            }
             var job = new IngestionJob();
             job.setFragmentId(fragment.getId()); job.setUserId(userId); job.setStage("QUEUED");
             job.setAttemptCount(0); job.setVersion(0L); job.setNextAttemptAt(utcNow); job.setCreatedAt(utcNow);

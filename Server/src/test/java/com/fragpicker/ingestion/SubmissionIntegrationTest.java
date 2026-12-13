@@ -93,7 +93,8 @@ class SubmissionIntegrationTest {
         jdbc.execute("CREATE TRIGGER " + trigger + " BEFORE INSERT ON ingestion_jobs FOR EACH ROW BEGIN "
                 + "IF NEW.user_id = " + user.id() + " THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Test job failure'; END IF; END");
         try {
-            var failed = submit(user.token(), UUID.randomUUID().toString(), "https://v.douyin.com/rollback/", "测试事务");
+            var failed = submit(user.token(), UUID.randomUUID().toString(), "https://v.douyin.com/rollback/", "测试事务", Map.of("kind", "EXAM"));
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM collection_intents WHERE user_id = ?", Integer.class, user.id())).isZero();
             assertThat(failed.getStatusCode()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM fragments WHERE user_id = ?", Integer.class, user.id())).isZero();
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ingestion_jobs WHERE user_id = ?", Integer.class, user.id())).isZero();
@@ -109,6 +110,47 @@ class SubmissionIntegrationTest {
         assertThat(submit(user.token(), "bad-key", "https://v.douyin.com/a", "").getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(submit(user.token(), UUID.randomUUID().toString(), "http://127.0.0.1/private", "").getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM fragments WHERE user_id = ?", Integer.class, user.id())).isZero();
+    }
+
+    @Test void savesIntentOnceAndPreservesSubsequentEditsOnRetryOrDuplicate() throws Exception {
+        var owner = account();
+        String key = UUID.randomUUID().toString();
+        String url = "https://b23.tv/intent";
+        var choice = Map.of("kind", "CUSTOM", "customLabel", " 期末复习 ");
+        var first = submit(owner.token(), key, url, "导数", choice);
+        assertThat(first.getStatusCode()).isEqualTo(HttpStatus.ACCEPTED);
+        long id = json.readTree(first.getBody()).path("fragmentId").asLong();
+        String path = "/" + id;
+        var saved = intent(owner, path, null).getBody();
+        assertThat(saved.path("customLabel").asText()).isEqualTo("期末复习");
+        assertThat(saved.path("revision").asLong()).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT note FROM fragments WHERE id=?", String.class, id)).isEqualTo("导数");
+        assertThat(submit(owner.token(), key, url, "导数", Map.of("kind","CUSTOM","customLabel","其他"))
+                .getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(submit(owner.token(), key, url, "导数").getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        var changed = intent(owner, path, Map.of("kind","PROJECT","revision",1));
+        assertThat(changed.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(submit(owner.token(), key, url, "导数", Map.of("kind","CUSTOM","customLabel","期末复习"))
+                .getBody()).isEqualTo(first.getBody());
+        var duplicate = submit(owner.token(), UUID.randomUUID().toString(), url, "", Map.of("kind","EXAM"));
+        assertThat(json.readTree(duplicate.getBody()).path("duplicate").asBoolean()).isTrue();
+        assertThat(intent(owner, path, null).getBody()).isEqualTo(changed.getBody());
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ingestion_jobs WHERE user_id=?", Integer.class, owner.id())).isOne();
+    }
+
+    @Test void rejectsInvalidIntentBeforeReservingKeyAndAcceptsLegacyRetry() {
+        var owner = account();
+        String key = UUID.randomUUID().toString();
+        String url = "https://b23.tv/legacy";
+        for (var choice : java.util.List.of(Map.of("kind","CUSTOM"), Map.of("kind","EXAM","customLabel","x"),
+                Map.of("kind","CUSTOM","customLabel","字".repeat(81)), Map.of("kind","UNKNOWN"))) {
+            assertThat(submit(owner.token(), key, url, "", choice).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        }
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM fragments WHERE user_id=?", Integer.class, owner.id())).isZero();
+        var saved = submit(owner.token(), key, url, "");
+        assertThat(saved.getStatusCode()).isEqualTo(HttpStatus.ACCEPTED);
+        assertThat(submit(owner.token(), key, url, "", Map.of("kind","NONE")).getBody()).isEqualTo(saved.getBody());
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM collection_intents WHERE user_id=?", Integer.class, owner.id())).isZero();
     }
 
     private static final String INTENTS = "/api/v1/collection-intents";
@@ -175,9 +217,18 @@ class SubmissionIntegrationTest {
     }
 
     private ResponseEntity<String> submit(String token, String key, String share, String note) {
+        return submit(token, key, share, note, null);
+    }
+
+    private ResponseEntity<String> submit(String token, String key, String share, String note, Map<String,String> choice) {
+        var body = new java.util.HashMap<String, Object>();
+        body.put("shareText", share);
+        body.put("note", note);
+        body.put("userId", -1);
+        if (choice != null) body.put("intent", choice);
         var headers = new HttpHeaders();
         headers.setBearerAuth(token); headers.setContentType(MediaType.APPLICATION_JSON); headers.set("Idempotency-Key", key);
-        return http.postForEntity("/api/v1/fragments", new HttpEntity<>(Map.of("shareText", share, "note", note, "userId", -1), headers), String.class);
+        return http.postForEntity("/api/v1/fragments", new HttpEntity<>(body, headers), String.class);
     }
 
     private Account account() {

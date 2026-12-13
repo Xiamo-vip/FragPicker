@@ -11,6 +11,15 @@ import org.springframework.transaction.annotation.*;
 @Profile("database")
 public class IntentService {
     public enum Kind { USE_LATER, LEARNING, PROJECT, INSPIRATION, PRACTICE, EXAM, WATCH_LATER, CUSTOM, NONE }
+    public record Choice(String kind, String customLabel) {
+        public Choice normalized() {
+            Kind type = parse(kind);
+            String label = clean(customLabel);
+            if ((type == Kind.CUSTOM) != (label != null)) throw invalid();
+            return new Choice(type.name(), label);
+        }
+        @Override public String toString() { return "IntentChoice[redacted]"; }
+    }
     public record Edit(String kind, String customLabel, Long revision) {
         @Override public String toString() { return "IntentEdit[redacted]"; }
     }
@@ -31,18 +40,18 @@ public class IntentService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public Item change(long owner, long id, Edit edit) {
         if (edit == null || edit.revision() == null || edit.revision() < 0) throw invalid();
-        Kind kind = parse(edit.kind());
-        String label = clean(edit.customLabel());
-        if ((kind == Kind.CUSTOM) != (label != null)) throw invalid();
+        Choice choice = new Choice(edit.kind(), edit.customLabel()).normalized();
+        String kind = choice.kind();
+        String label = choice.customLabel();
         // The parent exists even before the first intent. Serialize simultaneous first writes and deletion.
         if (data.lock(owner, id) == null) throw missing();
         Item previous = get(owner, id);
-        boolean same = previous.kind().equals(kind.name()) && Objects.equals(previous.customLabel(), label);
+        boolean same = previous.kind().equals(kind) && Objects.equals(previous.customLabel(), label);
         if (same && (edit.revision() == previous.revision() || edit.revision() == previous.revision() - 1))
             return previous;
         if (edit.revision() != previous.revision()) throw stale();
-        int written = previous.revision() == 0 ? data.insert(owner, id, kind.name(), label)
-                : data.replace(owner, id, kind.name(), label, previous.revision());
+        int written = previous.revision() == 0 ? data.insert(owner, id, kind, label)
+                : data.replace(owner, id, kind, label, previous.revision());
         if (written != 1) throw stale();
         return get(owner, id);
     }
@@ -58,7 +67,8 @@ public class IntentService {
     private static String clean(String value) {
         if (value == null) return null;
         String text = value.strip();
-        if (text.codePointCount(0, text.length()) > 80 || text.codePoints().anyMatch(Character::isISOControl)
+        if (text.codePointCount(0, text.length()) > 80 || text.codePoints().anyMatch(c ->
+                Character.isISOControl(c) || Character.getType(c) == Character.SURROGATE)
                 || text.codePoints().noneMatch(c -> !Character.isWhitespace(c) && !Character.isSpaceChar(c)
                 && Character.getType(c) != Character.FORMAT)) throw invalid();
         return text;
