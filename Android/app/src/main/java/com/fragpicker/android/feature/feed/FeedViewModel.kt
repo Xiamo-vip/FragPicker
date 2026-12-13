@@ -12,7 +12,8 @@ import org.json.JSONObject
 import java.util.UUID
 
 data class FeedState(val sending: Boolean = false, val id: Long? = null, val status: String? = null,
-                     val date: String = "", val duplicate: Boolean = false, val error: String? = null)
+                     val date: String = "", val duplicate: Boolean = false, val error: String? = null,
+                     val checking: Boolean = false)
 
 class FeedViewModel(private val api: JsonApi, private val preferences: SharedPreferences) : ViewModel() {
     private val preferenceKey = "${api.baseUrl}:${api.userId}"
@@ -32,8 +33,25 @@ class FeedViewModel(private val api: JsonApi, private val preferences: SharedPre
         }
     }
     private var requestPayload: Payload? = null
+    private val pending = MutableStateFlow<DuplicateCheck?>(null)
+    internal val duplicateCheck = pending.asStateFlow()
 
-    internal fun submit(share: String, note: String, kind: IntentKind = IntentKind.NONE, custom: String = "") {
+    internal fun cancelCheck() {
+        if (pending.value == null) return
+        pending.value = null
+        mutable.value = state.value.copy(sending = false, checking = false)
+        if (observing) resume()
+    }
+
+    internal fun keepBoth() {
+        val decision = pending.value ?: return
+        if (decision.exact != null) return
+        pending.value = null
+        send(checkNotNull(requestPayload))
+    }
+
+    internal fun submit(share: String, note: String, kind: IntentKind = IntentKind.NONE, custom: String = "",
+                        reviewOnly: Boolean = false) {
         if (state.value.sending) return
         if (share.isBlank() || share.length > 4096 || !Regex("https?://\\S+").containsMatchIn(share) || note.length > 1000) {
             mutable.value = state.value.copy(error = "请输入包含视频链接的分享内容，备注最多1000字。")
@@ -42,7 +60,32 @@ class FeedViewModel(private val api: JsonApi, private val preferences: SharedPre
         val payload = Payload(share.trim(), note.trim(), kind, if (kind == IntentKind.CUSTOM) custom.trim() else "")
         if (payload != requestPayload) { requestKey = UUID.randomUUID().toString(); requestPayload = payload }
         polling?.cancel(); polling = null
-        mutable.value = state.value.copy(sending = true, error = null)
+        mutable.value = state.value.copy(sending = true, checking = true, error = null)
+        viewModelScope.launch {
+            val check = try {
+                // Do not transmit notes or intent before the user decides to keep a second share.
+                DuplicateCheck.parse(api.request("POST", "/api/v1/similarities/preview",
+                    JSONObject().put("shareText", payload.share)))
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                if (failure is AuthApiFailure && failure.status in 400..499 && failure.status != 404) {
+                    mutable.value = state.value.copy(sending = false, checking = false, error = failureMessage(failure))
+                    return@launch
+                }
+                DuplicateCheck(emptyList(), false, unavailable = true)
+            }
+            when {
+                check != null -> pending.value = check
+                reviewOnly -> mutable.value = state.value.copy(sending = false, checking = false,
+                    error = "原收藏已变化，请重新确认投喂。")
+                else -> send(payload)
+            }
+        }
+    }
+
+    private fun send(payload: Payload) {
+        mutable.value = state.value.copy(checking = false)
         viewModelScope.launch {
             try {
                 val result = api.request("POST", "/api/v1/fragments", payload.json(), requestKey)

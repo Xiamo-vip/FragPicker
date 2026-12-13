@@ -58,6 +58,33 @@ class FeedIntegrationTest {
         val date = runBlocking { api.request("GET", "/api/v1/fragments/$savedId").getString("businessDate") }
         val page = runBlocking { api.request("GET", "/api/v1/fragments?date=$date&limit=20") }
         assertEquals(1, page.getJSONArray("items").length())
+        fun submitAgain() {
+            compose.onNodeWithTag("feed_submit").performScrollTo().performClick()
+            compose.waitUntil(15_000) { compose.onAllNodesWithTag("duplicate_dialog").fetchSemanticsNodes().isNotEmpty() }
+        }
+        submitAgain()
+        compose.onNodeWithTag("duplicate_view").assertExists()
+        compose.onNodeWithTag("duplicate_keep").assertDoesNotExist()
+        compose.onNodeWithTag("duplicate_cancel").performClick()
+        val alias = "https://m.bilibili.com/video/BV1GJ411x7h7?p=1"
+        compose.onNodeWithTag("feed_share").performScrollTo().performTextReplacement(alias)
+        submitAgain()
+        compose.onNodeWithTag("duplicate_keep").assertExists()
+        compose.activityRule.scenario.recreate()
+        compose.waitUntil(15_000) { compose.onAllNodesWithTag("duplicate_keep").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("duplicate_keep").assertIsDisplayed()
+        compose.onNodeWithTag("duplicate_cancel").performClick()
+        compose.onNodeWithTag("feed_share").assertTextContains(alias)
+        fun count() = runBlocking { api.request("GET", "/api/v1/fragments?date=$date&limit=20").getJSONArray("items").length() }
+        assertEquals(1, count())
+        submitAgain()
+        compose.onNodeWithTag("duplicate_keep").performClick()
+        compose.waitUntil(30_000) {
+            application.getSharedPreferences("feed_last", android.content.Context.MODE_PRIVATE)
+                .getLong("${api.baseUrl}:$userId", 0) !in listOf(0L, savedId)
+        }
+        assertEquals(2, count())
+        assertEquals("Week 1", runBlocking { api.request("GET", "/api/v1/collection-intents/$savedId").getString("customLabel") })
         val wrongOwner = assertThrows(AuthApiFailure::class.java) { runBlocking {
             JsonApi(application.authRepository, userId + 1).request("GET", "/api/v1/fragments?limit=20")
         } }

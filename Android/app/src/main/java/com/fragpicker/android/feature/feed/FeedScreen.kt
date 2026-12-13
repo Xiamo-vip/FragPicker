@@ -39,6 +39,17 @@ fun FeedRoute(api: JsonApi, user: UserProfile, onOpen: ((Long) -> Unit)? = null,
         FeedViewModel(api, context.getSharedPreferences("feed_last", Context.MODE_PRIVATE))
     } })
     val state by model.state.collectAsStateWithLifecycle()
+    val check by model.duplicateCheck.collectAsStateWithLifecycle()
+    var reviewPending by rememberSaveable(user.id) { mutableStateOf(false) }
+    check?.let { decision ->
+        SideEffect { reviewPending = true }
+        DuplicateDialog(decision,
+            cancel = { reviewPending = false; model.cancelCheck() },
+            keep = { reviewPending = false; model.keepBoth() },
+            open = onOpen?.let { open ->
+            { id -> reviewPending = false; model.cancelCheck(); open(id) }
+        })
+    }
     val lifecycle = LocalLifecycleOwner.current
     LaunchedEffect(lifecycle, model) { lifecycle.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
         model.resume(); try { awaitCancellation() } finally { model.pause() }
@@ -48,6 +59,13 @@ fun FeedRoute(api: JsonApi, user: UserProfile, onOpen: ((Long) -> Unit)? = null,
     var note by rememberSaveable { mutableStateOf("") }
     var kind by rememberSaveable { mutableStateOf(IntentKind.NONE) }
     var custom by rememberSaveable { mutableStateOf("") }
+    // The account-scoped store is recreated with the Activity. Recheck, never auto-submit a restored draft.
+    LaunchedEffect(model) {
+        if (reviewPending && model.duplicateCheck.value == null) {
+            reviewPending = false
+            model.submit(share, note, kind, custom, reviewOnly = true)
+        }
+    }
     var choosing by rememberSaveable { mutableStateOf(false) }
     fun resetIntent() { kind = IntentKind.NONE; custom = ""; choosing = false }
     if (choosing) IntentDialog(kind, custom, onDismiss = { choosing = false }) { selected, label ->
@@ -113,7 +131,7 @@ fun FeedRoute(api: JsonApi, user: UserProfile, onOpen: ((Long) -> Unit)? = null,
                     }
                     Button(onClick = { keyboard?.hide(); model.submit(share, note, kind, custom) }, enabled = !state.sending,
                         modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("feed_submit")) {
-                        Icon(Icons.Rounded.AddLink, null); Spacer(Modifier.width(8.dp)); Text(if (state.sending) "正在投喂…" else "收进知识空间")
+                        Icon(Icons.Rounded.AddLink, null); Spacer(Modifier.width(8.dp)); Text(if (state.checking) "正在查重…" else if (state.sending) "正在投喂…" else "收进知识空间")
                     }
                 }
             }
@@ -133,12 +151,14 @@ internal fun FeedFeedback(state: FeedState, onOpen: ((Long) -> Unit)? = null) {
         else -> ProcessingVisual.WAITING
     }
     ProcessingCard("feed_receipt", visual, when {
+        state.checking -> "正在检查重复收藏"
         state.sending -> "正在提交"
         visual == ProcessingVisual.COMPLETE -> "已整理完成"
         visual == ProcessingVisual.FAILED -> "处理未完成"
         state.duplicate -> "这条内容已在知识空间，保留原有收藏意图"
         else -> "后台已接收"
-    }, if (state.sending) "正在确认后台是否已接收。"
+    }, if (state.checking) "对比已收藏的链接与平台编号，尚未提交。"
+        else if (state.sending) "正在确认后台是否已接收。"
         else "${state.date} · ${phaseLabel(state.status)}\n处理可在后台继续，稍后也能从回顾页查看。",
         modifier = if (state.sending) Modifier else Modifier.testTag("feed_result"),
         actionLabel = if (!state.sending && onOpen != null) "查看内容" else null,
