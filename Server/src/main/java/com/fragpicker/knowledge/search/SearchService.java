@@ -179,7 +179,7 @@ public class SearchService {
         return selected.stream().anyMatch(r -> r.chunk().startMs().equals(chunk.startMs())
                 || (r.chunk().startMs() < chunk.endMs() && chunk.startMs() < r.chunk().endMs()));
     }
-    private SearchScope validate(long userId, SearchRequest request) {
+    static SearchScope validate(long userId, SearchRequest request) {
         if (userId < 1 || request == null) throw invalid();
         String query = checked(request.query(), 256); if (query == null) throw invalid();
         int limit = request.limit() == null ? 10 : request.limit(); if (limit < 1 || limit > 20) throw invalid();
@@ -187,11 +187,11 @@ public class SearchService {
         if (request.fromDate() != null && request.toDate() != null && request.fromDate().isAfter(request.toDate())) throw invalid();
         return new SearchScope(userId, query, request.fromDate(), request.toDate(), request.category() == null ? null : request.category().name(), checked(request.author(), 100), checked(request.keyword(), 64), limit);
     }
-    private String checked(String value, int max) {
+    private static String checked(String value, int max) {
         if (value == null) return null; String text = value.strip(); if (text.isEmpty() || text.codePointCount(0, text.length()) > max || text.codePoints().anyMatch(Character::isISOControl)) throw invalid(); return text;
     }
-    private ApiException invalid() { return new ApiException(HttpStatus.BAD_REQUEST, "INVALID_SEARCH", "请检查搜索文字、日期和筛选条件"); }
-    private ApiException tooLarge() { return new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "SEARCH_SCOPE_TOO_LARGE", "搜索范围过大，请缩小日期或筛选条件"); }
-    private void checkDeadline(long deadline) { if (System.nanoTime() > deadline) throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "SEARCH_TIMEOUT", "搜索超时，请缩小范围后重试"); }
+    static ApiException invalid() { return new ApiException(HttpStatus.BAD_REQUEST, "INVALID_SEARCH", "请检查搜索文字、日期和筛选条件"); }
+    static ApiException tooLarge() { return new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "SEARCH_SCOPE_TOO_LARGE", "搜索范围过大，请缩小日期或筛选条件"); }
+    static void checkDeadline(long deadline) { if (System.nanoTime() > deadline) throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "SEARCH_TIMEOUT", "搜索超时，请缩小范围后重试"); }
     private record Ranked(SearchChunk chunk, double score, double cosine, boolean literal) { }
 }

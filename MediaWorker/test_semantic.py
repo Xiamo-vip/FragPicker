@@ -14,6 +14,17 @@ import main
 import semantic
 
 
+def shape_video(folder):
+    for i, (shape, color) in enumerate([("ellipse", "red"), ("rectangle", "blue")]):
+        image = Image.new("RGB", (480, 480), "white")
+        getattr(ImageDraw.Draw(image), shape)((50, 50, 430, 430), fill=color)
+        image.save(folder / f"{i}.png")
+    video = folder / "shapes.mp4"
+    subprocess.run([get_ffmpeg_exe(), "-loglevel", "error", "-framerate", "1", "-i",
+                    str(folder / "%d.png"), "-c:v", "mpeg4", "-q:v", "2", str(video)], check=True)
+    return video
+
+
 class SemanticTests(unittest.TestCase):
     def setUp(self):
         self.enterContext(patch.dict(os.environ, MEDIA_WORKER_TOKEN="clip-test"))
@@ -74,14 +85,7 @@ class SemanticTests(unittest.TestCase):
     def test_cpu_chinese_query_ranks_silent_shapes_without_ocr(self):
         with TemporaryDirectory() as directory:
             folder = Path(directory)
-            for i, (shape, color) in enumerate([("ellipse", "red"), ("rectangle", "blue")]):
-                image = Image.new("RGB", (480, 480), "white")
-                getattr(ImageDraw.Draw(image), shape)((50, 50, 430, 430), fill=color)
-                image.save(folder / f"{i}.png")
-            video = folder / "shapes.mp4"
-            subprocess.run([get_ffmpeg_exe(), "-loglevel", "error", "-framerate", "1", "-i",
-                            str(folder / "%d.png"), "-c:v", "mpeg4", "-q:v", "2", str(video)], check=True)
-            frames = self.frames(video.read_bytes())
+            frames = self.frames(shape_video(folder).read_bytes())
         self.assertEqual([0, 1000], [frame["atMs"] for frame in frames])
         for expected, query in enumerate(("红色的圆形", "蓝色的正方形")):
             response = self.text(query)

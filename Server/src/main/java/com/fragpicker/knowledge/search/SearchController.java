@@ -11,7 +11,19 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/v1")
 public class SearchController {
     private final SearchService search;
-    public SearchController(SearchService search) { this.search = search; }
+    private final ImageSearchService images;
+
+    public SearchController(SearchService search, ImageSearchService images) {
+        this.search = search;
+        this.images = images;
+    }
+
+    @PostMapping("/search/images")
+    public ResponseEntity<ImageSearchService.Result> images(@AuthenticationPrincipal CurrentUser user,
+            @RequestBody SearchRequest request, @RequestParam(defaultValue = "3") int perVideo) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(images.search(user.id(), request, perVideo));
+    }
+
     @PostMapping("/search/notes")
     public ResponseEntity<SearchService.NoteResult> notes(@AuthenticationPrincipal CurrentUser user,
             @RequestBody SearchRequest request, @RequestParam(defaultValue = "3") int perVideo) {

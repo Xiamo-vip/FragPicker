@@ -80,3 +80,7 @@ V19 之后，听悟已完成、任务 ID 匹配但没有语句时记录真实时
 ### Java 视觉任务持久化
 
 V20 新增 visual_embeddings。设置 MEDIA_CLIP_DIR 并验证模型后，在已启用视觉工作线程的 Java 进程显式设置 VISUAL_SEMANTIC_ENABLED=true（默认 false）。新执行的任务按帧保存模型版本及 512 个小端 float32；同一事务写入帧和特征，删除帧时级联删除。失败或模型不可用时仅记录状态，任务标为 PARTIAL，不产生空向量，不影响 OCR 原文。没有特征记录的旧帧不自动重算。关闭开关只停止新任务编码，不清空数据。
+
+### 按中文描述查找画面
+
+Java 开启 VISUAL_CLIENT_ENABLED、VISUAL_SEMANTIC_ENABLED 后，登录用户可 POST /api/v1/search/images?perVideo=3，JSON 示例：{"query":"蓝色的正方形","limit":10}。按当前账号和模型版本扫描已编码画面，不要求有解说或 OCR。支持作者、收藏日期、分类；可选 keyword 进一步要求该帧 OCR 包含指定文字。每视频按 JPEG 哈希去重，默认返回 3 个时间点，最多 10 个。limit 控制视频数，最多 20 条。match.sourceKind=IMAGE_SIMILARITY，startMs 是关键帧时间，不推断结束时间。similarity 是点积，不是置信概率或事实证明。IMAGE_SEARCH_MIN_SIMILARITY 默认 0.30，尚需在标注集校准。只比较同一模型版本，旧版本和未编码画面不在搜索范围。scannedFrames 是应用筛选后扫描的帧数，查询失败或超限明确报错，不以空列表代替失败。

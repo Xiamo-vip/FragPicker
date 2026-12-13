@@ -37,8 +37,13 @@ def run():
                        VISUAL_TEST_URL=f"http://127.0.0.1:{sock.getsockname()[1]}",
                        VISUAL_TEST_FILE=str(Path(folder) / "silent.mp4"))
             if os.getenv("VISUAL_TEST_MYSQL") == "1":
+                if os.getenv("RUN_CLIP_TESTS") == "1":
+                    from test_semantic import shape_video
+                    shapes = Path(folder) / "shapes"
+                    shapes.mkdir()
+                    env["VISUAL_TEST_SHAPES"] = str(shape_video(shapes))
                 env["MAVEN_ARGS"] = (env.get("MAVEN_ARGS", "") +
-                    " -Dtest=MediaWorkerIntegrationTest,DeletionIntegrationTest,OssStorageContractTest,OssCleanupContractTest")
+                    " -Dtest=FragmentMediaIntegrationTest,MediaWorkerIntegrationTest,DeletionIntegrationTest,OssStorageContractTest,OssCleanupContractTest")
                 subprocess.run(["pwsh", "-NoProfile", "-File", "Server/scripts/Test-MySql.ps1"],
                                cwd=root, env=env, check=True)
                 return

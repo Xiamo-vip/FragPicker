@@ -4,6 +4,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fragpicker.integration.aliyun.AliyunCredentialsProperties;
 import com.fragpicker.integration.oss.*;
 import com.fragpicker.user.*;
+import com.fragpicker.integration.visual.VisualClient;
+import org.springframework.beans.factory.ObjectProvider;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -32,6 +34,7 @@ import static org.mockito.ArgumentMatchers.*;
 @EnabledIfEnvironmentVariable(named = "DB_TEST_URL", matches = ".+")
 class FragmentMediaIntegrationTest {
     @Autowired TestRestTemplate http;
+    @Autowired ObjectProvider<VisualClient> visualClients;
     @Autowired JdbcTemplate jdbc;
     @Autowired StoredMediaMapper media;
     @Autowired UserAccountMapper users;
@@ -42,6 +45,15 @@ class FragmentMediaIntegrationTest {
         registry.add("spring.datasource.url", () -> System.getenv("DB_TEST_URL"));
         registry.add("spring.datasource.username", () -> System.getenv("DB_TEST_USERNAME"));
         registry.add("spring.datasource.password", () -> System.getenv("DB_TEST_PASSWORD"));
+        String prefix = "fragpicker.integrations.visual.";
+        registry.add(prefix + "enabled", FragmentMediaIntegrationTest::clipEnabled);
+        registry.add(prefix + "semantic", FragmentMediaIntegrationTest::clipEnabled);
+        if (clipEnabled()) {
+            registry.add(prefix + "endpoint", () -> System.getenv("VISUAL_TEST_URL"));
+            registry.add(prefix + "token", () -> System.getenv("VISUAL_TEST_TOKEN"));
+            registry.add(prefix + "ocr", () -> false);
+            registry.add("fragpicker.knowledge.search.image-min-similarity", () -> 0.30);
+        }
         registry.add("fragpicker.integrations.oss.enabled", () -> false);
         registry.add("fragpicker.integrations.oss.bucket", () -> liveEnabled() ? System.getenv("OSS_BUCKET") : "test-bucket");
     }
@@ -50,6 +62,85 @@ class FragmentMediaIntegrationTest {
         when(storage.signedGet(anyLong(), anyLong(), any(), anyString())).thenReturn(new SignedMediaUrl(URI.create("https://test-bucket.oss-cn-shenzhen.aliyuncs.com/private?signature=test-only"), Instant.now().plusSeconds(300)));
     }
     @AfterEach void cleanup() { for (long owner : owned) jdbc.update("DELETE FROM users WHERE id = ?", owner); }
+
+    private static boolean clipEnabled() {
+        return "1".equals(System.getenv("RUN_CLIP_TESTS")) && "1".equals(System.getenv("VISUAL_TEST_LOCAL"));
+    }
+
+    private ResponseEntity<JsonNode> images(Owner owner, String suffix, Object query) {
+        return http.postForEntity("/api/v1/search/images" + suffix,
+                new HttpEntity<>(query, headers(owner.token())), JsonNode.class);
+    }
+
+    @Test void imageSearchValidatesRequestBeforeInference() {
+        var owner = login();
+        assertThat(images(owner, "", Map.of("query", " ")).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(images(owner, "?perVideo=11", Map.of("query", "图形")).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        if (!clipEnabled()) {
+            var disabled = images(owner, "", Map.of("query", "图形"));
+            assertThat(disabled.getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
+            assertThat(disabled.getBody().path("code").asText()).isEqualTo("IMAGE_SEARCH_DISABLED");
+        }
+    }
+
+    private long imageFixture(Owner owner, VisualClient.Embedding embedding,
+                              long start, int repeats) {
+        long id = submit(owner.token());
+        seed(owner.id(), id, MediaKind.VIDEO);
+        jdbc.update("""
+            INSERT INTO visual_jobs (user_id,fragment_id,source_sha256,status,due_at,created_at,updated_at)
+            VALUES (?,?,REPEAT('a',64),'IMAGE_ONLY',NOW(),NOW(),NOW())
+            """, owner.id(), id);
+        var vector = com.fragpicker.knowledge.index.VectorCodec.encode(embedding.vector());
+        for (int i = 0; i < repeats; i++) {
+            long at = start + i * 1000L;
+            jdbc.update("""
+                INSERT INTO fragment_visual_frames
+                  (fragment_id,user_id,at_ms,dhash,bucket,object_key,sha256,size_bytes,ocr_status)
+                VALUES (?,?,?,REPEAT('a',64),'test-bucket','private-key',REPEAT('b',64),64,'DISABLED')
+                """, id, owner.id(), at);
+            jdbc.update("""
+                INSERT INTO visual_embeddings(fragment_id,user_id,at_ms,status,model_version,vector_bytes)
+                VALUES (?,?,?,'OK',?,?)
+                """, id, owner.id(), at, embedding.model(), vector);
+        }
+        return id;
+    }
+
+    @Test
+    @EnabledIfEnvironmentVariable(named="RUN_CLIP_TESTS", matches="1")
+    @EnabledIfEnvironmentVariable(named="VISUAL_TEST_LOCAL", matches="1")
+    void retrievesUnlabelledFramesByMeaningAcrossVideosAndPageBoundary() {
+        var frames = visualClients.getObject().analyze(Path.of(System.getenv("VISUAL_TEST_SHAPES")), true).frames();
+        assertThat(frames).hasSize(2);
+        assertThat(frames).allMatch(f -> f.ocr() == null);
+        var owner = login();
+        var other = login();
+        long red = imageFixture(owner, frames.get(0).semantic(), 0, 129);
+        long blue = imageFixture(owner, frames.get(1).semantic(), 1000, 1);
+        var query = Map.of("query", "蓝色的正方形", "userId", other.id());
+        var response = images(owner, "", query);
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(response.getHeaders().getCacheControl()).isEqualTo("no-store");
+        assertThat(response.getBody().path("scannedFrames").asInt()).isEqualTo(130);
+        var items = response.getBody().path("items");
+        assertThat(items).hasSize(2);
+        assertThat(items.at("/0/fragmentId").asLong()).isEqualTo(blue);
+        assertThat(items.at("/0/match/startMs").asLong()).isEqualTo(1000);
+        assertThat(items.at("/0/match/sourceKind").asText()).isEqualTo("IMAGE_SIMILARITY");
+        assertThat(items.at("/0/match").hasNonNull("endMs")).isFalse();
+        assertThat(items.toString()).doesNotContain("private-key", "test-bucket", "vectorBytes");
+        var reverse = images(owner, "", Map.of("query", "红色的圆形", "limit", 1)).getBody().path("items");
+        assertThat(reverse).hasSize(1);
+        assertThat(reverse.at("/0/fragmentId").asLong()).isEqualTo(red);
+        assertThat(reverse.at("/0/match/startMs").asLong(-1)).isZero();
+        assertThat(images(other, "?userId=" + owner.id(), query).getBody().path("scannedFrames").asInt(-1)).isZero();
+        assertThat(images(owner, "", Map.of("query", "蓝色的正方形", "keyword", "无文字"))
+                .getBody().path("items")).isEmpty();
+        jdbc.update("UPDATE visual_embeddings SET model_version='old-model' WHERE fragment_id=?", red);
+        jdbc.update("DELETE FROM fragments WHERE id=?", blue);
+        assertThat(images(owner, "", query).getBody().path("scannedFrames").asInt(-1)).isZero();
+    }
 
     @Test void searchesScreenTextWithoutSpeechOrEmbeddingAndKeepsTimePoints() {
         var owner = login();
