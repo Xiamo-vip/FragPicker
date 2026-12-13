@@ -21,6 +21,8 @@ import com.fragpicker.android.core.auth.AuthApiFailure
 import com.fragpicker.android.core.network.*
 import com.fragpicker.android.core.ui.*
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import org.json.JSONObject
 import java.time.LocalDate
 
@@ -48,6 +50,7 @@ fun SearchScreen(
     var category by rememberSaveable { mutableStateOf<String?>(null) }
     var expanded by rememberSaveable { mutableStateOf(false) }
     var mode by rememberSaveable { mutableStateOf(SearchMode.VIDEOS) }
+    var hybrid by rememberSaveable { mutableStateOf(true) }
     val visual = mode == SearchMode.VISUAL
     val notes = mode == SearchMode.NOTES
     val images = mode == SearchMode.IMAGES
@@ -79,9 +82,20 @@ fun SearchScreen(
         revision++
     }
 
+    fun selectMode(choice: SearchMode, useHybrid: Boolean = hybrid) {
+        if (submitted != request) submitted = null
+        if (mode != choice || hybrid != useHybrid || submitted == null || perVideo == 10) {
+            hits = null
+            error = null
+        }
+        hybrid = useHybrid
+        mode = choice
+        perVideo = if (choice == SearchMode.VIDEOS) 0 else 3
+    }
+
     // Reissue only the last submitted query on return, never persist account results in a Bundle.
-    LaunchedEffect(submitted, revision, perVideo, mode) {
-        val body = submitted ?: return@LaunchedEffect
+    LaunchedEffect(submitted, revision, perVideo, mode, hybrid) {
+        val body = submitted ?: run { loading = false; return@LaunchedEffect }
         loading = true
         hits = null
         error = null
@@ -91,19 +105,25 @@ fun SearchScreen(
                 notes -> "/api/v1/search/notes?perVideo=$perVideo"
                 visual -> "/api/v1/search/visual?perVideo=$perVideo"
                 perVideo == 0 -> "/api/v1/fragments/search"
+                hybrid -> "/api/v1/search/segments?perVideo=$perVideo&mode=HYBRID"
                 else -> "/api/v1/search/segments?perVideo=$perVideo"
             }
-            hits = search(endpoint, JSONObject(body))
+            val response = search(endpoint, JSONObject(body))
+            ensureActive()
+            hits = response
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
+            ensureActive()
             error = when ((failure as? AuthApiFailure)?.code) {
                 "IMAGE_SEARCH_DISABLED" -> "尚未开启画面语义搜索。可切换到「画面文字」查找屏幕上的字。"
                 "IMAGE_SEARCH_UNAVAILABLE" -> "画面语义服务暂不可用，请稍后重试或切换到「画面文字」。"
+                "SEARCH_INDEX_CHANGED" -> "知识库刚刚更新，请重新搜索。"
+                "SEARCH_INDEX_INVALID" -> "索引需要重新生成，暂时无法检索这些片段。"
                 "SEARCH_SCOPE_TOO_LARGE", "SEARCH_TIMEOUT" -> "搜索范围过大，请缩小收藏日期范围后重试。"
                 else -> failureMessage(failure)
             }
-        } finally { loading = false }
+        } finally { if (isActive) loading = false }
     }
     Scaffold(containerColor = Color.Transparent, topBar = {
         TopAppBar(title = { Text("搜索知识库") }, navigationIcon = {
@@ -138,16 +158,22 @@ fun SearchScreen(
             item {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     SearchMode.entries.forEach { choice ->
-                        FilterChip(selected = mode == choice, onClick = {
-                            if (submitted != request) {
-                                submitted = null
-                                hits = null
-                                error = null
-                            }
-                            mode = choice
-                            perVideo = if (choice == SearchMode.VIDEOS) 0 else 3
-                        }, label = { Text(choice.label) }, modifier = Modifier.testTag("search_${choice.key}"))
+                        FilterChip(selected = mode == choice, onClick = { selectMode(choice) },
+                            label = { Text(choice.label) }, modifier = Modifier.testTag("search_${choice.key}"))
                     }
+                }
+            }
+            if (mode == SearchMode.SEGMENTS) item {
+                Column {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(selected = hybrid, onClick = { selectMode(mode, true) },
+                            label = { Text("混合检索") }, modifier = Modifier.testTag("rank_hybrid"))
+                        FilterChip(selected = !hybrid, onClick = { selectMode(mode, false) },
+                            label = { Text("原版检索") }, modifier = Modifier.testTag("rank_baseline"))
+                    }
+                    Text(if (hybrid) "结合原文词语和语义找片段，首次建立索引可能稍慢。"
+                         else "逐条比较语义相似度，优先显示含有原词的片段。",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             if (expanded) item {
@@ -177,7 +203,7 @@ fun SearchScreen(
             if (images && error == null) item {
                 Text("用中文描述画面。只检索已编码的关键帧，相似结果请回看原片核对。")
             }
-            if (!images && !visual && !notes && submitted == null && error == null) item { Text("用自己的话描述视频，或添加原文关键词。不需要开启 AI 对话。") }
+            if (mode == SearchMode.VIDEOS && submitted == null && error == null) item { Text("用自己的话描述视频，或添加原文关键词。不需要开启 AI 对话。") }
             if (submitted != null && request != submitted) item { Text("条件已变更，重新搜索后更新结果。") }
             hits?.let { rows ->
                 val counts = rows.groupingBy { it.getLong("fragmentId") }.eachCount()

@@ -90,7 +90,7 @@ class SearchScreenTest {
         ui.onNodeWithText("0:SUM(A1:A2)").assertExists()
         ui.onNodeWithTag("search_segments").performClick()
         ui.onNodeWithText("0:SUM(A1:A2)").assertDoesNotExist()
-        ui.runOnIdle { assertEquals(listOf("/api/v1/search/visual?perVideo=3", "/api/v1/search/segments?perVideo=3"), paths) }
+        ui.runOnIdle { assertEquals(listOf("/api/v1/search/visual?perVideo=3", "/api/v1/search/segments?perVideo=3&mode=HYBRID"), paths) }
     }
 
     @Test fun expandsSeveralMatchesForOneVideoAndReturnsToVideoMode() {
@@ -101,8 +101,8 @@ class SearchScreenTest {
                     assertEquals("导数", request.getString("query"))
                     paths.add(path)
                     val count = when (path) {
-                        "/api/v1/search/segments?perVideo=3" -> 3
-                        "/api/v1/search/segments?perVideo=10" -> 4
+                        "/api/v1/search/segments?perVideo=3&mode=HYBRID" -> 3
+                        "/api/v1/search/segments?perVideo=10&mode=HYBRID" -> 4
                         "/api/v1/fragments/search" -> 1
                         else -> error(path)
                     }
@@ -120,6 +120,43 @@ class SearchScreenTest {
         ui.onNodeWithTag("search_videos").performClick()
         ui.onNodeWithText("最相关的 1 条视频", substring = true).assertExists()
         ui.runOnIdle { assertEquals(3, paths.size) }
+    }
+
+    @Test fun hybridKeepsFiltersAndCanSwitchToBaselineWithoutSendingDrafts() {
+        val paths = mutableListOf<String>()
+        ui.setContent {
+            FragmentsPickerTheme(ThemeMode.DARK) {
+                SearchScreen({}, { path, body ->
+                    paths.add(path)
+                    assertEquals("导数", body.getString("query"))
+                    assertEquals("张老师", body.getString("author"))
+                    if (path.endsWith("HYBRID")) {
+                        throw com.fragpicker.android.core.auth.AuthApiFailure(503, "SEARCH_INDEX_CHANGED")
+                    }
+                    listOf(JSONObject().put("fragmentId", 7).put("videoMediaPath", "/video")
+                        .put("match", JSONObject().put("sourceKind", "TRANSCRIPT")
+                            .put("startMs", 3000).put("endMs", 5000).put("text", "切线")))
+                }) { Text(it.videoMatch().let { target -> "${target.startMs}:${target.endMs}" }) }
+            }
+        }
+        fun tap(tag: String) = ui.onNodeWithTag(tag).performScrollTo().performClick()
+        tap("search_segments")
+        ui.onNodeWithTag("rank_hybrid").assertIsSelected()
+        ui.onNodeWithTag("search_query").performTextInput("导数")
+        tap("search_filters")
+        ui.onNodeWithTag("search_author").performScrollTo().performTextInput("张老师")
+        tap("search_submit")
+        ui.onNodeWithText("知识库刚刚更新", substring = true).assertExists()
+        tap("rank_baseline")
+        ui.onNodeWithText("3000:5000").assertExists()
+        ui.onNodeWithText("知识库刚刚更新", substring = true).assertDoesNotExist()
+        ui.onNodeWithTag("search_query").performTextReplacement("积分")
+        tap("rank_hybrid")
+        ui.onNodeWithText("3000:5000").assertDoesNotExist()
+        ui.runOnIdle {
+            assertEquals(listOf("/api/v1/search/segments?perVideo=3&mode=HYBRID",
+                "/api/v1/search/segments?perVideo=3"), paths)
+        }
     }
 
     @Test fun validatesFiltersThenShowsResultsAndEmptyState() {
@@ -204,6 +241,10 @@ class SearchDeviceIntegrationTest {
         waitFor(hasText("1 条视频 · ", substring = true))
         ui.onNodeWithTag("search_list").performScrollToNode(hasTestTag("search_segments"))
         ui.onNodeWithTag("search_segments").assertIsSelected()
+        ui.onNodeWithTag("rank_hybrid").assertIsSelected()
+        tap("rank_baseline")
+        waitFor(hasText("1 条视频 · ", substring = true))
+        ui.onNodeWithTag("rank_baseline").assertIsSelected()
         tap("search_notes")
         waitFor(hasText("1 条视频 · 1 条笔记"))
         ui.onNodeWithTag("search_list").performScrollToNode(hasText("我的笔记：回顾导数"))
