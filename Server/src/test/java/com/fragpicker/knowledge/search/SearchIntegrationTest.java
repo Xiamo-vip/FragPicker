@@ -25,6 +25,7 @@ import static org.assertj.core.api.Assertions.*;
 @EnabledIfEnvironmentVariable(named = "DB_TEST_URL", matches = ".+")
 class SearchIntegrationTest {
     private static final String SCHEMA = "fragpicker_search_" + UUID.randomUUID().toString().replace("-", "");
+    @Autowired com.fragpicker.knowledge.tool.HistoryToolFactory tools;
     @Autowired TestRestTemplate http;
     @Autowired JdbcTemplate jdbc;
     @Autowired SubmissionService submissions;
@@ -219,6 +220,15 @@ class SearchIntegrationTest {
         var result = http.postForEntity(unified, body, JsonNode.class).getBody();
         assertThat(result.at("/items/0/evidence/0/channel").asText()).isEqualTo("HYBRID");
         assertThat(result.at("/items/0/match/text").asText()).isEqualTo(text);
+        var tool = tools.bind(new com.fragpicker.auth.CurrentUser(owner.id()));
+        var call = dev.langchain4j.agent.tool.ToolExecutionRequest.builder().name("findKnowledgeSegments")
+                .arguments("{\"query\":\"瞬时变化率\"}").build();
+        String citation = "[资料" + video.fragmentId() + "#" + hit.at("/match/chunkOrdinal").asInt() + "]";
+        assertThat(tool.execute(call)).contains(citation, text).doesNotContain("videoMediaPath", "embedding");
+        assertThat(tool.resolve(citation).match().startMs()).isEqualTo(3000);
+        var stranger = tools.bind(new com.fragpicker.auth.CurrentUser(login().id()));
+        assertThat(stranger.execute(call)).doesNotContain(citation, text);
+        assertThat(stranger.resolve(citation)).isNull();
         var broken = pending(owner, "损坏", "索引", "甲", "LEARNING");
         ready(broken, 1, "损坏的内容");
         jdbc.update("UPDATE fragment_index_chunks SET embedding=? WHERE fragment_id=?", new byte[2048], broken.fragmentId());

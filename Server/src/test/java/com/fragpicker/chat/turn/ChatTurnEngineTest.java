@@ -40,7 +40,7 @@ class ChatTurnEngineTest {
         var result = stream(List.of(new ConversationExchange("旧问题", "旧答案")), "新问题", new TurnCancellation(), new ChatTurnListener() { @Override public void delta(int round, String text) { chunks.add(text); } });
         assertThat(chunks).containsExactly("这是", "回答"); assertThat(result.answer()).isEqualTo("这是回答"); assertThat(result.cards()).isEmpty(); assertThat(result.modelRounds()).isEqualTo(1);
         assertThat(request.get().messages()).extracting(ChatMessage::type).containsExactly(ChatMessageType.SYSTEM, ChatMessageType.USER, ChatMessageType.AI, ChatMessageType.USER);
-        assertThat(request.get().toolSpecifications()).extracting(spec -> spec.name()).containsExactlyInAnyOrder(HistorySearchTool.NAME,HistorySearchTool.DIGEST_NAME);
+        assertThat(request.get().toolSpecifications()).extracting(spec -> spec.name()).containsExactlyInAnyOrder(HistorySearchTool.NAME, HistorySearchTool.SEGMENTS_NAME, HistorySearchTool.DIGEST_NAME);
         assertThat(((SystemMessage)request.get().messages().getFirst()).text()).contains("北京时间今天是", "getDailyDigest", "Markdown 正文", "先直接给结论", "不复述问题", "搜索候选", "只返回那个视频", "不汇报检索和筛选过程");
         assertThat(result.toString()).doesNotContain("回答", "private-reasoning");
     }
@@ -67,6 +67,36 @@ class ChatTurnEngineTest {
         doAnswer(invocation -> { complete(invocation.getArgument(1), AiMessage.from(call("1"), call("2"), call("3"), call("4"))); return null; }).when(model).chat(any(ChatRequest.class), any(StreamingChatResponseHandler.class));
         assertCode(() -> stream(List.of(), "查资料", new TurnCancellation(), new ChatTurnListener() { }), "CHAT_TOOL_LIMIT");
     }
+    @Test void resolvesOnlyReturnedSegmentPairsInAnswerOrderAndRejectsInventedOrAmbiguousMarkers() {
+        var first = timed(0);
+        var second = timed(7);
+        when(search.hybridSegments(eq(9L), any(), eq(3))).thenReturn(new SearchResponse(List.of(first, second), 2));
+        var call = ToolExecutionRequest.builder().id("segments").name(HistorySearchTool.SEGMENTS_NAME)
+                .arguments("{\"query\":\"导数\"}").build();
+        var valid = "计算[资料42#7]，定义[资料42#0]。再看[资料42#7]";
+        for (String text : List.of(valid, "[资料42]", "[资料43#7]", "[资料42#1]", "[资料42#-1]",
+                "[资料42#07]", "[资料42#7", "[资料42#0][资料42#99]")) {
+            var round = new AtomicInteger();
+            doAnswer(invocation -> {
+                StreamingChatResponseHandler callback = invocation.getArgument(1);
+                if (round.getAndIncrement() == 0) complete(callback, AiMessage.from(call));
+                else { emit(callback, text); complete(callback, AiMessage.from(text)); }
+                return null;
+            }).when(model).chat(any(ChatRequest.class), any(StreamingChatResponseHandler.class));
+            if (text.equals(valid)) {
+                var result = stream(List.of(), "比较两个片段", new TurnCancellation(), new ChatTurnListener() {});
+                assertThat(result.cards()).containsExactly(second, first);
+            } else assertCode(() -> stream(List.of(), "片段", new TurnCancellation(), new ChatTurnListener() {}),
+                    "CHAT_CITATION_INVALID");
+        }
+    }
+
+    private SearchResponse.Hit timed(int chunk) {
+        return new SearchResponse.Hit(42, "导数", "老师", LocalDate.of(2026,10,6), "摘要", List.of(),
+                null, null, .6, .6, false, new SearchResponse.Match(chunk, "TRANSCRIPT", chunk,
+                chunk * 1000L, chunk * 1000L + 500, chunk == 0 ? "定义" : "计算"));
+    }
+
     @Test void returnsOnlyTheRequestedCitedVideoInsteadOfAllSearchCandidates() {
         var a = card(); var b = card(43); var c = card(44);
         when(search.search(eq(9L), any())).thenReturn(new SearchResponse(List.of(b, a, c), 3));

@@ -21,7 +21,11 @@ class HistorySearchToolTest {
     private com.fragpicker.digest.DigestReadService digests;
     @BeforeEach void setup() { search = mock(SearchService.class); digests=mock(com.fragpicker.digest.DigestReadService.class); factory = new HistoryToolFactory(search, json, digests); when(search.search(anyLong(), any())).thenReturn(new SearchResponse(List.of(), 0)); }
     @Test void registersOnlyReadOnlyArgumentsAndBindsOwnerOutsideModelSchema() {
-        var tool = factory.bind(new CurrentUser(9L)); var specs = tool.specifications(); assertThat(specs).hasSize(2); var spec = specs.stream().filter(value -> value.name().equals(HistorySearchTool.NAME)).findFirst().orElseThrow();
+        var tool = factory.bind(new CurrentUser(9L)); var specs = tool.specifications(); assertThat(specs).hasSize(3);
+        var segments = specs.stream().filter(s -> s.name().equals(HistorySearchTool.SEGMENTS_NAME)).findFirst().orElseThrow();
+        assertThat(segments.parameters().properties().keySet()).containsExactlyInAnyOrder("query", "fromDate", "toDate", "category", "author", "keyword");
+        assertThat(segments.parameters().required()).containsExactly("query");
+        var spec = specs.stream().filter(value -> value.name().equals(HistorySearchTool.NAME)).findFirst().orElseThrow();
         var digest=specs.stream().filter(value -> value.name().equals(HistorySearchTool.DIGEST_NAME)).findFirst().orElseThrow();
         assertThat(digest.parameters().properties().keySet()).containsExactly("date"); assertThat(digest.parameters().required()).containsExactly("date");
         assertThat(spec.name()).isEqualTo(HistorySearchTool.NAME); assertThat(spec.parameters().properties().keySet()).containsExactlyInAnyOrder("query", "fromDate", "toDate", "category", "author", "keyword");
@@ -36,6 +40,14 @@ class HistorySearchToolTest {
         var unknown = ToolExecutionRequest.builder().name("runSql").arguments("{}").build(); assertThat(json.readTree(factory.bind(new CurrentUser(9L)).execute(unknown)).path("errorCode").asText()).isEqualTo("UNKNOWN_TOOL");
         verifyNoInteractions(search);
     }
+    @Test void rejectsModelSelectedOwnerForTimedSearch() {
+        var tool = factory.bind(new CurrentUser(9L));
+        var call = ToolExecutionRequest.builder().name(HistorySearchTool.SEGMENTS_NAME)
+                .arguments("{\"query\":\"导数\",\"userId\":123}").build();
+        assertThat(tool.execute(call)).contains("INVALID_TOOL_ARGUMENTS");
+        verifyNoInteractions(search);
+    }
+
     @Test void preservesServerCardsBoundsModelPreviewsAndForwardsOptionalFiltersToFixedOwner() throws Exception {
         var card = new SearchResponse.Hit(42, "😀".repeat(201), "老师", LocalDate.of(2026, 10, 6), "😀".repeat(401), List.of(Category.LEARNING), "/owned/video", "/owned/cover", .6, .6, false, new SearchResponse.Match(3, "TRANSCRIPT", 1, 1000L, 2000L, "原文片段"));
         when(search.search(eq(9L), any())).thenReturn(new SearchResponse(List.of(card), 1));
