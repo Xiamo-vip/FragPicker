@@ -10,6 +10,8 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.platform.app.InstrumentationRegistry
 import com.fragpicker.android.core.theme.*
+import com.fragpicker.android.feature.detail.SilentVideoNotice
+import com.fragpicker.android.feature.detail.silentNotice
 import com.fragpicker.android.feature.detail.VisualTimeline
 import com.fragpicker.android.feature.detail.visualTimeline
 import com.fragpicker.android.feature.detail.VideoPlayer
@@ -26,6 +28,35 @@ import org.junit.Assert.assertEquals
 
 class VideoPlayerTest {
     @get:Rule val compose = createComposeRule()
+    @Test fun manualNoteUsesVerifiedVideoEnd() {
+        val content = JSONObject().put("status", "FAILED").put("errorCode", "TINGWU_NO_SPEECH")
+        var end = -1L
+        var duration by mutableLongStateOf(0L)
+        compose.setContent {
+            Column(Modifier.statusBarsPadding()) {
+                SilentVideoNotice(requireNotNull(silentNotice(content.put("manualDurationMs", duration)))) { end = it }
+            }
+        }
+        compose.onNodeWithTag("silent_note").assertDoesNotExist()
+        compose.runOnIdle { duration = 2300L }
+        compose.onNodeWithTag("silent_note").performClick()
+        compose.runOnIdle { assertEquals(2300L, end); duration = 42000L }
+        compose.onNodeWithTag("silent_note").performClick()
+        compose.runOnIdle { assertEquals(15000L, end) }
+    }
+
+    @Test fun noSpeechDoesNotTreatOtherFailuresOrMissingCountsAsVisualEvidence() {
+        val item = JSONObject().put("status", "FAILED").put("manualDurationMs", 5000)
+        assertEquals(null, silentNotice(item))
+        item.put("status", "VISUAL_PENDING")
+        assertEquals(null, requireNotNull(silentNotice(item)).manualDuration)
+        item.put("status", "READY").put("knowledge", JSONObject())
+        assertEquals(null, silentNotice(item))
+        item.put("sentenceCount", 0)
+        assertEquals(null, requireNotNull(silentNotice(item)).manualDuration)
+        assertEquals(null, silentNotice(item.put("sentenceCount", 1)))
+    }
+
     @Test fun visualEvidencePaginatesFromZeroAndSeeksWithoutAnImage() {
         var played = -1L
         val requests = mutableListOf<String>()

@@ -71,6 +71,7 @@ fun FragmentCard(api: JsonApi, item: JSONObject, onOpen: (Long) -> Unit, tagPref
 
 fun statusLabel(status: String?) = when (status) {
     "READY" -> "已整理"; "FAILED" -> "处理失败"; "PENDING", "QUEUED" -> "等待解析"
+    "VISUAL_PENDING" -> "整理画面文字"
     "PARSED", "MEDIA_SAVING" -> "保存媒体"; "TRANSCRIBING", "MEDIA_STORED" -> "转写中"
     "TRANSCRIBED", "ENRICHING", "ENRICHED", "INDEXING" -> "整理知识"; else -> "处理中"
 }

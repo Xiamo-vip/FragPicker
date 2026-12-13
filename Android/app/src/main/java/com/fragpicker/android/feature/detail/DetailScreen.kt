@@ -71,6 +71,9 @@ fun DetailRoute(api: JsonApi, target: VideoDestination, onBack: () -> Unit, onDe
             verticalArrangement = Arrangement.spacedBy(20.dp)) {
             if (state.loading) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
             state.content?.let { content ->
+                val silent = silentNotice(content)
+                val duration = content.optionalObject("knowledge")?.optLong("durationMs")
+                    ?: silent?.manualDuration ?: 0L
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(content.optionalString("displayTitle") ?: content.optionalString("title") ?: "等待解析的视频",
@@ -84,11 +87,17 @@ fun DetailRoute(api: JsonApi, target: VideoDestination, onBack: () -> Unit, onDe
                         }
                     }
                 }
+                if (silent != null) item {
+                    SilentVideoNotice(silent) { end ->
+                        clipStart = 0L
+                        clipEnd = end
+                        marking = true
+                    }
+                }
                 if (content.optString("status") == "FAILED") item {
                     com.fragpicker.android.feature.retry.RetryPanel(api, id, model::refresh, content.optString("status"))
                 }
                 item {
-                    val duration = content.optionalObject("knowledge")?.optLong("durationMs") ?: 0
                     state.videoUrl?.let { VideoPlayer(it, seekMs, seekVersion, model::play, state.videoRevision, state.chapters, duration,
                         clipStartMs = clipStart, clipEndMs = clipEnd, playOnSeek = replay == seekVersion,
                         captions = { at -> api.request("GET", "/api/v1/fragments/$id/transcript/window?atMs=$at") },
@@ -128,7 +137,7 @@ fun DetailRoute(api: JsonApi, target: VideoDestination, onBack: () -> Unit, onDe
                 when (section) {
                     0 -> {
                         content.optionalObject("knowledge")?.let { knowledge -> item { KnowledgeOverview(content, knowledge) } }
-                            ?: item { Text("整理完成后显示内容概览。", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                            ?: item { Text(if (silent == null) "整理完成后显示内容概览。" else "暂无自动摘要。", color = MaterialTheme.colorScheme.onSurfaceVariant) }
                         item { SourceDetails(content) }
                     }
                     1 -> {
@@ -159,7 +168,6 @@ fun DetailRoute(api: JsonApi, target: VideoDestination, onBack: () -> Unit, onDe
                         scope.launch { list.scrollToItem(0) }
                     }
                     3 -> item {
-                        val duration = content.optionalObject("knowledge")?.optLong("durationMs") ?: 0
                         val start = clipStart ?: seekMs
                         val end = clipEnd ?: minOf(start + 15000, duration.takeIf { it > 0 } ?: Long.MAX_VALUE)
                         SegmentNotes(api, id, start, end) { a, b ->
@@ -173,7 +181,8 @@ fun DetailRoute(api: JsonApi, target: VideoDestination, onBack: () -> Unit, onDe
                     2 -> {
                         item {
                             Text("视频原文", style = MaterialTheme.typography.titleLarge)
-                            if (!state.available && !state.paging) Text("转写完成后将在这里显示原文。")
+                            if (silent != null) Text("没有语音原文。请查看图文或个人笔记。")
+                            else if (!state.available && !state.paging) Text("转写完成后将在这里显示原文。")
                         }
                         items(state.segments, key = { "sentence:${it.getInt("ordinal")}:${it.getInt("offset")}" }) { segment ->
                             OutlinedCard(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -248,6 +257,35 @@ private fun SourceDetails(content: JSONObject) {
                 SelectionContainer { Text(content.optionalString("title") ?: "无标题", style = MaterialTheme.typography.bodyMedium) }
                 content.optionalString("note")?.let { Text("保存时的想法", style = MaterialTheme.typography.labelLarge); SelectionContainer { Text(it) } }
                 content.optionalObject("knowledge")?.optJSONArray("keywords")?.strings()?.takeIf { it.isNotEmpty() }?.let { Text(it.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            }
+        }
+    }
+}
+
+internal data class SilentNotice(val message: String, val manualDuration: Long? = null)
+
+internal fun silentNotice(content: JSONObject): SilentNotice? = when (content.optString("status")) {
+    "VISUAL_PENDING" -> SilentNotice("未检测到语音，正在整理画面文字。稍后请刷新查看。")
+    "FAILED" -> if (content.optString("errorCode") == "TINGWU_NO_SPEECH") {
+        val duration = content.optionalLong("manualDurationMs")?.takeIf { it > 0 }
+        SilentNotice("未检测到语音，暂未生成知识摘要。可在图文页检查画面识别结果。", duration)
+    } else null
+    "READY" -> {
+        if (content.optLong("sentenceCount", -1L) == 0L && content.optionalObject("knowledge") != null)
+            SilentNotice("本视频没有语音原文，请在图文页对照关键帧核对画面文字。")
+        else null
+    }
+    else -> null
+}
+
+@Composable
+internal fun SilentVideoNotice(notice: SilentNotice, mark: (Long) -> Unit) {
+    OutlinedCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(notice.message, style = MaterialTheme.typography.bodyMedium)
+            notice.manualDuration?.let { duration ->
+                FilledTonalButton(onClick = { mark(minOf(15000L, duration)) },
+                    modifier = Modifier.testTag("silent_note")) { Text("补充时间笔记") }
             }
         }
     }

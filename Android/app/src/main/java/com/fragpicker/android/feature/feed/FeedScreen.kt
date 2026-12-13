@@ -129,6 +129,7 @@ private fun phaseLabel(status: String?) = when (status) {
     "PARSING" -> "解析视频"
     "PARSED", "MEDIA_SAVING", "STORING" -> "保存视频与封面"
     "TRANSCRIBING", "MEDIA_STORED", "TRANSCRIPTION_PENDING" -> "转写与提取重点"
+    "VISUAL_PENDING" -> "未检测到语音，正在整理画面文字"
     "TRANSCRIBED", "ENRICHING", "INDEXING", "ENRICHED" -> "整理摘要与检索索引"
     "READY" -> "已完成"
     "FAILED" -> "请查看错误提示"

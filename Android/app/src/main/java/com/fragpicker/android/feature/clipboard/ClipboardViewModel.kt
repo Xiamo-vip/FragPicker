@@ -109,7 +109,7 @@ class ClipboardViewModel(private val api: JsonApi, private val store: ClipboardR
                 require(id > 0)
                 LocalDate.parse(result.getString("businessDate"))
                 require(result.getString("status") in setOf("QUEUED", "PARSING", "MEDIA_PENDING", "MEDIA_SAVING",
-                    "TRANSCRIPTION_PENDING", "TRANSCRIPTION_WORKING", "KNOWLEDGE_PENDING", "KNOWLEDGE_ENRICHING", "INDEX_PENDING", "INDEXING", "READY", "FAILED"))
+                    "TRANSCRIPTION_PENDING", "TRANSCRIPTION_WORKING", "VISUAL_PENDING", "KNOWLEDGE_PENDING", "KNOWLEDGE_ENRICHING", "INDEX_PENDING", "INDEXING", "READY", "FAILED"))
                 withContext(NonCancellable + Dispatchers.IO) {
                     if (!feedPreferences.edit().putLong(feedKey, id).commit()) throw java.io.IOException("Feed receipt could not be saved")
                     store.clear(pending.key)
