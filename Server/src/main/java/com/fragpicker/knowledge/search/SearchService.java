@@ -217,7 +217,22 @@ public class SearchService {
         int limit = request.limit() == null ? 10 : request.limit(); if (limit < 1 || limit > 20) throw invalid();
         for (var date : new java.time.LocalDate[]{request.fromDate(), request.toDate()}) if (date != null && (date.getYear() < 1000 || date.getYear() > 9999)) throw invalid();
         if (request.fromDate() != null && request.toDate() != null && request.fromDate().isAfter(request.toDate())) throw invalid();
-        return new SearchScope(userId, query, request.fromDate(), request.toDate(), request.category() == null ? null : request.category().name(), checked(request.author(), 100), checked(request.keyword(), 64), limit);
+        String kind = request.intentKind();
+        if (kind != null) {
+            try { com.fragpicker.knowledge.intent.IntentService.Kind.valueOf(kind); }
+            catch (IllegalArgumentException bad) { throw invalid(); }
+        }
+        String label = checked(request.intentKeyword(), 80);
+        if (label != null) {
+            if (kind != null && !"CUSTOM".equals(kind)) throw invalid();
+            if (label.codePoints().anyMatch(c -> Character.getType(c) == Character.SURROGATE)
+                    || label.codePoints().noneMatch(c -> !Character.isSpaceChar(c) && !Character.isWhitespace(c)
+                    && Character.getType(c) != Character.FORMAT)) throw invalid();
+            kind = "CUSTOM";
+        }
+        return new SearchScope(userId, query, request.fromDate(), request.toDate(),
+                request.category() == null ? null : request.category().name(), checked(request.author(), 100),
+                checked(request.keyword(), 64), limit, kind, label);
     }
     private static String checked(String value, int max) {
         if (value == null) return null; String text = value.strip(); if (text.isEmpty() || text.codePointCount(0, text.length()) > max || text.codePoints().anyMatch(Character::isISOControl)) throw invalid(); return text;

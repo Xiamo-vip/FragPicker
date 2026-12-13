@@ -136,6 +136,10 @@ class FragmentMediaIntegrationTest {
         assertThat(unified.at("/items/0/fragmentId").asLong()).isEqualTo(blue);
         assertThat(unified.at("/items/0/evidence/0/channel").asText()).isEqualTo("IMAGES");
         assertThat(unified.toString()).doesNotContain("private-key", "test-bucket", "vectorBytes");
+        jdbc.update("INSERT INTO collection_intents(user_id,fragment_id,kind,updated_at) VALUES (?,?,'PROJECT',NOW())", owner.id(), blue);
+        var scoped = images(owner, "", Map.of("query","蓝色的正方形","intentKind","PROJECT")).getBody();
+        assertThat(scoped.path("scannedFrames").asInt()).isEqualTo(1);
+        assertThat(scoped.at("/items/0/fragmentId").asLong()).isEqualTo(blue);
         var reverse = images(owner, "", Map.of("query", "红色的圆形", "limit", 1)).getBody().path("items");
         assertThat(reverse).hasSize(1);
         assertThat(reverse.at("/0/fragmentId").asLong()).isEqualTo(red);
@@ -163,6 +167,11 @@ class FragmentMediaIntegrationTest {
             VALUES (?,?,?,REPEAT('a',64),'test-bucket','private-key',REPEAT('b',64),64,'OK',?,JSON_OBJECT())
             """, id, owner.id(), 2000*i, "说明".repeat(400) + "Excel 求和 %_ " + i);
         String url = "/api/v1/search/visual";
+        jdbc.update("INSERT INTO collection_intents(user_id,fragment_id,kind,updated_at) VALUES (?,?,'PROJECT',NOW())", owner.id(), id);
+        var excluded = new HttpEntity<>(Map.of("query","求和","intentKind","NONE"), headers(owner.token()));
+        assertThat(http.postForEntity(url, excluded, JsonNode.class).getBody().path("items")).isEmpty();
+        var included = new HttpEntity<>(Map.of("query","求和","intentKind","PROJECT"), headers(owner.token()));
+        assertThat(http.postForEntity(url, included, JsonNode.class).getBody().path("items")).hasSize(3);
         var query = Map.of("query", "求和", "keyword", "%_", "userId", other.id());
         var request = new HttpEntity<>(query, headers(owner.token()));
         var response = http.postForEntity(url, request, JsonNode.class);

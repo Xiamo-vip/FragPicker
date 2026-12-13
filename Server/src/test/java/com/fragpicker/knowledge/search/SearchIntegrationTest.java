@@ -79,6 +79,43 @@ class SearchIntegrationTest {
         assertThat(post(owner, Map.of("query", "导数", "category", "ART")).getBody().path("items")).isEmpty();
         assertThat(post(owner, Map.of("query", "导数", "author", "%")).getBody().path("items")).isEmpty();
     }
+    @Test void intentScopeAppliesBeforeLimitAndTracksChangesAcrossHybridSearches() {
+        var owner = login();
+        var foreign = login();
+        var first = pending(owner, "求导", "基础", "甲", "LEARNING");
+        ready(first, 1, "求导方法");
+        var second = pending(owner, "求导", "拓展", "乙", "LEARNING");
+        ready(second, 1, "求导方法");
+        var hidden = pending(foreign, "求导", "其他", "丙", "LEARNING");
+        ready(hidden, 1, "求导方法");
+        String insert = "INSERT INTO collection_intents(user_id,fragment_id,kind,custom_label,updated_at) VALUES (?,?,?,?,NOW())";
+        jdbc.update(insert, owner.id(), first.fragmentId(), "EXAM", null);
+        jdbc.update(insert, owner.id(), second.fragmentId(), "CUSTOM", "期末%_计划");
+        jdbc.update(insert, foreign.id(), hidden.fragmentId(), "CUSTOM", "期末%_计划");
+        assertThat(post(owner, Map.of("query","求导","intentKind","EXAM","limit",1))
+                .getBody().at("/items/0/fragmentId").asLong()).isEqualTo(first.fragmentId());
+        for (var invalid : List.of(Map.of("intentKind","UNKNOWN"), Map.of("intentKeyword"," "),
+                Map.of("intentKeyword","学".repeat(81)), Map.of("intentKind","EXAM","intentKeyword","学"))) {
+            var body = new java.util.HashMap<>(invalid);
+            body.put("query","求导");
+            assertThat(post(owner, body).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        }
+        var headers = new HttpHeaders();
+        headers.setBearerAuth(owner.token());
+        String url = "/api/v1/search/unified";
+        var filter = new HttpEntity<>(Map.of("query","求导","intentKeyword"," %_ ","userId",foreign.id()), headers);
+        var result = http.postForEntity(url, filter, JsonNode.class).getBody();
+        assertThat(result.path("items")).hasSize(1);
+        assertThat(result.at("/items/0/fragmentId").asLong()).isEqualTo(second.fragmentId());
+        assertThat(result.toString()).doesNotContain("期末%_计划");
+        jdbc.update("UPDATE collection_intents SET kind='NONE', custom_label=NULL, revision=revision+1 WHERE fragment_id=?", second.fragmentId());
+        assertThat(http.postForEntity(url, filter, JsonNode.class).getBody().path("items")).isEmpty();
+        var none = Map.of("query","求导","intentKind","NONE");
+        assertThat(post(owner, none).getBody().at("/items/0/fragmentId").asLong()).isEqualTo(second.fragmentId());
+        jdbc.update("DELETE FROM collection_intents WHERE fragment_id=?", first.fragmentId());
+        assertThat(post(owner, none).getBody().path("items")).hasSize(2);
+    }
+
     @Test void scansAllKeysetPagesGroupsVideosAndKeepsOnlyMatchingModelAndReadyState() {
         var owner = login(); var many = pending(owner, "数学", "长视频", "老师", "LEARNING"); ready(many, 270, "导数正文");
         var next = pending(owner, "数学", "短视频", "老师", "LEARNING"); ready(next, 1, "导数正文");

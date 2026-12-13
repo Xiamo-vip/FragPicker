@@ -6,6 +6,25 @@ import java.util.List;
 
 @Mapper
 public interface SearchMapper {
+    // Apply before each channel ranks or paginates. Missing rows and explicit clears both mean NONE.
+    String INTENT_FILTER = """
+            <if test="scope.intentKind != null">
+                <choose>
+                    <when test="scope.intentKind == 'NONE'">
+                        AND NOT EXISTS (SELECT 1 FROM collection_intents ci
+                            WHERE ci.user_id=f.user_id AND ci.fragment_id=f.id AND ci.kind != 'NONE')
+                    </when>
+                    <otherwise>
+                        AND EXISTS (SELECT 1 FROM collection_intents ci
+                            WHERE ci.user_id=f.user_id AND ci.fragment_id=f.id AND ci.kind=#{scope.intentKind}
+                            <if test="scope.intentKeyword != null">
+                                AND LOCATE(#{scope.intentKeyword},ci.custom_label) &gt; 0
+                            </if>)
+                    </otherwise>
+                </choose>
+            </if>
+            """;
+
     record NoteHit(long fragmentId, long segmentId, int noteRank, String title, String author,
                    java.time.LocalDate businessDate, boolean video, boolean cover, long startMs, long endMs, String note) {
         @Override public String toString() { return "NoteHit[content=REDACTED]"; }
@@ -22,6 +41,7 @@ public interface SearchMapper {
             JOIN fragments f ON f.id=n.fragment_id AND f.user_id=n.user_id
             WHERE n.user_id=#{scope.userId} AND LOCATE(#{scope.query},n.note)&gt;0
             <if test="scope.keyword != null">AND LOCATE(#{scope.keyword},n.note)&gt;0</if>
+            """ + INTENT_FILTER + """
             <if test="scope.fromDate != null">AND f.business_date &gt;= #{scope.fromDate}</if>
             <if test="scope.toDate != null">AND f.business_date &lt;= #{scope.toDate}</if>
             <if test="scope.author != null">
@@ -72,6 +92,7 @@ public interface SearchMapper {
             LEFT JOIN fragment_video_metadata m ON m.fragment_id=v.fragment_id AND m.user_id=v.user_id
             LEFT JOIN fragment_knowledge k ON k.fragment_id=v.fragment_id AND k.user_id=v.user_id
             WHERE v.user_id=#{scope.userId} AND v.ocr_status='OK' AND LOCATE(#{scope.query},v.ocr_text)&gt;0
+            """ + INTENT_FILTER + """
             <if test="scope.fromDate != null">AND f.business_date &gt;= #{scope.fromDate}</if>
             <if test="scope.toDate != null">AND f.business_date &lt;= #{scope.toDate}</if>
             <if test="scope.author != null">AND LOCATE(#{scope.author},m.author_name)&gt;0</if>
@@ -100,6 +121,7 @@ public interface SearchMapper {
     String FILTER = """
             WHERE i.user_id = #{scope.userId} AND f.status = 'READY' AND i.model_id = #{model} AND i.dimensions = 512
             AND i.chunker_version IN (#{chunker},'""" + UnicodeChunker.LEGACY_VERSION + "') " + """
+            """ + INTENT_FILTER + """
             <if test="scope.fromDate != null">AND f.business_date &gt;= #{scope.fromDate}</if>
             <if test="scope.toDate != null">AND f.business_date &lt;= #{scope.toDate}</if>
             <if test="scope.category != null">AND JSON_CONTAINS(k.categories, JSON_QUOTE(#{scope.category})) = 1</if>

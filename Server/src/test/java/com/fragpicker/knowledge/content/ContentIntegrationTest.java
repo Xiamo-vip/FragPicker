@@ -122,6 +122,9 @@ class ContentIntegrationTest {
         }
         var day = get(owner, video).getBody().path("businessDate").asText();
         var filters = Map.of("query", "切线", "author", "数学", "category", "LEARNING", "fromDate", day, "toDate", day);
+        jdbc.update("INSERT INTO collection_intents(user_id,fragment_id,kind,updated_at) VALUES (?,?,'PROJECT',NOW())", owner.id(), video);
+        assertThat(notes(owner, "", Map.of("query","切线","intentKind","EXAM")).getBody().path("items")).isEmpty();
+        assertThat(notes(owner, "", Map.of("query","切线","intentKind","PROJECT")).getBody().path("items")).hasSize(3);
         var response = notes(owner, "", filters);
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(response.getHeaders().getCacheControl()).isEqualTo("no-store");

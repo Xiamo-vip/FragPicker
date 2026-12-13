@@ -717,6 +717,11 @@ HYBRID 对有时间的索引块使用 Lucene CJK 双字切分与 StandardAnalyze
 
 ### 统一多模态召回
 
+视频及片段搜索可在 JSON 中追加收藏意图筛选。例如 {"query":"求导","intentKind":"EXAM"} 或 {"query":"求导","intentKeyword":"期末"}。
+intentKind 取收藏意图枚举；NONE 同时匹配从未设置和主动清空。省略时不筛选。
+intentKeyword 在自定义标签中按字面包含匹配（去首尾空白，1–80 个 Unicode 字符），隐含 CUSTOM，与其他类型同时使用返回 400。
+筛选在各路排名、分页之前执行，不将标签作为原文证据。只浏览意图时使用 GET /api/v1/collection-intents。
+
 登录后 `POST /api/v1/search/unified?perVideo=3`，请求体与片段搜索相同。
 HYBRID（文字与 BGE）、NOTES（时间笔记）、SCREEN（OCR 原文）、IMAGES（本地画面向量）各取最多 20 条视频、每条最多 10 个结果。
 每条视频按起始毫秒合并，保留 evidence 数组内各条来源的 match 原文和区间，以及笔记 segmentId。

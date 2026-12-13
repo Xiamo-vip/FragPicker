@@ -40,7 +40,7 @@ public class UnifiedSearchController {
         var scope = SearchService.validate(owner, request);
         // Retrieve beyond the final video cutoff so a consensus hit can rise across channels.
         var pool = new SearchRequest(scope.query(), scope.fromDate(), scope.toDate(), request.category(),
-                scope.author(), scope.keyword(), 20);
+                scope.author(), scope.keyword(), 20, scope.intentKind(), scope.intentKeyword());
         var fusion = new Fusion();
         var unavailable = new EnumMap<Channel, String>(Channel.class);
         try {

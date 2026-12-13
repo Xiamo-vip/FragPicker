@@ -27,6 +27,7 @@ public interface ImageSearchMapper {
         LEFT JOIN fragment_knowledge k ON k.fragment_id=e.fragment_id AND k.user_id=e.user_id
         WHERE e.user_id=#{scope.userId} AND e.status='OK' AND e.model_version=#{model}
           AND (e.fragment_id &gt; #{id} OR (e.fragment_id=#{id} AND e.at_ms &gt; #{at}))
+        """ + SearchMapper.INTENT_FILTER + """
         <if test="scope.fromDate != null">AND f.business_date &gt;= #{scope.fromDate}</if>
         <if test="scope.toDate != null">AND f.business_date &lt;= #{scope.toDate}</if>
         <if test="scope.author != null">AND LOCATE(#{scope.author},m.author_name)&gt;0</if>
