@@ -1,5 +1,6 @@
 package com.fragpicker.knowledge.search;
 
+import com.fragpicker.knowledge.index.UnicodeChunker;
 import org.apache.ibatis.annotations.*;
 import java.util.List;
 
@@ -97,7 +98,8 @@ public interface SearchMapper {
             LEFT JOIN fragment_video_metadata m ON m.fragment_id = i.fragment_id AND m.user_id = i.user_id
             """;
     String FILTER = """
-            WHERE i.user_id = #{scope.userId} AND f.status = 'READY' AND i.model_id = #{model} AND i.chunker_version = #{chunker} AND i.dimensions = 512
+            WHERE i.user_id = #{scope.userId} AND f.status = 'READY' AND i.model_id = #{model} AND i.dimensions = 512
+            AND i.chunker_version IN (#{chunker},'""" + UnicodeChunker.LEGACY_VERSION + "') " + """
             <if test="scope.fromDate != null">AND f.business_date &gt;= #{scope.fromDate}</if>
             <if test="scope.toDate != null">AND f.business_date &lt;= #{scope.toDate}</if>
             <if test="scope.category != null">AND JSON_CONTAINS(k.categories, JSON_QUOTE(#{scope.category})) = 1</if>
@@ -129,9 +131,9 @@ public interface SearchMapper {
             """ + FROM + FILTER + " AND f.id = #{id}</script>")
     SearchCard card(@Param("scope") SearchScope scope, @Param("model") String model, @Param("chunker") String chunker, @Param("id") long id);
 
-    record Stamp(long fragmentId, int chunkCount, java.time.LocalDateTime indexedAt) {}
+    record Stamp(long fragmentId, int chunkCount, java.time.LocalDateTime indexedAt, String chunkerVersion) {}
 
-    @Select("<script>SELECT i.fragment_id,i.chunk_count,i.indexed_at " + FROM + FILTER
+    @Select("<script>SELECT i.fragment_id,i.chunk_count,i.indexed_at,i.chunker_version " + FROM + FILTER
             + " ORDER BY i.fragment_id LIMIT 30001</script>")
     @Options(timeout = 5)
     List<Stamp> stamps(@Param("scope") SearchScope scope, @Param("model") String model,

@@ -102,6 +102,37 @@ class SearchIntegrationTest {
         for (Map<String, ?> body : List.of(Map.of("query", ""), Map.of("query", "导数", "limit", 21), Map.of("query", "导数", "fromDate", "2026-10-07", "toDate", "2026-10-06"), Map.of("query", "导数", "category", "UNKNOWN")))
             assertThat(post(owner, body).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
     }
+    @Test void mixesOldAndNewWindowsWithoutAcceptingUnknownVersionsOrRewritingHistory() {
+        var owner = login();
+        var old = pending(owner, "数学", "旧课程", "甲", "LEARNING");
+        ready(old, 1, "导数");
+        var fresh = pending(owner, "数学", "新课程", "乙", "LEARNING");
+        ready(fresh, 1, "导数");
+        var unknown = pending(owner, "数学", "未兼容", "丙", "LEARNING");
+        ready(unknown, 1, "导数");
+        jdbc.update("UPDATE fragment_indexes SET chunker_version=? WHERE fragment_id=?", UnicodeChunker.LEGACY_VERSION, old.fragmentId());
+        jdbc.update("UPDATE fragment_indexes SET chunker_version='future' WHERE fragment_id=?", unknown.fragmentId());
+        var headers = new HttpHeaders();
+        headers.setBearerAuth(owner.token());
+        var body = new HttpEntity<>(Map.of("query", "导数"), headers);
+        String url = "/api/v1/search/segments?mode=HYBRID";
+        for (String path : List.of("/api/v1/fragments/search", url)) {
+            var result = http.postForEntity(path, body, JsonNode.class);
+            assertThat(result.getStatusCode()).isEqualTo(HttpStatus.OK);
+            var items = result.getBody().path("items");
+            assertThat(items).hasSize(2);
+            assertThat(items.toString()).contains("旧课程", "新课程").doesNotContain("未兼容");
+        }
+        assertThat(jdbc.queryForObject("SELECT chunker_version FROM fragment_indexes WHERE fragment_id=?",
+                String.class, old.fragmentId())).isEqualTo(UnicodeChunker.LEGACY_VERSION);
+        // Keep timestamp and count unchanged to prove that the Lucene cache keys include the version.
+        jdbc.update("UPDATE fragment_index_chunks SET content='厨房' WHERE fragment_id=?", old.fragmentId());
+        jdbc.update("UPDATE fragment_indexes SET chunker_version=? WHERE fragment_id=?", UnicodeChunker.VERSION, old.fragmentId());
+        var changed = http.postForEntity(url, body, JsonNode.class).getBody().path("items");
+        assertThat(changed).hasSize(1);
+        assertThat(changed.get(0).path("fragmentId").asLong()).isEqualTo(fresh.fragmentId());
+    }
+
     @Test void keywordFilterReadsOriginalTextAcrossChunkBoundaries() {
         var owner = login(); var item = pending(owner, "数学资料", "视频", "老师", "LEARNING");
         String keyword = "甲".repeat(63) + "乙";

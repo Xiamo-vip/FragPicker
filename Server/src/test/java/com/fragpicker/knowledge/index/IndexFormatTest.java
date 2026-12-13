@@ -19,6 +19,52 @@ class IndexFormatTest {
         }
         assertThat(rebuilt.toString()).isEqualTo(source);
     }
+    @Test void prefersSentenceEndsAndStartsOverlapOnAnEarlierBoundary() {
+        var chunks = new ArrayList<TextChunk>();
+        String lead = "甲".repeat(260) + "。";
+        String sentence = "😀".repeat(60) + "！";
+        String tail = "乙".repeat(40) + "，" + "丙".repeat(120);
+        new UnicodeChunker().append(new IndexSource("TRANSCRIPT", 3, 150L, 8000L,
+                lead + sentence + tail), chunks, 10);
+        assertThat(chunks).extracting(TextChunk::content).containsExactly(lead + sentence, sentence + tail);
+        assertThat(chunks).allSatisfy(c -> {
+            assertThat(c.startMs()).isEqualTo(150);
+            assertThat(c.endMs()).isEqualTo(8000);
+            assertThat(c.sourceOrdinal()).isEqualTo(3);
+        });
+    }
+
+    @Test void keepsOcrCodeLinesAndPointTimestampAndAvoidsDecimalBoundaries() {
+        var chunks = new ArrayList<TextChunk>();
+        String line = "x".repeat(270) + "\r\n";
+        new UnicodeChunker().append(new IndexSource("OCR", 0, 0L, 0L,
+                line + "print('a, b; c!'); ".repeat(10)), chunks, 10);
+        assertThat(chunks.getFirst().content()).isEqualTo(line);
+        assertThat(chunks).allMatch(c -> c.startMs() == 0 && c.endMs() == 0);
+        chunks.clear();
+        String text = "学".repeat(270) + "3.14" + "习".repeat(150);
+        new UnicodeChunker().append(new IndexSource("SUMMARY", null, null, null, text), chunks, 10);
+        assertThat(chunks.getFirst().content()).hasSize(384);
+    }
+
+    @Test void everyWindowAdvancesWithBoundedOverlapAcrossManyMultilingualSplits() {
+        String source = java.util.stream.IntStream.range(0, 120).mapToObj(i ->
+                "😀".repeat(65) + "。第" + i + "段。Hello world! 中文，123.45\n").collect(java.util.stream.Collectors.joining());
+        var chunks = new ArrayList<TextChunk>();
+        new UnicodeChunker().append(new IndexSource("SUMMARY", null, null, null, source), chunks, 100);
+        int end = 0;
+        for (var chunk : chunks) {
+            String part = chunk.content();
+            int start = end == 0 ? 0 : source.indexOf(part, source.offsetByCodePoints(end, -96));
+            assertThat(start).isNotNegative();
+            if (end != 0) assertThat(source.codePointCount(start, end)).isBetween(48, 96);
+            assertThat(part.codePointCount(0, part.length())).isLessThanOrEqualTo(384);
+            assertThat(start + part.length()).isGreaterThan(end);
+            end = start + part.length();
+        }
+        assertThat(end).isEqualTo(source.length());
+    }
+
     @Test void boundsChunksExplicitlyAndRejectsInvalidAttribution() {
         var chunker = new UnicodeChunker(); var chunks = new ArrayList<TextChunk>();
         chunker.append(new IndexSource("SUMMARY", null, null, null, " \n"), chunks, 16); assertThat(chunks).isEmpty();
