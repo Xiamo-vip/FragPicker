@@ -35,10 +35,14 @@ public class SearchController {
             @RequestBody SearchRequest request, @RequestParam(defaultValue = "3") int perVideo) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(search.visual(user.id(), request, perVideo));
     }
+    public enum Mode { BASELINE, HYBRID }
+
     @PostMapping("/search/segments")
     public ResponseEntity<SearchResponse> segments(@AuthenticationPrincipal CurrentUser user, @RequestBody SearchRequest request,
+                                                    @RequestParam(defaultValue = "BASELINE") Mode mode,
                                                     @RequestParam(name = "perVideo", defaultValue = "3") int perVideo) {
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(search.segments(user.id(), request, perVideo));
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(mode == Mode.HYBRID
+                ? search.hybridSegments(user.id(), request, perVideo) : search.segments(user.id(), request, perVideo));
     }
     @PostMapping("/fragments/search")
     public ResponseEntity<SearchResponse> search(@AuthenticationPrincipal CurrentUser user, @RequestBody SearchRequest request) {

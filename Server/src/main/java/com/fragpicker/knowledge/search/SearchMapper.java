@@ -128,4 +128,25 @@ public interface SearchMapper {
                 EXISTS (SELECT 1 FROM fragment_stored_media c WHERE c.fragment_id = f.id AND c.user_id = f.user_id AND c.kind = 'COVER') AS cover, k.introduction
             """ + FROM + FILTER + " AND f.id = #{id}</script>")
     SearchCard card(@Param("scope") SearchScope scope, @Param("model") String model, @Param("chunker") String chunker, @Param("id") long id);
+
+    record Stamp(long fragmentId, int chunkCount, java.time.LocalDateTime indexedAt) {}
+
+    @Select("<script>SELECT i.fragment_id,i.chunk_count,i.indexed_at " + FROM + FILTER
+            + " ORDER BY i.fragment_id LIMIT 30001</script>")
+    @Options(timeout = 5)
+    List<Stamp> stamps(@Param("scope") SearchScope scope, @Param("model") String model,
+                       @Param("chunker") String chunker);
+
+    @Select("""
+            <script>SELECT c.fragment_id, c.ordinal, c.source_kind, c.source_ordinal, c.start_ms, c.end_ms, c.content, c.embedding
+            """ + FROM + " JOIN fragment_index_chunks c ON c.fragment_id = i.fragment_id AND c.user_id = i.user_id " + FILTER + """
+            AND (c.fragment_id,c.ordinal) IN
+            <foreach collection="keys" item="k" separator="," open="(" close=")">
+                (#{k.fragmentId},#{k.ordinal})
+            </foreach>
+            ORDER BY c.fragment_id,c.ordinal</script>
+            """)
+    @Options(timeout = 5)
+    List<SearchChunk> evidence(@Param("scope") SearchScope scope, @Param("model") String model,
+                               @Param("chunker") String chunker, @Param("keys") List<HybridIndex.Key> keys);
 }

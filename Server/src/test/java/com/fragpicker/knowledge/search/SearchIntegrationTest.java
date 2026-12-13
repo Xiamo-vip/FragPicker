@@ -151,6 +151,80 @@ class SearchIntegrationTest {
         assertThat(post(user, Map.of("query", "导数")).getBody().path("items")).hasSize(1);
     }
 
+    @Test void hybridCombinesCjkAndVectorCandidatesAndRefreshesOwnerScopedIndex() {
+        var owner = login();
+        var stranger = login();
+        var a = pending(owner, "数学", "微积分", "甲", "LEARNING");
+        ready(a, 1, "导数的几何意义");
+        var b = pending(owner, "求导", "函数", "乙", "LEARNING");
+        ready(b, 1, "瞬时变化率");
+        ready(pending(stranger, "秘密", "私有", "丙", "LEARNING"), 1, "导数几何");
+        String query = "导数几何";
+        jdbc.update("UPDATE fragment_index_chunks SET embedding=? WHERE fragment_id=?",
+                VectorCodec.encode(model.embedQuery(query).vector()), b.fragmentId());
+        var headers = new HttpHeaders();
+        headers.setBearerAuth(owner.token());
+        String url = "/api/v1/search/segments?mode=HYBRID";
+        var body = new HttpEntity<>(Map.of("query", query, "userId", stranger.id()), headers);
+        var response = http.postForEntity(url, body, JsonNode.class);
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        var items = response.getBody().path("items");
+        assertThat(items).hasSize(2);
+        assertThat(items.get(0).path("fragmentId").asLong()).isEqualTo(b.fragmentId());
+        assertThat(items.get(0).path("semanticScore").asDouble()).isGreaterThan(.99);
+        assertThat(items.get(1).at("/match/text").asText()).isEqualTo("导数的几何意义");
+        assertThat(http.postForEntity(url, body, JsonNode.class).getBody()).isEqualTo(response.getBody());
+        var filtered = new HttpEntity<>(Map.of("query", query, "author", "甲"), headers);
+        assertThat(http.postForEntity(url, filtered, JsonNode.class).getBody().path("items")).hasSize(1);
+        jdbc.update("UPDATE fragment_index_chunks SET content='番茄炒蛋' WHERE fragment_id=?", a.fragmentId());
+        jdbc.update("UPDATE fragment_indexes SET indexed_at=DATE_ADD(indexed_at, INTERVAL 1 SECOND) WHERE fragment_id=?", a.fragmentId());
+        assertThat(http.postForEntity(url, filtered, JsonNode.class).getBody().path("items")).isEmpty();
+        jdbc.update("DELETE FROM fragments WHERE id=?", b.fragmentId());
+        assertThat(http.postForEntity(url, body, JsonNode.class).getBody().path("items")).isEmpty();
+        headers.setBearerAuth(stranger.token());
+        var own = http.postForEntity(url, new HttpEntity<>(Map.of("query", query), headers), JsonNode.class);
+        assertThat(own.getBody().path("items")).hasSize(1);
+        assertThat(own.getBody().at("/items/0/title").asText()).isEqualTo("私有");
+    }
+
+    @Test void hybridFindsRealBgeParaphraseBeyondFirstPageAndRejectsBrokenReplacement() {
+        var owner = login();
+        var noise = pending(owner, "食谱", "做菜", "甲", "LIFESTYLE");
+        ready(noise, 270, "番茄炒蛋");
+        String text = "导数是函数图像在某一点的切线斜率";
+        var video = pending(owner, "高数", "微积分", "乙", "LEARNING");
+        knowledge.insertSentence(video.fragmentId(), owner.id(), 0,
+                new TingwuResult.Sentence("0", "0", 0, 3000, 5000, text));
+        assertThat(new IndexWorker(indexes, model).runOnce()).isTrue();
+        var headers = new HttpHeaders();
+        headers.setBearerAuth(owner.token());
+        String url = "/api/v1/search/segments?mode=HYBRID";
+        var body = new HttpEntity<>(Map.of("query", "瞬时变化率"), headers);
+        var response = http.postForEntity(url, body, JsonNode.class);
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        var baseline = http.postForEntity("/api/v1/search/segments", body, JsonNode.class);
+        float[] q = model.embedQuery("瞬时变化率").vector();
+        float[] doc = model.embedDocument(text).vector();
+        double cosine = 0;
+        for (int i=0; i<q.length; i++) cosine += q[i]*doc[i];
+        assertThat(baseline.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(cosine).isLessThan(.4);
+        assertThat(baseline.getBody().path("items")).isEmpty();
+        var hit = response.getBody().at("/items/0");
+        assertThat(hit.at("/match/text").asText()).isEqualTo(text);
+        assertThat(hit.at("/match/startMs").asLong()).isEqualTo(3000);
+        assertThat(hit.path("literalMatch").asBoolean()).isFalse();
+        assertThat(hit.path("semanticScore").asDouble()).isGreaterThan(.4);
+        var broken = pending(owner, "损坏", "索引", "甲", "LEARNING");
+        ready(broken, 1, "损坏的内容");
+        jdbc.update("UPDATE fragment_index_chunks SET embedding=? WHERE fragment_id=?", new byte[2048], broken.fragmentId());
+        var failure = http.postForEntity(url, body, JsonNode.class);
+        assertThat(failure.getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
+        assertThat(failure.getBody().path("code").asText()).isEqualTo("SEARCH_INDEX_INVALID");
+        jdbc.update("DELETE FROM fragments WHERE id=?", broken.fragmentId());
+        assertThat(http.postForEntity(url, body, JsonNode.class).getBody()).isEqualTo(response.getBody());
+    }
+
     private SubmissionResponse pending(Account owner, String summary, String title, String author, String category) {
         var item = submissions.submit(owner.id(), UUID.randomUUID().toString(), new SubmissionRequest("https://b23.tv/" + UUID.randomUUID() + "/", null));
         jdbc.update("UPDATE ingestion_jobs SET stage = 'INDEX_PENDING' WHERE id = ?", item.jobId()); jdbc.update("UPDATE fragments SET status = 'INDEX_PENDING' WHERE id = ?", item.fragmentId());

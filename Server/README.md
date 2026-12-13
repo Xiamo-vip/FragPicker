@@ -699,3 +699,18 @@ Test-MySql.ps1 -AndroidAuth -AndroidPreviewFixture 提供可复现的设备测�
 ## 播放字幕窗口
 
 `GET /api/v1/fragments/{id}/transcript/window?atMs=6000` 按毫秒定位本人视频，按开始时间和序号返回当前位置及之前最多 5 句、后续最多 32 句。每个 items 元素包含 ordinal、startMs、endMs、text、truncated；字幕预览最多 1000 字，完整文字仍使用原文分页。nextMs 为未返回的下一句起点，末尾为空。播放进入静音间隔时应清除高亮。
+
+### 片段级混合检索
+
+登录后 `POST /api/v1/search/segments?mode=HYBRID&perVideo=3`，请求体示例 `{"query":"导数几何","limit":5}`。
+不指定 mode 时仍走 BASELINE（MySQL 向量扫描）。两种模式沿用相同的用户、作者、日期、关键词、分类过滤及片段去重。
+HYBRID 对有时间的索引块使用 Lucene CJK 双字切分与 StandardAnalyzer 全词项匹配、BGE 512 维 HNSW 召回，
+各取前 256 条，向量通道沿用相似度下限。RRF 取 k=60，双路最高分归一为 1，最终按 75% 融合分、
+15% 非负余弦、10% 字面命中排序。scannedChunks 在混合模式指从 MySQL 取回复核的候选数，不是索引规模。
+向量通道无合格候选时，对内存中的 Lucene 向量做精确复核。
+当首轮未命中且问题不超过 16 个码点时，用同一本地 BGE 的无前缀文档编码再检索一次，维持相同阈值；semanticScore 为实际命中轮次的余弦。
+当前版本不含独立图像、个人笔记通道。不要把排序分数解释为证据支持概率。
+
+只缓存最近一组用户和过滤结果对应的内存索引，范围上限为 SEARCH_MAX_CHUNKS 与 30000 中的较小值。
+冷启动或范围、块数、indexed_at 改变会同步重建，成功后切换；写入方必须在同一事务更新索引时间。
+候选正文与媒体权限始终回查 MySQL。重启会丢弃内存索引，不改变原有 MySQL 数据。

@@ -16,6 +16,10 @@ import java.util.concurrent.Semaphore;
 public class SearchService {
     private static final int PAGE_SIZE = 256;
     private static final Comparator<Ranked> ORDER = Comparator.comparingDouble(Ranked::score).thenComparing(r -> r.chunk().fragmentId(), Comparator.reverseOrder());
+    private final HybridIndex hybrid = new HybridIndex();
+    @jakarta.annotation.PreDestroy
+    void releaseIndex() throws java.io.IOException { hybrid.close(); }
+
     private final SearchMapper data;
     private final LocalEmbeddingService embeddings;
     private final SearchProperties properties;
@@ -63,28 +67,52 @@ public class SearchService {
     }
 
     public SearchResponse search(long userId, SearchRequest request) {
-        return execute(userId, request, 0);
+        return execute(userId, request, 0, false);
     }
     public SearchResponse segments(long userId, SearchRequest request, int perVideo) {
         if (perVideo < 1 || perVideo > 10) throw invalid();
-        return execute(userId, request, perVideo);
+        return execute(userId, request, perVideo, false);
     }
-    private SearchResponse execute(long userId, SearchRequest request, int perVideo) {
+    public SearchResponse hybridSegments(long userId, SearchRequest request, int perVideo) {
+        if (perVideo < 1 || perVideo > 10) throw invalid();
+        return execute(userId, request, perVideo, true);
+    }
+    private SearchResponse execute(long userId, SearchRequest request, int perVideo, boolean useHybrid) {
         var scope = validate(userId, request);
         if (!active.tryAcquire()) throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "SEARCH_BUSY", "搜索正在处理，请稍后重试");
-        try { return retrieve(scope, perVideo); }
+        try { return retrieve(scope, perVideo, useHybrid); }
         catch (ApiException known) { throw known; }
         catch (Exception failure) { throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "SEARCH_UNAVAILABLE", "搜索暂时不可用，请稍后重试"); }
         finally { active.release(); }
     }
-    private SearchResponse retrieve(SearchScope scope, int perVideo) {
+    private SearchResponse retrieve(SearchScope scope, int perVideo, boolean useHybrid) throws java.io.IOException {
         long deadline = System.nanoTime() + properties.timeout().toNanos();
         long count = data.countChunks(scope, LocalEmbeddingService.MODEL_ID, UnicodeChunker.VERSION);
         checkDeadline(deadline);
-        if (count == 0) return new SearchResponse(List.of(), 0);
+        if (count == 0) {
+            if (useHybrid) hybrid.close();
+            return new SearchResponse(List.of(), 0);
+        }
         if (count > properties.maxChunks()) throw tooLarge();
         float[] query = embeddings.embedQuery(scope.query()).vector(); VectorCodec.encode(query);
         var top = new PriorityQueue<List<Ranked>>(Comparator.comparing(List::getFirst, ORDER));
+        if (useHybrid) {
+            var hits = hybrid.find(data, scope, query, properties.minSimilarity(), properties.maxChunks(), deadline);
+            // Short concept labels can be closer to a document than to a prefixed question.
+            if (hits.isEmpty() && scope.query().codePointCount(0, scope.query().length()) <= 16) {
+                checkDeadline(deadline);
+                var concept = embeddings.embedDocument(scope.query()).vector();
+                VectorCodec.encode(concept);
+                hits = hybrid.find(data, scope, concept, properties.minSimilarity(), properties.maxChunks(), deadline);
+            }
+            var groups = new LinkedHashMap<Long, List<Ranked>>();
+            for (var hit : hits) {
+                groups.computeIfAbsent(hit.chunk().fragmentId(), ignored -> new ArrayList<>())
+                        .add(new Ranked(hit.chunk(), hit.score(), hit.cosine(), hit.literal()));
+            }
+            groups.values().forEach(group -> finishVideo(top, group, scope.limit(), perVideo));
+            return present(scope, top, hits.size(), deadline);
+        }
         var candidates = new ArrayList<Ranked>();
         long current = -1, afterFragment = 0; int afterOrdinal = -1, scanned = 0;
         while (true) {
@@ -114,6 +142,10 @@ public class SearchService {
             var last = page.getLast(); afterFragment = last.fragmentId(); afterOrdinal = last.ordinal();
         }
         finishVideo(top, candidates, scope.limit(), perVideo);
+        return present(scope, top, scanned, deadline);
+    }
+
+    private SearchResponse present(SearchScope scope, PriorityQueue<List<Ranked>> top, int scanned, long deadline) {
         var result = new ArrayList<SearchResponse.Hit>();
         for (var group : top.stream().sorted(top.comparator().reversed()).toList()) {
             checkDeadline(deadline);
