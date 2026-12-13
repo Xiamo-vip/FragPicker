@@ -56,6 +56,9 @@ fragpicker:
       timeout: ${CHAT_TURN_TIMEOUT:180s}
       max-concurrent: ${CHAT_MAX_CONCURRENT:2}
   knowledge:
+    discovery:
+      enabled: ${DISCOVERY_WORKER_ENABLED:true}
+      poll-delay: ${DISCOVERY_POLL_DELAY:500ms}
     search:
       max-chunks: ${SEARCH_MAX_CHUNKS:100000}
       timeout: ${SEARCH_TIMEOUT:15s}

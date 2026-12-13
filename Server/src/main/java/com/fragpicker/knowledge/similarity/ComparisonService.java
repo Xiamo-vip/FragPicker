@@ -36,13 +36,25 @@ public class ComparisonService {
     public Result compare(long owner, long id, long reference) {
         if (id <= 0 || reference <= 0 || id == reference)
             throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_PAIR", "请选择两条不同的视频");
+        return evaluate(owner, id, reference, false);
+    }
+
+    // Caller owns the transaction that also advances the discovery cursor.
+    Result discover(long owner, long id, long reference) {
+        return evaluate(owner, id, reference, true);
+    }
+
+    private Result evaluate(long owner, long id, long reference, boolean discovery) {
         long lo = Math.min(id, reference), hi = Math.max(id, reference);
-        if (data.lock(owner, lo) == null || data.lock(owner, hi) == null) throw missing();
+        if (data.lock(owner, lo) == null || data.lock(owner, hi) == null) {
+            if (discovery) return null;
+            throw missing();
+        }
         var lower = load(owner, lo);
         var higher = load(owner, hi);
         // Persist only the canonical direction, never signed URLs, raw text, notes or vectors.
         var canonical = ContentComparison.compare(higher, lower);
-        if (canonical.comparable()) {
+        if (canonical.comparable() && !(discovery && "NO_STRONG_MATCH".equals(canonical.relation()))) {
             try {
                 byte[] digest = MessageDigest.getInstance("SHA-256").digest(json.writeValueAsBytes(List.of(lower, higher)));
                 var links = canonical.passages().stream().map(p -> List.of(p.current().ordinal(), p.reference().ordinal())).toList();
@@ -53,7 +65,7 @@ public class ComparisonService {
                 throw new IllegalStateException("Comparison serialization failed", failure);
             }
         } else data.clear(owner, lo, hi);
-        return id == hi ? canonical : ContentComparison.compare(lower, higher);
+        return discovery || id == hi ? canonical : ContentComparison.compare(lower, higher);
     }
 
     private static ApiException missing() {

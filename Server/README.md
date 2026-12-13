@@ -809,3 +809,17 @@ similarity_discovery 每位用户每个源视频最多一条进度记录。gener
 upper_id 是启动时的候选编号上界，cursor_id 是最后检查的编号，不是候选视频外键。删除候选不影响后续扫描。
 initial_count 是启动时数量，不是实时总数。similarity_discovery_hits 仅保存命中的双方编号。
 源视频删除会级联清理任务和命中；删除参照视频会清理相应命中。迁移不会为旧视频自动创建任务。
+
+### 异步相似视频发现
+
+登录后访问 /api/v1/similarities/{id}/discovery，仅针对本人选定的视频和本人库内其他视频。
+GET 首次返回 NOT_STARTED、generation=0。POST ?generation=0 启动，返回 202。重复请求不会重置进度。
+GET 读取 PENDING、COMPLETE、FAILED 或 CANCELLED，items 含候选编号、标题、作者、关系和分项分数。
+按候选编号升序，默认 20 条；用 ?generation=当前轮次&after=nextAfter&limit=20 翻页（1–50）。
+DELETE ?generation=当前轮次 取消剩余扫描，已完成的候选可查看。结束后 POST 携当前轮次可重新扫描。
+旧轮次取消或翻页返回 409。实际比对时调用双视频接口重新加载原文和定位信息。
+
+每轮仅扫描启动时最大编号以内的视频，未准备好的资料可能计入 insufficient。scanned 是已检查数；
+初始数量 initialCount 不随中途删除调整，应以 status 为准。每步独立事务写入命中并推进游标，崩溃后自动续扫。
+连续失败 3 次停止，返回错误码而不泄露私有内容。DISCOVERY_WORKER_ENABLED 默认 true，关闭时暂停消费；
+DISCOVERY_POLL_DELAY 默认 500ms，每实例每次最多处理一个候选，仅使用库内已有证据，不调用付费模型。

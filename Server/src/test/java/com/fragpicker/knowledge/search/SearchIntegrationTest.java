@@ -393,6 +393,114 @@ class SearchIntegrationTest {
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM fragment_similarities WHERE user_id=?", Integer.class, owner.id())).isZero();
     }
 
+    @Autowired com.fragpicker.knowledge.similarity.DiscoveryService discovery;
+
+    private ResponseEntity<JsonNode> discover(Account owner, long id, HttpMethod method, String query) {
+        var headers = new HttpHeaders();
+        headers.setBearerAuth(owner.token());
+        return http.exchange("/api/v1/similarities/" + id + "/discovery" + query,
+                method, new HttpEntity<>(headers), JsonNode.class);
+    }
+
+    private long share(Account owner, String suffix) {
+        return submissions.submit(owner.id(), UUID.randomUUID().toString(),
+                new SubmissionRequest("https://www.bilibili.com/video/BV1GJ411x7h7?" + suffix, null)).fragmentId();
+    }
+
+    @Test void discoversOwnedMatchesAndFencesCancellationReplayAndPagination() {
+        var owner = login();
+        var stranger = login();
+        long a = share(owner,"a");
+        long b = share(owner,"b");
+        long source = share(owner,"source");
+        share(stranger,"other");
+        submissions.submit(owner.id(), UUID.randomUUID().toString(), new SubmissionRequest("https://b23.tv/none", null));
+        assertThat(discover(owner, source, HttpMethod.GET, "").getBody().path("status").asText()).isEqualTo("NOT_STARTED");
+        for (var method : List.of(HttpMethod.POST, HttpMethod.GET, HttpMethod.DELETE)) {
+            assertThat(discover(stranger, source, method, "?generation=0").getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        }
+        var start = discover(owner, source, HttpMethod.POST, "?generation=0");
+        assertThat(start.getStatusCode()).isEqualTo(HttpStatus.ACCEPTED);
+        assertThat(start.getHeaders().getCacheControl()).isEqualTo("no-store");
+        assertThat(start.getBody().path("initialCount").asLong()).isEqualTo(3);
+        assertThat(discovery.runOnce()).isTrue();
+        var replay = discover(owner, source, HttpMethod.POST, "?generation=0").getBody();
+        assertThat(replay.path("scanned").asLong()).isOne();
+        assertThat(replay.at("/items/0/fragmentId").asLong()).isEqualTo(a);
+        var stopped = discover(owner, source, HttpMethod.DELETE, "?generation=1").getBody();
+        assertThat(stopped.path("status").asText()).isEqualTo("CANCELLED");
+        assertThat(discovery.runOnce()).isFalse();
+        var restart = discover(owner, source, HttpMethod.POST, "?generation=1").getBody();
+        assertThat(restart.path("generation").asLong()).isEqualTo(2);
+        assertThat(restart.path("items")).isEmpty();
+        share(owner,"late");
+        assertThat(discover(owner, source, HttpMethod.DELETE, "?generation=1").getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(discover(owner, source, HttpMethod.POST, "?generation=0").getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        for (int i=0; i<3; i++) assertThat(discovery.runOnce()).isTrue();
+        assertThat(discovery.runOnce()).isFalse();
+        var page = discover(owner, source, HttpMethod.GET, "?limit=1").getBody();
+        assertThat(page.path("status").asText()).isEqualTo("COMPLETE");
+        assertThat(page.path("scanned").asLong()).isEqualTo(3);
+        assertThat(page.path("insufficient").asLong()).isOne();
+        assertThat(page.at("/items/0/relation").asText()).isEqualTo("SAME_PLATFORM_RESOURCE");
+        assertThat(page.path("nextAfter").asLong()).isEqualTo(a);
+        assertThat(page.toString()).doesNotContain("userId","sha256","source_url","resourceKey");
+        assertThat(discover(owner, source, HttpMethod.GET, "?after="+a).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(discover(owner, source, HttpMethod.GET, "?generation=1&after="+a).getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(discover(owner, source, HttpMethod.GET, "?generation=2&after="+a)
+                .getBody().at("/items/0/fragmentId").asLong()).isEqualTo(b);
+        jdbc.update("DELETE FROM fragments WHERE user_id=? AND id=?", owner.id(), a);
+        assertThat(discover(owner, source, HttpMethod.GET, "").getBody().path("items")).hasSize(1);
+    }
+
+    @Test void failedHitWriteRollsBackPairAndCursorAndRetriesWithoutDuplicates() {
+        var owner = login();
+        share(owner,"a");
+        long id = share(owner,"b");
+        discovery.start(owner.id(), id, 0);
+        String trigger = "reject_hit_" + UUID.randomUUID().toString().replace("-", "");
+        jdbc.execute("CREATE TRIGGER " + trigger + " BEFORE INSERT ON similarity_discovery_hits FOR EACH ROW "
+                + "SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='fixture'");
+        try {
+            for (int i=1; i<=3; i++) {
+                jdbc.update("UPDATE similarity_discovery SET due_at=NOW() WHERE user_id=?", owner.id());
+                assertThat(discovery.runOnce()).isTrue();
+                var state = discovery.get(owner.id(), id, null, 0, 20);
+                assertThat(state.scanned()).isZero();
+                assertThat(state.failures()).isEqualTo(i);
+                assertThat(state.items()).isEmpty();
+                assertThat(state.status()).isEqualTo(i==3 ? "FAILED" : "PENDING");
+                assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM fragment_similarities WHERE user_id=?", Integer.class, owner.id())).isZero();
+            }
+        } finally { jdbc.execute("DROP TRIGGER " + trigger); }
+        discovery.start(owner.id(), id, 1);
+        assertThat(discovery.runOnce()).isTrue();
+        assertThat(discovery.get(owner.id(), id, null, 0, 20).items()).hasSize(1);
+    }
+
+    @Test void discoveryFindsContentAcrossDifferentLinksAndSkipsUnrelatedVideos() {
+        var owner = login();
+        int number = 0;
+        long current = 0;
+        for (String text : List.of("导数是函数在某一点的变化率", "烘焙面包需要提前预热烤箱", "导数是函数在某一点的变化率")) {
+            var video = pending(owner, "教学", "课程", "作者" + ++number, "LEARNING");
+            current = video.fragmentId();
+            knowledge.insertSentence(current, owner.id(), 0,
+                    new TingwuResult.Sentence("0","0",0,1000,2000,text));
+            assertThat(new IndexWorker(indexes, model).runOnce()).isTrue();
+        }
+        discovery.start(owner.id(), current, 0);
+        assertThat(discovery.runOnce()).isTrue();
+        assertThat(discovery.runOnce()).isTrue();
+        var done = discovery.get(owner.id(), current, null, 0, 20);
+        assertThat(done.status()).isEqualTo("COMPLETE");
+        assertThat(done.items()).hasSize(1);
+        assertThat(done.items().getFirst().relation()).isEqualTo("SIMILAR_CONTENT");
+        assertThat(done.items().getFirst().author()).isEqualTo("作者1");
+        assertThat(done.items().getFirst().knowledgeScore()).isGreaterThan(.99);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM fragment_similarities WHERE user_id=?", Integer.class, owner.id())).isOne();
+    }
+
     private SubmissionResponse pending(Account owner, String summary, String title, String author, String category) {
         var item = submissions.submit(owner.id(), UUID.randomUUID().toString(), new SubmissionRequest("https://b23.tv/" + UUID.randomUUID() + "/", null));
         jdbc.update("UPDATE ingestion_jobs SET stage = 'INDEX_PENDING' WHERE id = ?", item.jobId()); jdbc.update("UPDATE fragments SET status = 'INDEX_PENDING' WHERE id = ?", item.fragmentId());
