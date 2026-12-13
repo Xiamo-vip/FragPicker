@@ -215,12 +215,19 @@ class SearchIntegrationTest {
         assertThat(hit.at("/match/startMs").asLong()).isEqualTo(3000);
         assertThat(hit.path("literalMatch").asBoolean()).isFalse();
         assertThat(hit.path("semanticScore").asDouble()).isGreaterThan(.4);
+        String unified = "/api/v1/search/unified";
+        var result = http.postForEntity(unified, body, JsonNode.class).getBody();
+        assertThat(result.at("/items/0/evidence/0/channel").asText()).isEqualTo("HYBRID");
+        assertThat(result.at("/items/0/match/text").asText()).isEqualTo(text);
         var broken = pending(owner, "损坏", "索引", "甲", "LEARNING");
         ready(broken, 1, "损坏的内容");
         jdbc.update("UPDATE fragment_index_chunks SET embedding=? WHERE fragment_id=?", new byte[2048], broken.fragmentId());
         var failure = http.postForEntity(url, body, JsonNode.class);
         assertThat(failure.getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
         assertThat(failure.getBody().path("code").asText()).isEqualTo("SEARCH_INDEX_INVALID");
+        var partial = http.postForEntity(unified, body, JsonNode.class).getBody();
+        assertThat(partial.at("/unavailable/HYBRID").asText()).isEqualTo("SEARCH_INDEX_INVALID");
+        assertThat(partial.path("items")).isEmpty();
         jdbc.update("DELETE FROM fragments WHERE id=?", broken.fragmentId());
         assertThat(http.postForEntity(url, body, JsonNode.class).getBody()).isEqualTo(response.getBody());
     }

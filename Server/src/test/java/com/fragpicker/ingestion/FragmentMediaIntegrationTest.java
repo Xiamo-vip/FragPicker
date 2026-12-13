@@ -130,6 +130,12 @@ class FragmentMediaIntegrationTest {
         assertThat(items.at("/0/match/sourceKind").asText()).isEqualTo("IMAGE_SIMILARITY");
         assertThat(items.at("/0/match").hasNonNull("endMs")).isFalse();
         assertThat(items.toString()).doesNotContain("private-key", "test-bucket", "vectorBytes");
+        var unified = http.postForEntity("/api/v1/search/unified",
+                new HttpEntity<>(query, headers(owner.token())), JsonNode.class).getBody();
+        assertThat(unified.path("unavailable")).isEmpty();
+        assertThat(unified.at("/items/0/fragmentId").asLong()).isEqualTo(blue);
+        assertThat(unified.at("/items/0/evidence/0/channel").asText()).isEqualTo("IMAGES");
+        assertThat(unified.toString()).doesNotContain("private-key", "test-bucket", "vectorBytes");
         var reverse = images(owner, "", Map.of("query", "红色的圆形", "limit", 1)).getBody().path("items");
         assertThat(reverse).hasSize(1);
         assertThat(reverse.at("/0/fragmentId").asLong()).isEqualTo(red);
@@ -174,12 +180,39 @@ class FragmentMediaIntegrationTest {
         assertThat(http.postForEntity(url + "?perVideo=0", request, JsonNode.class).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(http.postForEntity(url, new HttpEntity<>(query, headers(other.token())), JsonNode.class)
                 .getBody().path("items")).isEmpty();
+        String unified = "/api/v1/search/unified";
+        jdbc.update("""
+                INSERT INTO knowledge_segments(user_id,fragment_id,start_ms,end_ms,note,created_at,updated_at)
+                VALUES (?,?,2000,2500,'求和 %_ 复习',NOW(),NOW()),(?,?,2000,2700,'求和 %_ 练习',NOW(),NOW())
+                """, owner.id(), id, owner.id(), id);
+        var combined = http.postForEntity(unified, request, JsonNode.class);
+        assertThat(combined.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(combined.getHeaders().getCacheControl()).isEqualTo("no-store");
+        var merged = combined.getBody().path("items");
+        assertThat(merged).hasSize(3);
+        assertThat(merged.at("/0/match/startMs").asLong()).isEqualTo(2000);
+        assertThat(merged.at("/0/match/endMs").asLong()).isEqualTo(2500);
+        assertThat(merged.at("/0/evidence")).hasSize(3);
+        assertThat(merged.at("/0/evidence/0/channel").asText()).isEqualTo("NOTES");
+        assertThat(merged.at("/0/evidence/0/segmentId").asLong()).isPositive();
+        assertThat(merged.at("/0/evidence/1/match/endMs").asLong()).isEqualTo(2700);
+        assertThat(merged.at("/0/evidence/2/match/sourceKind").asText()).isEqualTo("OCR");
+        assertThat(merged.at("/0/evidence/2/match").hasNonNull("endMs")).isFalse();
+        assertThat(merged.at("/0/score").asDouble()).isCloseTo(1.0 / 61 + 1.0 / 62, within(1e-10));
+        if (!clipEnabled()) assertThat(combined.getBody().at("/unavailable/IMAGES").asText()).isEqualTo("IMAGE_SEARCH_DISABLED");
+        assertThat(http.postForEntity(unified + "?perVideo=10", request, JsonNode.class).getBody().path("items")).hasSize(4);
+        assertThat(http.postForEntity(unified + "?perVideo=11", request, JsonNode.class).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(http.postForEntity(unified, new HttpEntity<>(query, headers(other.token())), JsonNode.class)
+                .getBody().path("items")).isEmpty();
+        assertThat(http.postForEntity(unified, new HttpEntity<>(Map.of("query", "求和", "keyword", "找不到"),
+                headers(owner.token())), JsonNode.class).getBody().path("items")).isEmpty();
         for (var filter : List.of("author", "keyword", "category", "toDate")) {
             String value = switch (filter) { case "category" -> "LEARNING"; case "toDate" -> "2000-01-01"; default -> "_%"; };
             assertThat(http.postForEntity(url, new HttpEntity<>(Map.of("query","求和", filter,value), headers(owner.token())),
                     JsonNode.class).getBody().path("items")).isEmpty();
         }
         jdbc.update("DELETE FROM fragments WHERE id=?", id);
+        assertThat(http.postForEntity(unified, request, JsonNode.class).getBody().path("items")).isEmpty();
         assertThat(http.postForEntity(url, request, JsonNode.class).getBody().path("items")).isEmpty();
     }
 
