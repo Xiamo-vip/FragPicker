@@ -6,7 +6,14 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 
 @ConfigurationProperties("fragpicker.integrations.visual")
 public record VisualProperties(boolean enabled, URI endpoint, String token, int frameLimit,
-                               boolean ocr, Duration timeout) {
+                               boolean ocr, Duration timeout, boolean semantic) {
+    @org.springframework.boot.context.properties.bind.ConstructorBinding
+    public VisualProperties {}
+
+    public VisualProperties(boolean enabled, URI endpoint, String token, int frameLimit, boolean ocr, Duration timeout) {
+        this(enabled, endpoint, token, frameLimit, ocr, timeout, false);
+    }
+
     void validate() {
         if (!enabled || endpoint == null || endpoint.getHost() == null || endpoint.getUserInfo() != null
                 || endpoint.getQuery() != null || endpoint.getFragment() != null

@@ -27,6 +27,7 @@ public class VisualWorker {
     private final VisualJobStore jobs;
     private final StoredMediaMapper media;
     private final VisualClient client;
+    private final boolean semantic;
     private final OssMediaStorage storage;
     private final DeletionMapper deletions;
     private final MediaDownloadProperties download;
@@ -42,6 +43,7 @@ public class VisualWorker {
         this.jobs = jobs;
         this.media = media;
         this.client = client;
+        this.semantic = properties.semantic();
         this.storage = storage;
         this.deletions = deletions;
         this.download = download;
@@ -79,17 +81,22 @@ public class VisualWorker {
             try (var input = storage.visualInput(lease.userId(), lease.fragmentId(), source.bucket(),
                     source.objectKey(), source.sizeBytes(), download.tempDirectory())) {
                 if (!jobs.renew(lease)) return true;
-                result = client.analyze(input.file());
+                result = client.analyze(input.file(), semantic);
             }
             var saved = new ArrayList<VisualJobStore.SavedFrame>();
             for (var frame : result.frames()) {
                 if (!jobs.renew(lease)) return true;
+                var embedding = frame.semantic();
+                if (semantic && embedding == null) {
+                    // A pre-CLIP worker ignores the request flag. Preserve OCR and report the missing feature.
+                    embedding = new VisualClient.Embedding(VisualClient.Status.UNAVAILABLE, null, null);
+                }
                 var path = Files.createTempFile(download.tempDirectory(), "frame-", ".jpg");
                 try {
                     Files.write(path, frame.jpegBase64());
                     uploading = true;
                     var object = storage.putFrame(lease.userId(), lease.fragmentId(), path);
-                    saved.add(new VisualJobStore.SavedFrame(frame.atMs(), frame.dHash(), object, frame.ocr()));
+                    saved.add(new VisualJobStore.SavedFrame(frame.atMs(), frame.dHash(), object, frame.ocr(), embedding));
                 } finally {
                     Files.deleteIfExists(path);
                 }

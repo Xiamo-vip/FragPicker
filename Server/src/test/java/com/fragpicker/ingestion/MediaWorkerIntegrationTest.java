@@ -268,7 +268,7 @@ class MediaWorkerIntegrationTest {
         assertThat(visual.status(user, id)).isEqualTo("QUEUED");
         var props = new com.fragpicker.integration.visual.VisualProperties(true,
                 URI.create(System.getenv("VISUAL_TEST_URL")), System.getenv("VISUAL_TEST_TOKEN"), 3, true,
-                Duration.ofSeconds(60));
+                Duration.ofSeconds(60), "1".equals(System.getenv("RUN_CLIP_TESTS")));
         var files = new MediaDownloadProperties(directory, 1000000, 1000000,
                 Duration.ofSeconds(1), Duration.ofSeconds(2), Duration.ofSeconds(5), 0);
         when(storage.visualInput(eq(user), eq(id), anyString(), anyString(), anyLong(), eq(directory)))
@@ -288,6 +288,21 @@ class MediaWorkerIntegrationTest {
             var pipeline = new VisualWorker(visual, media, client, storage, visualDeletions, files, props);
             assertThat(pipeline.runOnce()).isTrue();
             assertThat(pipeline.runOnce()).isFalse();
+            var vectors = jdbc.queryForList("""
+                    SELECT model_version, vector_bytes FROM visual_embeddings
+                    WHERE user_id=? AND fragment_id=? AND status='OK' ORDER BY at_ms
+                    """, user, id);
+            if (props.semantic()) {
+                assertThat(vectors).hasSize(3);
+                var query = client.embedText("知识检索");
+                for (var row : vectors) {
+                    var bytes = (byte[]) row.get("vector_bytes");
+                    assertThat(bytes).hasSize(2048);
+                    var vector = com.fragpicker.knowledge.index.VectorCodec.decode(bytes);
+                    var stored = new VisualClient.Embedding(VisualClient.Status.OK, (String) row.get("model_version"), vector);
+                    assertThat(query.similarity(stored)).isBetween(-1.0, 1.0);
+                }
+            } else assertThat(vectors).isEmpty();
         }
         assertThat(visual.status(user, id)).isEqualTo("READY");
         assertThat(stage(item)).isEqualTo("TRANSCRIPTION_PENDING");
@@ -309,6 +324,20 @@ class MediaWorkerIntegrationTest {
         return new VisualJobStore.SavedFrame(ms, hash, media, ocr);
     }
 
+    @Test void disabledVisualEmbeddingKeepsPartialOcrWithoutCreatingRows() {
+        var item = pending(false);
+        long id = item.fragmentId(), user = owner(item);
+        assertThat(worker().runOnce()).isTrue();
+        assertThat(visual.enqueue(user, id)).isTrue();
+        var lease = visual.claim().orElseThrow();
+        assertThat(visual.complete(lease, List.of(image(lease, 0, "知识检索"), image(lease, 2000, null)))).isTrue();
+        assertThat(visual.status(user, id)).isEqualTo("PARTIAL");
+        assertThat(jdbc.queryForObject("SELECT error_code FROM visual_jobs WHERE fragment_id=?", String.class, id))
+                .isEqualTo("VISUAL_OCR_INCOMPLETE");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM visual_embeddings WHERE fragment_id=?", Integer.class, id))
+                .isZero();
+    }
+
     @Test void visualEvidenceIsOwnedAtomicAndIndependentOfSpeech() {
         var item = pending(false);
         long id = item.fragmentId(), user = owner(item);
@@ -324,17 +353,32 @@ class MediaWorkerIntegrationTest {
         assertThat(visual.claim()).isEmpty();
         assertThat(visual.cancel(user + 1, id)).isFalse();
         assertThat(visual.status(user + 1, id)).isNull();
-        var first = image(lease, 0, "知识检索");
+        var raw = image(lease, 0, "知识检索");
+        var unit = new float[512];
+        unit[0] = 1;
+        var first = new VisualJobStore.SavedFrame(0, raw.dHash(), raw.media(), raw.ocr(),
+                new VisualClient.Embedding(VisualClient.Status.OK, "clip-test", unit));
         assertThatThrownBy(() -> visual.complete(lease, List.of(first, image(lease, 500, ""))))
                 .isInstanceOf(org.springframework.dao.DataAccessException.class);
         assertThat(visual.status(user, id)).isEqualTo("RUNNING");
-        assertThat(visual.complete(lease, List.of(first, image(lease, 2000, null)))).isTrue();
+        String count = "SELECT COUNT(*) FROM visual_embeddings WHERE fragment_id=?";
+        assertThat(jdbc.queryForObject(count, Integer.class, id)).isZero();
+        var missing = new VisualJobStore.SavedFrame(2000, raw.dHash(), raw.media(), raw.ocr(),
+                new VisualClient.Embedding(VisualClient.Status.UNAVAILABLE, null, null));
+        assertThat(visual.complete(lease, List.of(first, missing))).isTrue();
+        assertThat(jdbc.queryForObject(count, Integer.class, id)).isEqualTo(2);
+        assertThat(jdbc.queryForObject("SELECT error_code FROM visual_jobs WHERE fragment_id=?", String.class, id))
+                .isEqualTo("VISUAL_EMBEDDING_INCOMPLETE");
+        assertThat(jdbc.queryForObject(count + " AND status='UNAVAILABLE' AND vector_bytes IS NULL", Integer.class, id)).isOne();
+        assertThatThrownBy(() -> jdbc.update("UPDATE visual_embeddings SET vector_bytes=? WHERE fragment_id=? AND at_ms=0",
+                new byte[8], id)).isInstanceOf(org.springframework.dao.DataAccessException.class);
         assertThat(visual.complete(lease, List.of(first))).isFalse();
         assertThat(stage(item)).isEqualTo("TRANSCRIPTION_PENDING");
         assertThat(visual.status(user, id)).isEqualTo("PARTIAL");
         assertThat(jdbc.queryForObject("SELECT ocr_text FROM fragment_visual_frames WHERE fragment_id=? AND at_ms=0",
                 String.class, id)).isEqualTo("知识检索");
         jdbc.update("DELETE FROM fragments WHERE id=?", id);
+        assertThat(jdbc.queryForObject(count, Integer.class, id)).isZero();
         assertThat(visual.status(user, id)).isNull();
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM fragment_visual_frames WHERE fragment_id=?", Integer.class, id)).isZero();
     }

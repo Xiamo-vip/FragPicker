@@ -59,6 +59,13 @@ public interface VisualJobMapper {
     int insert(@Param("lease") Lease lease, @Param("frame") SavedFrame frame,
                @Param("status") String status, @Param("text") String text, @Param("evidence") String evidence);
 
+    @Insert("""
+        INSERT INTO visual_embeddings(fragment_id,user_id,at_ms,status,model_version,vector_bytes)
+        VALUES(#{lease.fragmentId},#{lease.userId},#{atMs},#{status},#{model},#{bytes})
+        """)
+    int insertEmbedding(@Param("lease") Lease lease, @Param("atMs") long atMs, @Param("status") String status,
+                        @Param("model") String model, @Param("bytes") byte[] bytes);
+
     @Select("SELECT status FROM visual_jobs WHERE user_id=#{owner} AND fragment_id=#{fragment}")
     String status(@Param("owner") long owner, @Param("fragment") long fragment);
 

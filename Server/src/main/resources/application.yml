@@ -111,6 +111,7 @@ fragpicker:
       token: ${MEDIA_WORKER_TOKEN:}
       frame-limit: ${VISUAL_FRAME_LIMIT:60}
       ocr: ${VISUAL_OCR_ENABLED:true}
+      semantic: ${VISUAL_SEMANTIC_ENABLED:false}
       timeout: ${VISUAL_CLIENT_TIMEOUT:10m}
     media:
       temp-directory: ${MEDIA_TEMP_DIR:${java.io.tmpdir}/fragpicker-media}

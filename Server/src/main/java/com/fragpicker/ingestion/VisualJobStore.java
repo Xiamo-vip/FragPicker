@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fragpicker.integration.oss.StoredMedia;
 import com.fragpicker.integration.visual.VisualClient;
+import com.fragpicker.knowledge.index.VectorCodec;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -17,7 +18,12 @@ import org.springframework.transaction.annotation.Transactional;
 public class VisualJobStore {
     public record Pending(long fragmentId, long userId, int attempts, String sourceSha256) {}
     public record Lease(long fragmentId, long userId, int attempt, String sourceSha256, String token) {}
-    public record SavedFrame(long atMs, String dHash, StoredMedia media, VisualClient.Ocr ocr) {}
+    public record SavedFrame(long atMs, String dHash, StoredMedia media, VisualClient.Ocr ocr,
+                             VisualClient.Embedding embedding) {
+        public SavedFrame(long atMs, String dHash, StoredMedia media, VisualClient.Ocr ocr) {
+            this(atMs, dHash, media, ocr, null);
+        }
+    }
 
     private final VisualJobMapper jobs;
     private final ObjectMapper json;
@@ -62,7 +68,7 @@ public class VisualJobStore {
     @Transactional
     public boolean complete(Lease lease, List<SavedFrame> frames) {
         if (frames.isEmpty() || frames.size() > 60) throw new IllegalArgumentException("Visual frame count");
-        boolean text = false, incomplete = false;
+        boolean text = false, incomplete = false, missingVector = false;
         long previous = -1;
         for (SavedFrame frame : frames) {
             var media = frame.media;
@@ -72,6 +78,7 @@ public class VisualJobStore {
                     || !frame.dHash.matches("[a-f0-9]{64}") || frame.atMs <= previous)
                 throw new IllegalArgumentException("Visual frame metadata");
             previous = frame.atMs;
+            if (frame.embedding != null && frame.embedding.status() != VisualClient.Status.OK) missingVector = true;
             if (frame.ocr != null) {
                 switch (frame.ocr.status()) {
                     case OK -> text = true;
@@ -80,8 +87,9 @@ public class VisualJobStore {
                 }
             }
         }
-        String state = incomplete ? "PARTIAL" : text ? "READY" : "IMAGE_ONLY";
-        if (jobs.finish(lease, state, incomplete ? "VISUAL_OCR_INCOMPLETE" : null, 0) != 1) return false;
+        String error = incomplete ? "VISUAL_OCR_INCOMPLETE" : missingVector ? "VISUAL_EMBEDDING_INCOMPLETE" : null;
+        String state = error != null ? "PARTIAL" : text ? "READY" : "IMAGE_ONLY";
+        if (jobs.finish(lease, state, error, 0) != 1) return false;
         for (SavedFrame frame : frames) {
             var ocr = frame.ocr;
             String value = ocr != null && ocr.status() == VisualClient.Status.OK ? ocr.text() : null;
@@ -89,6 +97,12 @@ public class VisualJobStore {
                 if (jobs.insert(lease, frame, ocr == null ? "DISABLED" : ocr.status().name(), value,
                         ocr == null ? null : json.writeValueAsString(ocr)) != 1)
                     throw new IllegalStateException("Missing visual evidence");
+                var embedding = frame.embedding;
+                if (embedding != null) {
+                    byte[] bytes = embedding.status() == VisualClient.Status.OK ? VectorCodec.encode(embedding.vector()) : null;
+                    if (jobs.insertEmbedding(lease, frame.atMs, embedding.status().name(), embedding.model(), bytes) != 1)
+                        throw new IllegalStateException("Missing visual embedding");
+                }
             } catch (JsonProcessingException e) {
                 throw new IllegalStateException("Invalid visual evidence");
             }

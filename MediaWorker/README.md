@@ -76,3 +76,7 @@ V19 之后，听悟已完成、任务 ID 匹配但没有语句时记录真实时
 两个内部接口都使用现有 Bearer 令牌。只有显式传入 `POST /internal/v1/frames?semantic=true` 时才为最终保留的 JPEG 帧附加 semantic 对象，独立于 ocr 开关。status=UNAVAILABLE 表示未配置或初始化失败，FAILED 表示该帧编码失败；两种情况都保留原帧和已有 OCR 结果。文本查询用 `POST /internal/v1/semantic/text`，请求体为 text/plain UTF-8，最多 1024 字节、去首尾空白后 1–256 个可打印字符，按 52 个 token（含特殊符号）截断。模型不可用返回 503，不回显查询。
 
 两端成功都返回 status=OK、model 和 vector（512 维单位向量）。只对相同 model 的向量计算点积，分数用于排序，不是概率或事实依据。向量编码不生成描述或转写；媒体服务不负责持久化、用户鉴权或公开检索。执行 `RUN_CLIP_TESTS=1 python -m unittest test_semantic` 验证本地模型；用两张无文字图形生成无声 MP4，分别用中文查询并比较相似度；另测无标签的柱状图、折线图、饼图。此测试仅验证通路，不代表正式评测结果。
+
+### Java 视觉任务持久化
+
+V20 新增 visual_embeddings。设置 MEDIA_CLIP_DIR 并验证模型后，在已启用视觉工作线程的 Java 进程显式设置 VISUAL_SEMANTIC_ENABLED=true（默认 false）。新执行的任务按帧保存模型版本及 512 个小端 float32；同一事务写入帧和特征，删除帧时级联删除。失败或模型不可用时仅记录状态，任务标为 PARTIAL，不产生空向量，不影响 OCR 原文。没有特征记录的旧帧不自动重算。关闭开关只停止新任务编码，不清空数据。
