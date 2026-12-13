@@ -84,3 +84,11 @@ V20 新增 visual_embeddings。设置 MEDIA_CLIP_DIR 并验证模型后，在已
 ### 按中文描述查找画面
 
 Java 开启 VISUAL_CLIENT_ENABLED、VISUAL_SEMANTIC_ENABLED 后，登录用户可 POST /api/v1/search/images?perVideo=3，JSON 示例：{"query":"蓝色的正方形","limit":10}。按当前账号和模型版本扫描已编码画面，不要求有解说或 OCR。支持作者、收藏日期、分类；可选 keyword 进一步要求该帧 OCR 包含指定文字。每视频按 JPEG 哈希去重，默认返回 3 个时间点，最多 10 个。limit 控制视频数，最多 20 条。match.sourceKind=IMAGE_SIMILARITY，startMs 是关键帧时间，不推断结束时间。similarity 是点积，不是置信概率或事实证明。IMAGE_SEARCH_MIN_SIMILARITY 默认 0.30，尚需在标注集校准。只比较同一模型版本，旧版本和未编码画面不在搜索范围。scannedFrames 是应用筛选后扫描的帧数，查询失败或超限明确报错，不以空列表代替失败。
+
+### 本地画面描述（可选）
+
+在 MediaWorker 目录安装 requirements-semantic.txt 中的依赖。使用 [SmolVLM-256M-Instruct 的 INT8 导出](https://huggingface.co/HuggingFaceTB/SmolVLM-256M-Instruct/tree/d039ab0d4b9311b617e8ffec1d06c8464364aeb3)，下载 tokenizer.json 和 onnx/ 下的 embed_tokens_int8.onnx、vision_encoder_int8.onnx、decoder_model_merged_int8.onnx，将四个文件平放在 MEDIA_CAPTION_DIR 指向的只读目录。权重不随仓库分发；启动后首次请求时按 caption.py 中的 SHA256 校验，模型更新后需重启进程。推理不执行远程代码或联网。启用 OCR 时仍需 requirements-ocr.txt。
+
+内部 POST /internal/v1/frames?captions=3 只对最终保留的帧按时间选取至多三帧，首尾优先；只取一帧时选最接近中间时刻的帧。参数范围 0–8，默认 0。未选中时无 caption 字段。选中时 caption.status 为 OK、UNAVAILABLE 或 FAILED，成功时返回 model 和 text。单帧使用一张缩放到 512×512 的全局视图，固定英文提示，最多生成 48 个 token；整次描述共享 90 秒软预算，在帧和解码步之间检查，不强制中止进行中的算子。
+
+描述是模型推断，可能遗漏细节或产生误判，不能当作画面原文、语音转写或操作事实。模型缺失、损坏或单帧推理失败不删除 JPEG、OCR 及 CLIP 结果。配置 MEDIA_CAPTION_DIR 后设置 RUN_CAPTION_TESTS=1 并执行 python -m unittest test_caption，验证无文字短片的颜色描述与错误降级。此测试不代表真实业务准确率。
