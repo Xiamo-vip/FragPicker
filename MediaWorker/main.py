@@ -14,31 +14,71 @@ from frames import InvalidVideo, extract
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 slot = asyncio.Lock()
+query_slot = asyncio.Lock()
 MAX_BYTES = 512 * 1024 * 1024
 
 
-def analyze(path, limit, ocr=False):
+def analyze(path, limit, ocr=False, semantic=False):
     duration, frames = extract(path, limit, for_ocr=ocr)
     results = {}
     if ocr:
         from ocr import enrich
         frames, results = enrich(frames, duration, limit)
+    vectors = {}
+    if semantic:
+        from semantic import encode_frames
+        vectors = encode_frames(frames)
     return {"durationMs": duration, "frames": [
         {**({"ocr": results[frame.ms]} if ocr else {}),
+         **({"semantic": vectors[frame.ms]} if semantic else {}),
          "atMs": frame.ms, "dHash": f"{frame.digest:064x}",
          "jpegBase64": b64encode(frame.path.read_bytes()).decode("ascii")}
         for frame in frames
     ]}
 
 
-@app.post("/internal/v1/frames")
-async def frames(request: Request, ocr: bool = False, limit: int = Query(60, ge=1, le=60)):
+def authorize(request: Request):
     token = os.getenv("MEDIA_WORKER_TOKEN", "")
     if not token:
         raise HTTPException(503, "Worker not configured")
     auth = request.headers.get("authorization", "")
     if not compare_digest(auth.encode(), ("Bearer " + token).encode()):
         raise HTTPException(401, "Unauthorized")
+
+
+@app.post("/internal/v1/semantic/text")
+async def text_embedding(request: Request):
+    authorize(request)
+    if request.headers.get("content-type", "").split(";")[0].strip().lower() != "text/plain":
+        raise HTTPException(415, "Expected text/plain")
+    body = bytearray()
+    try:
+        async with asyncio.timeout(10):
+            async for part in request.stream():
+                if len(body) + len(part) > 1024:
+                    raise HTTPException(413, "Query too large")
+                body.extend(part)
+        query = body.decode("utf-8").strip()
+    except UnicodeDecodeError:
+        raise HTTPException(422, "Invalid UTF-8") from None
+    except TimeoutError:
+        raise HTTPException(408, "Upload timeout") from None
+    if not 1 <= len(query) <= 256 or not query.isprintable():
+        raise HTTPException(422, "Invalid query")
+    from semantic import encode_text
+    if query_slot.locked():
+        raise HTTPException(429, "Query busy", headers={"Retry-After": "1"})
+    async with query_slot:
+        result = await run_in_threadpool(encode_text, query)
+    if result["status"] != "OK":
+        raise HTTPException(503, "Semantic model unavailable")
+    return result
+
+
+@app.post("/internal/v1/frames")
+async def frames(request: Request, ocr: bool = False, limit: int = Query(60, ge=1, le=60),
+                 semantic: bool = False):
+    authorize(request)
     if request.headers.get("content-type", "").split(";")[0] != "video/mp4":
         raise HTTPException(415, "Expected video/mp4")
     if slot.locked():
@@ -55,7 +95,7 @@ async def frames(request: Request, ocr: bool = False, limit: int = Query(60, ge=
                             if size > MAX_BYTES:
                                 raise HTTPException(413, "Video too large")
                             await run_in_threadpool(output.write, chunk)
-                return await run_in_threadpool(analyze, path, limit, ocr)
+                return await run_in_threadpool(analyze, path, limit, ocr, semantic)
             except TimeoutError:
                 raise HTTPException(408, "Upload timeout") from None
             except TimeoutExpired:

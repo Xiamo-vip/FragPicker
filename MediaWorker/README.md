@@ -63,3 +63,16 @@ POST /api/v1/search/visual?perVideo=3 使用与片段搜索相同的 JSON 请求
 V19 之后，听悟已完成、任务 ID 匹配但没有语句时记录真实时长。有视觉任务则进入 VISUAL_PENDING。启用 KNOWLEDGE_INDEX_ENABLED 后，索引队列在两路都结束时检查证据。至少有一帧含字母、中文或数字的 OCR 原文时，写入标明来源的摘录和 OCR 时间点向量，不合成语音字幕、章节、持续时长或 AI 总结。OCR 识别不保证正确，应对照原图核实。
 
 缺少可用证据时保留 TINGWU_NO_SPEECH，需人工补充；之后手动处理出有效画面文字可恢复。云任务失败、身份不符和网络异常均不当作无语音。本机制不自动回填 V19 以前的失败记录，也不增加付费模型调用。
+
+## 中文图文向量（可选，CPU）
+
+使用 [Chinese CLIP 的量化 ONNX 导出](https://huggingface.co/Xenova/chinese-clip-vit-base-patch16/tree/f26904860903e70e050b8f48255e5f48401816e9)。在 MediaWorker 目录安装 `python -m pip install -r requirements-semantic.txt`，需要 OCR 时另装 requirements-ocr.txt。部署者将以下两个文件放在同一只读目录，设置 MEDIA_CLIP_DIR 为绝对路径，重启单进程服务。不将模型加入 Git，不在请求时访问外网。
+
+| 固定版本 f26904860903e70e050b8f48255e5f48401816e9 下的文件 | 本地文件名 | SHA256 |
+| --- | --- | --- |
+| onnx/model_quantized.onnx | model_quantized.onnx | a2c2849329eafb24100acec5a9421a39f8cb445296444c5c98855b69e5e7a751 |
+| tokenizer.json | tokenizer.json | 7dfbf1966ebf99d471c3796e9b457329d2b2182b817e144f1e904b957745c839 |
+
+两个内部接口都使用现有 Bearer 令牌。只有显式传入 `POST /internal/v1/frames?semantic=true` 时才为最终保留的 JPEG 帧附加 semantic 对象，独立于 ocr 开关。status=UNAVAILABLE 表示未配置或初始化失败，FAILED 表示该帧编码失败；两种情况都保留原帧和已有 OCR 结果。文本查询用 `POST /internal/v1/semantic/text`，请求体为 text/plain UTF-8，最多 1024 字节、去首尾空白后 1–256 个可打印字符，按 52 个 token（含特殊符号）截断。模型不可用返回 503，不回显查询。
+
+两端成功都返回 status=OK、model 和 vector（512 维单位向量）。只对相同 model 的向量计算点积，分数用于排序，不是概率或事实依据。向量编码不生成描述或转写；媒体服务不负责持久化、用户鉴权或公开检索。执行 `RUN_CLIP_TESTS=1 python -m unittest test_semantic` 验证本地模型；用两张无文字图形生成无声 MP4，分别用中文查询并比较相似度；另测无标签的柱状图、折线图、饼图。此测试仅验证通路，不代表正式评测结果。
