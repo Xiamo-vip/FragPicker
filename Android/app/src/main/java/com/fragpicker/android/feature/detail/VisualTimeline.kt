@@ -45,7 +45,7 @@ internal class VisualTimeline(
         scope.launch {
             try {
                 if (action != null) request("POST", "/$action")
-                val page = request("GET", "?limit=6&afterMs=${after ?: -1}")
+                val page = request("GET", "?limit=6&includeNotes=true&afterMs=${after ?: -1}")
                 val batch = page.getJSONArray("frames").objects()
                 frames = if (after == null) batch else (frames + batch).distinctBy { it.getLong("atMs") }
                 cursor = if (page.isNull("nextAfterMs")) null else page.getLong("nextAfterMs")
@@ -112,6 +112,7 @@ internal fun LazyListScope.visualTimeline(state: VisualTimeline, playable: Boole
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 FramePicture(frame.optionalObject("image")?.optionalString("url"), at)
                 val text = frame.optionalString("ocrText")
+                frame.optionalObject("studyNote")?.let { FrameNotes(it, at, text, playable, onJump) }
                 if (text != null) {
                     Text("画面文字 · OCR", style = MaterialTheme.typography.labelMedium)
                     SelectionContainer { Text(text, style = MaterialTheme.typography.bodyMedium) }
@@ -132,6 +133,48 @@ internal fun LazyListScope.visualTimeline(state: VisualTimeline, playable: Boole
             TextButton(onClick = { state.load(after) }, enabled = !state.busy) { Text("加载更多画面") }
             if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        }
+    }
+}
+
+@Composable
+private fun FrameNotes(note: JSONObject, at: Long, ocr: String?, playable: Boolean, onJump: (Long) -> Unit) {
+    note.optJSONArray("cues")?.objects()?.forEach { cue ->
+        val kind = cue.optString("sourceKind")
+        val label = when (kind) {
+            "KEY_POINT" -> "知识要点"
+            "TRANSCRIPT" -> "同期转写"
+            else -> return@forEach
+        }
+        val start = cue.optLong("startMs", -1)
+        val end = cue.optLong("endMs", -1)
+        val text = cue.optionalString("text") ?: return@forEach
+        if (start < 0 || start > at || at >= end || cue.optLong("atMs", -1) != at) return@forEach
+        TextButton(onClick = { onJump(start) }, enabled = playable,
+            modifier = Modifier.testTag("cue_jump_${kind}_$at")) {
+            Text("$label · ${timestamp(start)} – ${timestamp(end)}" +
+                if (cue.optBoolean("truncated")) "（节选）" else "")
+        }
+        SelectionContainer {
+            Text(text, Modifier.testTag("cue_${kind}_$at"), style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+    val lines = ocr?.lines() ?: return
+    note.optJSONArray("snippets")?.objects()?.take(6)?.forEach { excerpt ->
+        val label = when (excerpt.optString("kind")) {
+            "FORMULA" -> "疑似公式"
+            "CODE" -> "疑似代码"
+            "ACTION" -> "操作提示"
+            else -> return@forEach
+        }
+        val line = excerpt.optInt("line")
+        val raw = lines.getOrNull(line - 1) ?: return@forEach
+        if (raw != excerpt.optionalString("text")) return@forEach
+        Text("$label · OCR 第 ${line} 行", style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.primary)
+        SelectionContainer {
+            Text(raw, Modifier.testTag("snippet_${at}_$line"),
+                fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
         }
     }
 }

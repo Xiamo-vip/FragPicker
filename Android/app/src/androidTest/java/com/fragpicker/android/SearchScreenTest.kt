@@ -230,6 +230,9 @@ class SearchDeviceIntegrationTest {
         tap("detail_tab_4")
         waitFor(hasText("已识别画面文字"))
         if (args.getString("captionFixture") == "true") {
+            ui.onNodeWithTag("detail_page").performScrollToNode(hasTestTag("cue_KEY_POINT_1000"))
+            ui.onNodeWithTag("cue_KEY_POINT_1000").assertTextEquals("通过切线斜率理解导数")
+            ui.onNodeWithTag("cue_TRANSCRIPT_1000").assertTextContains("瞬时变化率", substring = true)
             ui.onNodeWithTag("detail_page").performScrollToNode(hasTestTag("caption_text_1000"))
             ui.onNodeWithTag("caption_text_1000").assertTextContains("blue", substring = true)
             ui.onNodeWithText("画面描述 · 模型推断").assertExists()
@@ -237,6 +240,7 @@ class SearchDeviceIntegrationTest {
             ui.onNodeWithText("smolvlm-256m-instruct:", substring = true).assertExists()
         }
         ui.onNodeWithTag("detail_page").performScrollToNode(hasTestTag("frame_jump_2000"))
+        ui.onNodeWithTag("cue_KEY_POINT_2000").assertTextEquals("用差商极限求导")
         tap("frame_jump_2000")
         if (args.getString("clipFixture") == "true") {
             ui.onNodeWithContentDescription("返回").performClick()

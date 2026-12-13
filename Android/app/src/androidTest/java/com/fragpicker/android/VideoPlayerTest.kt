@@ -90,6 +90,36 @@ class VideoPlayerTest {
         compose.onNodeWithText("推断1").assertDoesNotExist()
     }
 
+    @Test fun studyNoteUsesOriginalLinesAndCanSeekBackToZero() {
+        var played = -1L
+        compose.setContent {
+            val scope = rememberCoroutineScope()
+            val timeline = remember {
+                VisualTimeline(scope) { _, _ ->
+                    JSONObject("""{"status":"READY","frames":[{"atMs":500,"ocrText":"求和\n  =SUM(A1:A3)",
+                        "studyNote":{"cues":[
+                            {"atMs":500,"startMs":0,"endMs":900,"sourceKind":"TRANSCRIPT","text":"选择范围","truncated":true},
+                            {"atMs":500,"startMs":0,"endMs":500,"sourceKind":"KEY_POINT","text":"上一句"}],
+                            "snippets":[{"line":2,"kind":"FORMULA","text":"  =SUM(A1:A3)"},
+                                        {"line":1,"kind":"CODE","text":"错误原文"}]}}]}""")
+                }
+            }
+            LaunchedEffect(timeline) { timeline.load() }
+            FragmentsPickerTheme(ThemeMode.DARK) {
+                androidx.compose.foundation.lazy.LazyColumn(Modifier.statusBarsPadding()) {
+                    visualTimeline(timeline, true) { played = it }
+                }
+            }
+        }
+        compose.onNodeWithTag("cue_TRANSCRIPT_500").assertTextEquals("选择范围")
+        compose.onNodeWithText("上一句").assertDoesNotExist()
+        compose.onNodeWithTag("snippet_500_2").assertTextEquals("  =SUM(A1:A3)")
+        compose.onNodeWithTag("snippet_500_1").assertDoesNotExist()
+        compose.onNodeWithTag("cue_jump_TRANSCRIPT_500").assertTextContains("节选", substring = true)
+            .performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(0L, played) }
+    }
+
     @Test fun visualEvidencePaginatesFromZeroAndSeeksWithoutAnImage() {
         var played = -1L
         val requests = mutableListOf<String>()
@@ -119,7 +149,7 @@ class VideoPlayerTest {
         compose.onNodeWithTag("frame_jump_2000").performScrollTo().performClick()
         compose.runOnIdle {
             assertEquals(2000L, played)
-            assertEquals(listOf("?limit=6&afterMs=-1", "?limit=6&afterMs=0"), requests)
+            assertEquals(listOf("?limit=6&includeNotes=true&afterMs=-1", "?limit=6&includeNotes=true&afterMs=0"), requests)
         }
     }
 
