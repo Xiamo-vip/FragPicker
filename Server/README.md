@@ -777,3 +777,13 @@ GET /api/v1/collection-intents 默认列出已分类视频。kind 可筛选预�
 fragment_similarities 按较小、较大视频 ID 保存一对记录，双方都必须属于同一用户，删除任意一方级联清理。
 文件相同、平台资源相同与画面、原文、知识相似度分别记录；分数范围 0–1，NULL 表示没有该路证据。
 复用前须核对算法版本和输入摘要，证据只记录定位信息，不复制签名链接。迁移仅建表和索引，不批量分析或删除旧收藏。
+
+### 资源查重（Bearer）
+
+- POST /api/v1/similarities/preview，JSON 如 {"shareText":"https://www.bilibili.com/video/BV1GJ411x7h7?p=1"}。
+  仅读取本人已收藏的同链接、同平台资源候选；不访问外网、不展开短链、不提交任务。
+- GET /api/v1/similarities/{id}/resources，按本人已保存的平台键和视频文件摘要查询，排除自身。非本人或不存在返回 404。
+- 返回 items（最多 20 条）和 hasMore；每项含 fragmentId、title、sameLink、samePlatformResource、sameFile。
+  true 代表对应证据命中，false 不代表已确认不同。平台键相同不等于文件相同。未保存视频文件时没有文件证据。
+- 新投喂从 B 站 BV/av 直接链接（按 p 分集）、抖音视频直链、小红书笔记直链提取平台键。短链及其他域名只按链接和已存文件处理。
+  V24 之前的收藏尚无平台键。不同链接仍可同时保留，同链接沿用原幂等逻辑。

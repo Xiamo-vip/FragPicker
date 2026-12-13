@@ -93,7 +93,8 @@ class SubmissionIntegrationTest {
         jdbc.execute("CREATE TRIGGER " + trigger + " BEFORE INSERT ON ingestion_jobs FOR EACH ROW BEGIN "
                 + "IF NEW.user_id = " + user.id() + " THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Test job failure'; END IF; END");
         try {
-            var failed = submit(user.token(), UUID.randomUUID().toString(), "https://v.douyin.com/rollback/", "测试事务", Map.of("kind", "EXAM"));
+            var failed = submit(user.token(), UUID.randomUUID().toString(), "https://www.douyin.com/video/99999999", "测试事务", Map.of("kind", "EXAM"));
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM fragment_platform_keys WHERE user_id=?", Integer.class, user.id())).isZero();
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM collection_intents WHERE user_id = ?", Integer.class, user.id())).isZero();
             assertThat(failed.getStatusCode()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM fragments WHERE user_id = ?", Integer.class, user.id())).isZero();
@@ -151,6 +152,82 @@ class SubmissionIntegrationTest {
         assertThat(saved.getStatusCode()).isEqualTo(HttpStatus.ACCEPTED);
         assertThat(submit(owner.token(), key, url, "", Map.of("kind","NONE")).getBody()).isEqualTo(saved.getBody());
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM collection_intents WHERE user_id=?", Integer.class, owner.id())).isZero();
+    }
+
+    private static final String MATCHES = "/api/v1/similarities/";
+
+    private ResponseEntity<JsonNode> resources(Account owner, long id) {
+        var headers = new HttpHeaders();
+        headers.setBearerAuth(owner.token());
+        return http.exchange(MATCHES + id + "/resources", HttpMethod.GET, new HttpEntity<>(headers), JsonNode.class);
+    }
+
+    private ResponseEntity<JsonNode> preview(Account owner, String link) {
+        var headers = new HttpHeaders();
+        headers.setBearerAuth(owner.token());
+        return http.postForEntity(MATCHES + "preview",
+                new HttpEntity<>(Map.of("shareText", link, "userId", -1), headers), JsonNode.class);
+    }
+
+    private long saveLink(Account owner, String url) throws Exception {
+        var response = submit(owner.token(), UUID.randomUUID().toString(), url, "");
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.ACCEPTED);
+        return json.readTree(response.getBody()).path("fragmentId").asLong();
+    }
+
+    @Test void preflightSeparatesPartsAndTrackingParametersWithoutWritingOrFollowingLinks() throws Exception {
+        var owner = account();
+        var other = account();
+        String original = "https://www.bilibili.com/video/BV1GJ411x7h7";
+        long id = saveLink(owner, original);
+        var exact = preview(owner, original);
+        assertThat(exact.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(exact.getHeaders().getCacheControl()).isEqualTo("no-store");
+        assertThat(exact.getBody().at("/items/0/sameLink").asBoolean()).isTrue();
+        assertThat(exact.getBody().at("/items/0/samePlatformResource").asBoolean()).isTrue();
+        String alias = "https://m.bilibili.com/video/BV1GJ411x7h7/?p=1&tracking=private";
+        var before = preview(owner, alias).getBody();
+        assertThat(before.at("/items/0/fragmentId").asLong()).isEqualTo(id);
+        assertThat(before.at("/items/0/sameLink").asBoolean(true)).isFalse();
+        assertThat(before.at("/items/0/samePlatformResource").asBoolean()).isTrue();
+        assertThat(preview(other, original).getBody().path("items")).isEmpty();
+        for (String suffix : java.util.List.of("?p=2", "?p=1&p=2", "?p=bad", "?%70=2", "/extra")) {
+            assertThat(preview(owner, original + suffix).getBody().path("items")).isEmpty();
+        }
+        assertThat(preview(owner, "https://b23.tv/BV1GJ411x7h7").getBody().path("items")).isEmpty();
+        assertThat(preview(owner, "not a link").getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ingestion_jobs WHERE user_id=?", Integer.class, owner.id())).isOne();
+        long second = saveLink(owner, alias);
+        assertThat(second).isNotEqualTo(id);
+        assertThat(resources(other, second).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(resources(owner, second).getBody().at("/items/0/fragmentId").asLong()).isEqualTo(id);
+        saveLink(owner, "https://www.iesdouyin.com/share/video/1234567890/");
+        assertThat(preview(owner, "https://www.douyin.com/video/1234567890").getBody().path("items")).hasSize(1);
+        saveLink(owner, "https://www.xiaohongshu.com/explore/abcdef123456789012345678");
+        assertThat(preview(owner, "https://www.xiaohongshu.com/discovery/item/abcdef123456789012345678")
+                .getBody().path("items")).hasSize(1);
+    }
+
+    @Test void fileMatchIgnoresCoverAndForeignFilesAndNeverReturnsStorageIdentifiers() throws Exception {
+        var owner = account();
+        var other = account();
+        long original = saveLink(owner, "https://b23.tv/file1");
+        long copy = saveLink(owner, "https://b23.tv/file2");
+        long cover = saveLink(owner, "https://b23.tv/cover");
+        long foreign = saveLink(other, "https://b23.tv/file3");
+        for (long id : new long[]{original, copy, cover, foreign}) {
+            jdbc.update("""
+                    INSERT INTO fragment_stored_media(fragment_id,user_id,kind,bucket,object_key,size_bytes,sha256,content_type,stored_at)
+                    VALUES (?,?,?,'test-bucket',?,1000,REPEAT('a',64),'video/mp4',NOW())
+                    """, id, id == foreign ? other.id() : owner.id(), id == cover ? "COVER" : "VIDEO", "private-key-" + id);
+        }
+        var result = resources(owner, original).getBody();
+        assertThat(result.path("items")).hasSize(1);
+        assertThat(result.at("/items/0/fragmentId").asLong()).isEqualTo(copy);
+        assertThat(result.at("/items/0/sameFile").asBoolean()).isTrue();
+        assertThat(result.at("/items/0/samePlatformResource").asBoolean(true)).isFalse();
+        assertThat(result.toString()).doesNotContain("private-key", "test-bucket", "aaaaaa", "https://");
+        assertThat(resources(owner, cover).getBody().path("items")).isEmpty();
     }
 
     private static final String INTENTS = "/api/v1/collection-intents";

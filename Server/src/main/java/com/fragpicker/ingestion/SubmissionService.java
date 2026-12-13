@@ -1,6 +1,8 @@
 package com.fragpicker.ingestion;
 
 import com.fragpicker.knowledge.intent.IntentService;
+import com.fragpicker.knowledge.similarity.PlatformKey;
+import com.fragpicker.knowledge.similarity.ResourceMatchMapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.fragpicker.common.api.ApiException;
 import com.fragpicker.user.UserAccountMapper;
@@ -30,11 +32,14 @@ public class SubmissionService {
     private final ShareLinkResolver links;
     private final Clock clock;
     private final IntentService intents;
+    private final ResourceMatchMapper resources;
     private final com.fragpicker.digest.DigestScheduleStore digestChanges;
 
     public SubmissionService(UserAccountMapper users, FragmentRecordMapper fragments, IngestionJobMapper jobs,
                              SubmissionRecordMapper requests, ShareLinkResolver links, Clock clock,
-                             com.fragpicker.digest.DigestScheduleStore digestChanges, IntentService intents) {
+                             com.fragpicker.digest.DigestScheduleStore digestChanges, IntentService intents,
+                             ResourceMatchMapper resources) {
+        this.resources = resources;
         this.intents = intents;
         this.users = users; this.fragments = fragments; this.jobs = jobs;
         this.requests = requests; this.links = links; this.clock = clock;
@@ -80,6 +85,9 @@ public class SubmissionService {
             fragment.setBusinessDate(now.atZone(ZoneId.of(user.getBusinessZone())).toLocalDate());
             fragment.setBusinessZone(user.getBusinessZone()); fragment.setStatus("QUEUED"); fragment.setCreatedAt(utcNow);
             fragments.insert(fragment);
+            var resourceKey = PlatformKey.from(source);
+            if (resourceKey.isPresent() && resources.save(userId, fragment.getId(), resourceKey.get()) != 1)
+                throw new IllegalStateException("Resource identity not saved");
             if (hasIntent) {
                 intents.change(userId, fragment.getId(), new IntentService.Edit(intent.kind(), intent.customLabel(), 0L));
             }
