@@ -25,6 +25,8 @@ internal class VisualTimeline(
 ) {
     var status by mutableStateOf("")
         private set
+    var errorCode by mutableStateOf<String?>(null)
+        private set
     var canProcess by mutableStateOf(false)
         private set
     var frames by mutableStateOf(emptyList<JSONObject>())
@@ -48,6 +50,7 @@ internal class VisualTimeline(
                 frames = if (after == null) batch else (frames + batch).distinctBy { it.getLong("atMs") }
                 cursor = if (page.isNull("nextAfterMs")) null else page.getLong("nextAfterMs")
                 status = page.getString("status")
+                errorCode = page.optionalString("errorCode")
                 canProcess = page.optBoolean("canProcess")
             } catch (e: CancellationException) {
                 throw e
@@ -60,13 +63,18 @@ internal class VisualTimeline(
     }
 }
 
-private fun label(status: String) = when (status) {
+private fun label(status: String, errorCode: String?) = when (status) {
     "NOT_STARTED" -> "尚未分析画面"
     "QUEUED" -> "正在排队"
     "RUNNING" -> "正在提取关键帧和识别文字"
     "READY" -> "已识别画面文字"
-    "PARTIAL" -> "部分文字未能识别，已保留画面"
-    "IMAGE_ONLY" -> "仅有画面，暂无识别原文"
+    "PARTIAL" -> when (errorCode) {
+        "VISUAL_CAPTION_INCOMPLETE" -> "部分画面缺少模型描述，已保留关键帧"
+        "VISUAL_EMBEDDING_INCOMPLETE" -> "部分画面暂未加入语义搜索"
+        "VISUAL_OCR_INCOMPLETE" -> "部分文字未能识别，已保留画面"
+        else -> "部分画面分析未完成"
+    }
+    "IMAGE_ONLY" -> "已提取关键帧，暂无画面原文"
     "FAILED" -> "画面分析失败"
     "CANCELLED" -> "画面分析已取消"
     else -> "画面与文字"
@@ -75,8 +83,10 @@ private fun label(status: String) = when (status) {
 internal fun LazyListScope.visualTimeline(state: VisualTimeline, playable: Boolean, onJump: (Long) -> Unit) {
     item(key = "visual_header") {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(label(state.status), style = MaterialTheme.typography.titleMedium)
-            if (state.frames.isNotEmpty()) Text("画面文字由本地 OCR 识别，请对照原片核实。", style = MaterialTheme.typography.bodySmall)
+            Text(label(state.status, state.errorCode), style = MaterialTheme.typography.titleMedium)
+            if (state.frames.any { it.optionalString("ocrText") != null }) {
+                Text("画面文字由本地 OCR 识别，请对照原片核实。", style = MaterialTheme.typography.bodySmall)
+            }
             Row {
                 TextButton(onClick = { state.load() }, enabled = !state.busy) { Text("刷新画面") }
                 val action = when (state.status) {
@@ -102,12 +112,16 @@ internal fun LazyListScope.visualTimeline(state: VisualTimeline, playable: Boole
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 FramePicture(frame.optionalObject("image")?.optionalString("url"), at)
                 val text = frame.optionalString("ocrText")
-                if (text != null) SelectionContainer { Text(text, style = MaterialTheme.typography.bodyMedium) }
+                if (text != null) {
+                    Text("画面文字 · OCR", style = MaterialTheme.typography.labelMedium)
+                    SelectionContainer { Text(text, style = MaterialTheme.typography.bodyMedium) }
+                }
                 else Text(when (frame.optString("ocrStatus")) {
                     "EMPTY" -> "未识别到清晰文字"
                     "DISABLED" -> "未启用文字识别"
                     else -> "文字识别未完成"
                 }, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                frame.optionalObject("caption")?.let { FrameCaption(it, at) }
                 FilledTonalButton(onClick = { onJump(at) }, enabled = playable,
                     modifier = Modifier.testTag("frame_jump_$at")) { Text("回看 · " + timestamp(at)) }
             }
@@ -118,6 +132,31 @@ internal fun LazyListScope.visualTimeline(state: VisualTimeline, playable: Boole
             TextButton(onClick = { state.load(after) }, enabled = !state.busy) { Text("加载更多画面") }
             if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        }
+    }
+}
+
+@Composable
+private fun FrameCaption(caption: JSONObject, at: Long) {
+    if (caption.optionalString("sourceKind") != "MODEL_INFERENCE") return
+    val text = caption.optionalString("text")
+    val model = caption.optionalString("model")
+    if (caption.optString("status") != "OK" || text == null || model == null) {
+        Text(if (caption.optString("status") == "UNAVAILABLE") "画面描述模型暂不可用" else "本帧未生成描述",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        return
+    }
+    var expanded by remember(model, text) { mutableStateOf(false) }
+    Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = MaterialTheme.shapes.medium) {
+        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("画面描述 · 模型推断", style = MaterialTheme.typography.labelLarge)
+            SelectionContainer { Text(text, style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.testTag("caption_text_$at")) }
+            Text("这不是视频原文，请对照关键帧核实。", style = MaterialTheme.typography.bodySmall)
+            TextButton(onClick = { expanded = !expanded }, modifier = Modifier.testTag("caption_model_$at")) {
+                Text(if (expanded) "收起模型版本" else "查看模型版本")
+            }
+            if (expanded) SelectionContainer { Text(model, style = MaterialTheme.typography.bodySmall) }
         }
     }
 }

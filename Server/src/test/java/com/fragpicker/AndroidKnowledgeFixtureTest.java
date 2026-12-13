@@ -53,6 +53,14 @@ class AndroidKnowledgeFixtureTest {
                     (fragment_id,user_id,at_ms,dhash,bucket,object_key,sha256,size_bytes,ocr_status)
                     VALUES (?,?,?,?,'test-private','fixture-shape',REPEAT('c',64),?,'DISABLED')
                     """, pair[1], pair[0], blue.atMs(), blue.dHash(), blue.jpegBase64().length);
+                if ("1".equals(System.getenv("ANDROID_CAPTION_FIXTURE"))) {
+                    var caption = blue.caption();
+                    assertThat(caption.text()).containsIgnoringCase("blue");
+                    jdbc.update("""
+                        UPDATE fragment_visual_frames SET caption_status='OK', caption_text=?, caption_model=?
+                        WHERE fragment_id=? AND user_id=? AND at_ms=?
+                        """, caption.text(), caption.model(), pair[1], pair[0], blue.atMs());
+                }
                 jdbc.update("""
                     INSERT INTO visual_embeddings(fragment_id,user_id,at_ms,status,model_version,vector_bytes)
                     VALUES (?,?,?,'OK',?,?)

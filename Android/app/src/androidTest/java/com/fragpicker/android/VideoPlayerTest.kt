@@ -57,6 +57,39 @@ class VideoPlayerTest {
         assertEquals(null, silentNotice(item.put("sentenceCount", 1)))
     }
 
+    @Test fun inferredCaptionIsSeparateFromOcrAndRejectsFailedPayloads() {
+        compose.setContent {
+            val scope = rememberCoroutineScope()
+            val timeline = remember {
+                VisualTimeline(scope) { _, _ ->
+                    val frames = org.json.JSONArray()
+                    listOf("OK", "UNAVAILABLE").forEachIndexed { index, status ->
+                        frames.put(JSONObject().put("atMs", index * 1000).put("ocrText", "原文$index")
+                            .put("caption", JSONObject().put("sourceKind", "MODEL_INFERENCE")
+                                .put("status", status).put("model", "fixture:v1").put("text", "推断$index")))
+                    }
+                    JSONObject().put("status", "PARTIAL").put("errorCode", "VISUAL_CAPTION_INCOMPLETE")
+                        .put("frames", frames)
+                }
+            }
+            LaunchedEffect(timeline) { timeline.load() }
+            FragmentsPickerTheme(ThemeMode.DARK) {
+                androidx.compose.foundation.lazy.LazyColumn(Modifier.statusBarsPadding()) {
+                    visualTimeline(timeline, true) {}
+                }
+            }
+        }
+        compose.onNodeWithText("部分画面缺少模型描述，已保留关键帧").assertExists()
+        compose.onNodeWithText("原文0").assertExists()
+        compose.onNodeWithText("画面描述 · 模型推断").assertExists()
+        compose.onNodeWithTag("caption_text_0").assertTextEquals("推断0")
+        compose.onNodeWithText("fixture:v1").assertDoesNotExist()
+        compose.onNodeWithTag("caption_model_0").performScrollTo().performClick()
+        compose.onNodeWithText("fixture:v1").assertExists()
+        compose.onNodeWithText("画面描述模型暂不可用").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("推断1").assertDoesNotExist()
+    }
+
     @Test fun visualEvidencePaginatesFromZeroAndSeeksWithoutAnImage() {
         var played = -1L
         val requests = mutableListOf<String>()

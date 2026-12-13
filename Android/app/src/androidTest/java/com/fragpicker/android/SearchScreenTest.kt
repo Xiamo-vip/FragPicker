@@ -229,6 +229,13 @@ class SearchDeviceIntegrationTest {
         ui.onNodeWithTag("detail_page").performScrollToNode(hasTestTag("detail_tab_4"))
         tap("detail_tab_4")
         waitFor(hasText("已识别画面文字"))
+        if (args.getString("captionFixture") == "true") {
+            ui.onNodeWithTag("detail_page").performScrollToNode(hasTestTag("caption_text_1000"))
+            ui.onNodeWithTag("caption_text_1000").assertTextContains("blue", substring = true)
+            ui.onNodeWithText("画面描述 · 模型推断").assertExists()
+            tap("caption_model_1000")
+            ui.onNodeWithText("smolvlm-256m-instruct:", substring = true).assertExists()
+        }
         ui.onNodeWithTag("detail_page").performScrollToNode(hasTestTag("frame_jump_2000"))
         tap("frame_jump_2000")
         if (args.getString("clipFixture") == "true") {
