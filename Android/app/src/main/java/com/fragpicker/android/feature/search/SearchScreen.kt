@@ -17,6 +17,7 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import com.fragpicker.android.core.auth.AuthApiFailure
 import com.fragpicker.android.core.network.*
 import com.fragpicker.android.core.ui.*
 import kotlinx.coroutines.CancellationException
@@ -25,7 +26,7 @@ import java.time.LocalDate
 
 private enum class SearchMode(val label: String, val key: String) {
     VIDEOS("按视频", "videos"), SEGMENTS("按片段", "segments"),
-    VISUAL("画面文字", "visual"), NOTES("我的笔记", "notes")
+    VISUAL("画面文字", "visual"), NOTES("我的笔记", "notes"), IMAGES("画面描述", "images")
 }
 
 private val categories = listOf("LEARNING", "TECHNOLOGY", "LIFESTYLE", "HEALTH", "FINANCE", "ART", "ENTERTAINMENT", "OTHER")
@@ -49,6 +50,7 @@ fun SearchScreen(
     var mode by rememberSaveable { mutableStateOf(SearchMode.VIDEOS) }
     val visual = mode == SearchMode.VISUAL
     val notes = mode == SearchMode.NOTES
+    val images = mode == SearchMode.IMAGES
     var perVideo by rememberSaveable { mutableIntStateOf(0) }
     var submitted by rememberSaveable { mutableStateOf<String?>(null) }
     var revision by remember { mutableIntStateOf(0) }
@@ -85,6 +87,7 @@ fun SearchScreen(
         error = null
         try {
             val endpoint = when {
+                images -> "/api/v1/search/images?perVideo=$perVideo"
                 notes -> "/api/v1/search/notes?perVideo=$perVideo"
                 visual -> "/api/v1/search/visual?perVideo=$perVideo"
                 perVideo == 0 -> "/api/v1/fragments/search"
@@ -94,7 +97,12 @@ fun SearchScreen(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
-            error = failureMessage(failure)
+            error = when ((failure as? AuthApiFailure)?.code) {
+                "IMAGE_SEARCH_DISABLED" -> "尚未开启画面语义搜索。可切换到「画面文字」查找屏幕上的字。"
+                "IMAGE_SEARCH_UNAVAILABLE" -> "画面语义服务暂不可用，请稍后重试或切换到「画面文字」。"
+                "SEARCH_SCOPE_TOO_LARGE", "SEARCH_TIMEOUT" -> "搜索范围过大，请缩小收藏日期范围后重试。"
+                else -> failureMessage(failure)
+            }
         } finally { loading = false }
     }
     Scaffold(containerColor = Color.Transparent, topBar = {
@@ -108,6 +116,7 @@ fun SearchScreen(
             item {
                 OutlinedTextField(query, { query = it.take(256) }, singleLine = true,
                     label = { Text("还记得哪些细节？") }, placeholder = { Text(when {
+                        images -> "比如：蓝色柱状图、红色圆形"
                         notes -> "输入时间笔记中的文字"
                         visual -> "比如：SUM 或 数据透视表"
                         else -> "比如：讲变化率的数学视频"
@@ -130,6 +139,11 @@ fun SearchScreen(
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     SearchMode.entries.forEach { choice ->
                         FilterChip(selected = mode == choice, onClick = {
+                            if (submitted != request) {
+                                submitted = null
+                                hits = null
+                                error = null
+                            }
                             mode = choice
                             perVideo = if (choice == SearchMode.VIDEOS) 0 else 3
                         }, label = { Text(choice.label) }, modifier = Modifier.testTag("search_${choice.key}"))
@@ -138,7 +152,7 @@ fun SearchScreen(
             }
             if (expanded) item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(keyword, { keyword = it.take(64) }, singleLine = true, label = { Text("必须包含的关键词") },
+                    OutlinedTextField(keyword, { keyword = it.take(64) }, singleLine = true, label = { Text(if (images) "画面中还须出现的文字（可选）" else "必须包含的关键词") },
                         modifier = Modifier.fillMaxWidth().testTag("search_keyword"))
                     OutlinedTextField(author, { author = it.take(100) }, singleLine = true, label = { Text("作者") },
                         modifier = Modifier.fillMaxWidth().testTag("search_author"))
@@ -160,12 +174,17 @@ fun SearchScreen(
             error?.let { message -> item { Text(message, color = MaterialTheme.colorScheme.error) } }
             if (visual) item { Text("直接查找画面中出现的文字或代码，无需视频解说。结果按收藏日期排列。") }
             if (notes) item { Text("查找自己写的时间笔记。日期筛选按视频收藏日计算。") }
-            if (!visual && !notes && submitted == null && error == null) item { Text("用自己的话描述视频，或添加原文关键词。不需要开启 AI 对话。") }
+            if (images && error == null) item {
+                Text("用中文描述画面。只检索已编码的关键帧，相似结果请回看原片核对。")
+            }
+            if (!images && !visual && !notes && submitted == null && error == null) item { Text("用自己的话描述视频，或添加原文关键词。不需要开启 AI 对话。") }
             if (submitted != null && request != submitted) item { Text("条件已变更，重新搜索后更新结果。") }
             hits?.let { rows ->
                 val counts = rows.groupingBy { it.getLong("fragmentId") }.eachCount()
                 item {
                     Text(when {
+                        images && rows.isEmpty() -> "没有找到相似画面。可简化描述，或确认视频已完成画面编码。"
+                        images -> "${counts.size} 条视频 · ${rows.size} 个相似画面"
                         notes && rows.isEmpty() -> "没有找到匹配的时间笔记，试试更短的词或放宽筛选。"
                         notes -> "${counts.size} 条视频 · ${rows.size} 条笔记"
                         visual && rows.isEmpty() -> "未找到画面文字，试试更短的词，或在视频详情的图文页检查识别状态。"
@@ -179,7 +198,7 @@ fun SearchScreen(
                         TextButton(onClick = { perVideo = 10 }, modifier = Modifier.testTag("search_more")) {
                             Text(when {
                                 notes -> "展开更多笔记 · 每条视频最多 10 条"
-                                visual -> "展开更多画面 · 每条视频最多 10 帧"
+                                visual || images -> "展开更多画面 · 每条视频最多 10 帧"
                                 else -> "展开更多片段 · 每条视频最多 10 段"
                             })
                         }

@@ -27,6 +27,7 @@ class AndroidKnowledgeFixtureTest {
     @Autowired IndexStore indexes;
     @Autowired @Lazy LocalEmbeddingService embeddings;
     @Autowired JdbcTemplate jdbc;
+    @Autowired org.springframework.beans.factory.ObjectProvider<com.fragpicker.integration.visual.VisualClient> visual;
     @Autowired com.fragpicker.digest.DigestStore digests;
     @DynamicPropertySource static void database(DynamicPropertyRegistry registry) {
         registry.add("spring.datasource.url", () -> System.getenv("DB_TEST_URL"));
@@ -41,6 +42,23 @@ class AndroidKnowledgeFixtureTest {
         assertThat(worker.runOnce()).isTrue(); assertThat(worker.runOnce()).isTrue();
         assertThat(jdbc.queryForObject("SELECT status FROM fragments WHERE id = ?", String.class, fragment)).isEqualTo("READY");
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM fragments WHERE status = 'READY'", Integer.class)).isEqualTo(2);
+        if ("1".equals(System.getenv("ANDROID_CLIP_FIXTURE"))) {
+            var result = visual.getObject().analyze(java.nio.file.Path.of(System.getenv("VISUAL_TEST_SHAPES")), true);
+            var blue = result.frames().get(1);
+            assertThat(blue.atMs()).isEqualTo(1000);
+            assertThat(blue.ocr()).isNull();
+            for (long[] pair : List.of(new long[]{owner, fragment}, new long[]{foreign, foreignFragment})) {
+                jdbc.update("""
+                    INSERT INTO fragment_visual_frames
+                    (fragment_id,user_id,at_ms,dhash,bucket,object_key,sha256,size_bytes,ocr_status)
+                    VALUES (?,?,?,?,'test-private','fixture-shape',REPEAT('c',64),?,'DISABLED')
+                    """, pair[1], pair[0], blue.atMs(), blue.dHash(), blue.jpegBase64().length);
+                jdbc.update("""
+                    INSERT INTO visual_embeddings(fragment_id,user_id,at_ms,status,model_version,vector_bytes)
+                    VALUES (?,?,?,'OK',?,?)
+                    """, pair[1], pair[0], blue.atMs(), blue.semantic().model(), VectorCodec.encode(blue.semantic().vector()));
+            }
+        }
         digest(owner,fragment,"今天学习了导数与瞬时变化率，先理解极限，再练习求导。");
         digest(foreign,foreignFragment,"其他人的秘密每日总结");
     }

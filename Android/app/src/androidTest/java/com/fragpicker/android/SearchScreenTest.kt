@@ -16,6 +16,35 @@ import org.junit.Test
 class SearchScreenTest {
     @get:Rule val ui = createComposeRule()
 
+    @Test fun imageSearchPreservesFramePointAndDistinguishesDisabledFromNoMatch() {
+        ui.setContent {
+            FragmentsPickerTheme(ThemeMode.LIGHT) {
+                SearchScreen({}, { path, body ->
+                    assertEquals("/api/v1/search/images?perVideo=3", path)
+                    when (body.getString("query")) {
+                        "暂停" -> throw com.fragpicker.android.core.auth.AuthApiFailure(503, "IMAGE_SEARCH_DISABLED")
+                        "蓝色" -> listOf(JSONObject().put("fragmentId", 5).put("videoMediaPath", "/video")
+                            .put("match", JSONObject().put("sourceKind", "IMAGE_SIMILARITY")
+                                .put("startMs", 0).put("text", "相似画面")))
+                        else -> emptyList()
+                    }
+                }) { Text(it.videoMatch().let { t -> "${t.startMs}:${t.endMs}:${t.highlightText}" }) }
+            }
+        }
+        ui.onNodeWithTag("search_images").performScrollTo().performClick()
+        fun search(text: String) {
+            ui.onNodeWithTag("search_query").performTextReplacement(text)
+            ui.onNodeWithTag("search_submit").performClick()
+        }
+        search("蓝色")
+        ui.onNodeWithText("0:null:相似画面").assertExists()
+        search("空")
+        ui.onNodeWithText("没有找到相似画面", substring = true).assertExists()
+        search("暂停")
+        ui.onNodeWithText("尚未开启画面语义搜索", substring = true).assertExists()
+        ui.onNodeWithText("没有找到相似画面", substring = true).assertDoesNotExist()
+    }
+
     @Test fun notesKeepIntervalAndDoNotLeakIntoOtherModes() {
         ui.setContent {
             FragmentsPickerTheme(ThemeMode.DARK) {
@@ -202,5 +231,19 @@ class SearchDeviceIntegrationTest {
         waitFor(hasText("已识别画面文字"))
         ui.onNodeWithTag("detail_page").performScrollToNode(hasTestTag("frame_jump_2000"))
         tap("frame_jump_2000")
+        if (args.getString("clipFixture") == "true") {
+            ui.onNodeWithContentDescription("返回").performClick()
+            waitFor(hasTestTag("search_list"))
+            ui.onNodeWithTag("search_list").performScrollToNode(hasTestTag("search_query"))
+            ui.onNodeWithTag("search_query").performTextReplacement("蓝色的正方形")
+            tap("search_images")
+            tap("search_submit")
+            waitFor(hasText("1 条视频 · 1 个相似画面"))
+            ui.onNodeWithTag("search_list").performScrollToNode(hasText("播放片段 · 00:01"))
+            ui.onNodeWithText("播放片段 · 00:01").performClick()
+            waitFor(hasTestTag("detail_page"))
+            ui.onNodeWithTag("detail_page").performScrollToNode(hasText("命中片段 · 00:01"))
+            ui.onNodeWithText("相似画面 · 请回看原片核对").assertExists()
+        }
     }
 }
