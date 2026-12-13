@@ -111,6 +111,69 @@ class SubmissionIntegrationTest {
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM fragments WHERE user_id = ?", Integer.class, user.id())).isZero();
     }
 
+    private static final String INTENTS = "/api/v1/collection-intents";
+    private ResponseEntity<JsonNode> intent(Account user, String suffix, Map<String, ?> edit) {
+        var headers = new HttpHeaders();
+        headers.setBearerAuth(user.token());
+        return http.exchange(INTENTS + suffix, edit == null ? HttpMethod.GET : HttpMethod.PUT,
+                new HttpEntity<>(edit, headers), JsonNode.class);
+    }
+
+    @Test void editsAndPaginatesOwnedIntentsWithoutChangingOriginalNotesOrJobs() throws Exception {
+        var owner = account();
+        var other = account();
+        long a = json.readTree(submit(owner.token(), UUID.randomUUID().toString(),
+                "https://b23.tv/intentA", "原始备注").getBody()).path("fragmentId").asLong();
+        long b = json.readTree(submit(owner.token(), UUID.randomUUID().toString(),
+                "https://b23.tv/intentB", "").getBody()).path("fragmentId").asLong();
+        String path = "/" + a;
+        assertThat(http.getForEntity(INTENTS + path, String.class).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        var initial = intent(owner, path, null);
+        assertThat(initial.getHeaders().getCacheControl()).isEqualTo("no-store");
+        assertThat(initial.getBody().path("kind").asText()).isEqualTo("NONE");
+        assertThat(initial.getBody().path("revision").asLong(-1)).isZero();
+        assertThat(intent(owner, "?kind=NONE", null).getBody().path("items")).hasSize(2);
+        var custom = Map.of("kind", "CUSTOM", "customLabel", "  竞赛%_答辩  ", "revision", 0, "userId", other.id());
+        assertThat(intent(other, path, custom).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(intent(other, path, null).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        var saved = intent(owner, path, custom);
+        assertThat(saved.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(saved.getBody().path("customLabel").asText()).isEqualTo("竞赛%_答辩");
+        assertThat(intent(owner, path, custom).getBody().path("revision").asLong()).isEqualTo(1);
+        assertThat(intent(owner, "/" + b, Map.of("kind", "EXAM", "revision", 0)).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(intent(other, "?userId=" + owner.id(), null).getBody().path("items")).isEmpty();
+        var page = intent(owner, "?limit=1", null).getBody();
+        assertThat(page.at("/items/0/fragmentId").asLong()).isEqualTo(b);
+        assertThat(page.path("nextBefore").asLong()).isEqualTo(b);
+        assertThat(intent(owner, "?before=" + b, null).getBody().at("/items/0/fragmentId").asLong()).isEqualTo(a);
+        assertThat(intent(owner, "?kind=EXAM", null).getBody().path("items")).hasSize(1);
+        assertThat(intent(owner, "?keyword=答辩", null).getBody().at("/items/0/fragmentId").asLong()).isEqualTo(a);
+        assertThat(intent(owner, "?keyword=_答错", null).getBody().path("items")).isEmpty();
+        assertThat(intent(owner, path, Map.of("kind", "NONE", "revision", 1)).getBody().path("revision").asLong()).isEqualTo(2);
+        assertThat(intent(owner, path, custom).getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(intent(owner, "", null).getBody().path("items")).hasSize(1);
+        assertThat(jdbc.queryForObject("SELECT note FROM fragments WHERE id=?", String.class, a)).isEqualTo("原始备注");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ingestion_jobs WHERE user_id=?", Integer.class, owner.id())).isEqualTo(2);
+    }
+
+    @Test void intentValidationAndConcurrentFirstWrites() throws Exception {
+        var owner = account();
+        String path = "/" + json.readTree(submit(owner.token(), UUID.randomUUID().toString(),
+                "https://b23.tv/intentC", "").getBody()).path("fragmentId").asLong();
+        for (String kind : java.util.List.of("UNKNOWN", "EXAM", "CUSTOM")) {
+            assertThat(intent(owner, path, Map.of("kind", kind, "revision", 0, "customLabel",
+                    kind.equals("CUSTOM") ? "学".repeat(81) : "额外文字")).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        }
+        assertThat(intent(owner, path, Map.of("kind","CUSTOM","revision",0)).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(intent(owner, "?limit=51", null).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var one = pool.submit(() -> intent(owner, path, Map.of("kind","PROJECT","revision",0)).getStatusCode());
+            var two = pool.submit(() -> intent(owner, path, Map.of("kind","EXAM","revision",0)).getStatusCode());
+            assertThat(java.util.List.of(one.get(), two.get())).containsExactlyInAnyOrder(HttpStatus.OK, HttpStatus.CONFLICT);
+        }
+        assertThat(intent(owner, path, null).getBody().path("revision").asLong()).isEqualTo(1);
+    }
+
     private ResponseEntity<String> submit(String token, String key, String share, String note) {
         var headers = new HttpHeaders();
         headers.setBearerAuth(token); headers.setContentType(MediaType.APPLICATION_JSON); headers.set("Idempotency-Key", key);

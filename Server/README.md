@@ -747,3 +747,15 @@ checks 中的 cardIndex 是当前 cards 数组的零基下标，来源被删除�
 超过 384 个 Unicode 码点时，在第 256–384 个码点间优先按换行、句末、短句、空白切分；
 OCR 只优先按行，避免将代码标点当自然语言。前后重叠 48–96 个码点，缺少合适边界时回退到 384/48 固定窗口。
 原版 unicode384-overlap48-v1 继续可查，不自动重建历史视频。混合检索缓存区分两种版本。
+
+### 收藏意图（V23）
+
+登录后 GET /api/v1/collection-intents/{fragmentId} 获取 kind、customLabel、revision、title。
+未设置时为 NONE、版本 0。PUT 同一路径，示例：`{"kind":"CUSTOM","customLabel":"竞赛答辩","revision":0}`。
+预设 USE_LATER（以后要用）、LEARNING（正在学习）、PROJECT（项目参考）、INSPIRATION（灵感来源）、
+PRACTICE（值得实践）、EXAM（准备考试）、WATCH_LATER（暂时没时间看）以及 NONE（清空）不传 customLabel。
+自定义标签需 1–80 个 Unicode 码点。每次修改带上已读版本；重复同一操作可重试，409 INTENT_CHANGED 时重新读取，避免覆盖其他设备修改。
+
+GET /api/v1/collection-intents 默认列出已分类视频。kind 可筛选预设、CUSTOM 或 NONE，keyword 在自定义标签中做字面包含匹配。
+按视频 ID 倒序，limit 默认 20（1–50），下一页传 before=上页 nextBefore。只访问自己的资料。
+更改意图不修改原备注、不重复投喂、不产生模型任务。
