@@ -205,6 +205,53 @@ class SearchScreenTest {
         }
     }
 
+    @Test fun intentBrowsingPaginatesAndCustomTextIsEncodedOnlyForGet() {
+        val calls = mutableListOf<Pair<String, JSONObject>>()
+        ui.setContent {
+            SearchScreen({}, { path, body ->
+                calls.add(path to body)
+                val id = if ("before=42" in path) 12 else 42
+                JSONObject().put("items", org.json.JSONArray().put(JSONObject().put("fragmentId", id)))
+                    .apply { if (id == 42) put("nextBefore", 42) }
+            }) { Text("收藏 " + it.getLong("fragmentId")) }
+        }
+        fun tap(tag: String) = ui.onNodeWithTag(tag).performScrollTo().performClick()
+        tap("search_intent")
+        tap("filter_CUSTOM")
+        ui.onNodeWithTag("filter_label").performScrollTo().performTextInput("字".repeat(81))
+        ui.onNodeWithTag("filter_apply").assertIsNotEnabled()
+        ui.onNodeWithTag("filter_label").performTextReplacement(" 期末%_&.. ")
+        ui.onNodeWithTag("filter_apply").performClick()
+        tap("search_submit")
+        ui.onNodeWithText("收藏 42").assertExists()
+        ui.onNodeWithTag("search_list").performScrollToNode(hasTestTag("intent_more"))
+        tap("intent_more")
+        ui.onNodeWithTag("search_list").performScrollToNode(hasText("收藏 12"))
+        ui.onNodeWithTag("intent_more").assertDoesNotExist()
+        ui.onNodeWithTag("search_list").performScrollToNode(hasTestTag("search_query"))
+        ui.onNodeWithTag("search_query").performTextInput("函数")
+        tap("search_submit")
+        ui.waitForIdle()
+        assertEquals(3, calls.size)
+        assertEquals("/api/v1/collection-intents?limit=20&kind=CUSTOM&keyword=%E6%9C%9F%E6%9C%AB%25_%26%2E%2E", calls.first().first)
+        assertEquals(calls.first().first + "&before=42", calls[1].first)
+        assertEquals("/api/v1/fragments/search", calls.last().first)
+        assertEquals("期末%_&..", calls.last().second.getString("intentKeyword"))
+        tap("search_intent")
+        tap("filter_NONE")
+        ui.onNodeWithTag("filter_apply").performClick()
+        tap("search_submit")
+        ui.waitForIdle()
+        assertEquals("NONE", calls.last().second.getString("intentKind"))
+        assertFalse(calls.last().second.has("intentKeyword"))
+        tap("search_intent")
+        tap("filter_all")
+        ui.onNodeWithTag("filter_apply").performClick()
+        tap("search_submit")
+        ui.waitForIdle()
+        assertFalse(calls.last().second.has("intentKind"))
+    }
+
     @Test fun validatesFiltersThenShowsResultsAndEmptyState() {
         val requests = mutableListOf<JSONObject>()
         ui.setContent {
@@ -296,7 +343,17 @@ class SearchDeviceIntegrationTest {
         tap("rank_baseline")
         waitFor(hasText("1 条视频 · ", substring = true))
         ui.onNodeWithTag("rank_baseline").assertIsSelected()
+        ui.onNodeWithTag("search_list").performScrollToNode(hasTestTag("search_query"))
+        ui.onNodeWithTag("search_query").performTextClearance()
+        tap("search_intent")
+        tap("filter_EXAM")
+        ui.onNodeWithTag("filter_apply").performClick()
+        tap("search_submit")
+        waitFor(hasTestTag("intent_hit"))
+        ui.onNodeWithTag("intent_hit").assertTextContains("导数与瞬时变化率课程")
+        ui.onNodeWithTag("search_query").performTextInput("导数")
         tap("search_notes")
+        tap("search_submit")
         waitFor(hasText("1 条视频 · 1 条笔记"))
         ui.onNodeWithTag("search_list").performScrollToNode(hasText("我的笔记：回顾导数"))
         ui.onNodeWithTag("search_list").performScrollToNode(hasText("播放片段", substring = true))
@@ -318,7 +375,12 @@ class SearchDeviceIntegrationTest {
         waitFor(hasText("没有找到匹配的时间笔记", substring = true))
         ui.onNodeWithTag("search_list").performScrollToNode(hasTestTag("search_notes"))
         ui.onNodeWithTag("search_notes").assertIsSelected()
+        ui.onNodeWithTag("search_list").performScrollToNode(hasTestTag("search_intent"))
+        tap("search_intent")
+        tap("filter_all")
+        ui.onNodeWithTag("filter_apply").performClick()
         tap("search_visual")
+        tap("search_submit")
         waitFor(hasText("1 条视频 · 1 个画面"))
         ui.onNodeWithTag("search_list").performScrollToNode(hasText("画面原文：导数公式"))
         ui.onNodeWithText("播放片段 · 00:02").performScrollTo().performClick()

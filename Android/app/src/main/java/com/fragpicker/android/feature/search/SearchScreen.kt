@@ -1,6 +1,8 @@
 package com.fragpicker.android.feature.search
 
+import android.net.Uri
 import androidx.activity.compose.BackHandler
+import com.fragpicker.android.feature.intent.IntentKind
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -48,6 +50,11 @@ fun SearchScreen(
     var from by rememberSaveable { mutableStateOf("") }
     var to by rememberSaveable { mutableStateOf("") }
     var category by rememberSaveable { mutableStateOf<String?>(null) }
+    var intent by rememberSaveable { mutableStateOf<IntentKind?>(null) }
+    var intentKeyword by rememberSaveable { mutableStateOf("") }
+    var choosingIntent by rememberSaveable { mutableStateOf(false) }
+    var nextBefore by remember { mutableStateOf<Long?>(null) }
+    var cursor by remember { mutableStateOf<Long?>(null) }
     var expanded by rememberSaveable { mutableStateOf(false) }
     var mode by rememberSaveable { mutableStateOf(SearchMode.VIDEOS) }
     var hybrid by rememberSaveable { mutableStateOf(true) }
@@ -65,27 +72,40 @@ fun SearchScreen(
     val request = JSONObject().put("query", query.trim()).put("limit", 20)
         .put("author", author.trim().ifEmpty { null }).put("keyword", keyword.trim().ifEmpty { null })
         .put("fromDate", from.trim().ifEmpty { null }).put("toDate", to.trim().ifEmpty { null })
-        .put("category", category).toString()
+        .put("category", category).put("intentKind", intent?.name)
+        .put("intentKeyword", intentKeyword.ifBlank { null }).toString()
+    val otherFilters = listOf(author, keyword, from, to, category.orEmpty()).count { it.isNotBlank() }
+    val browsing = submitted?.let { JSONObject(it).getString("query").isBlank() } == true
+
+    if (choosingIntent) IntentFilterDialog(intent, intentKeyword, { choosingIntent = false }) { kind, label ->
+        intent = kind
+        intentKeyword = label
+        choosingIntent = false
+    }
 
     fun submit() {
         keyboard?.hide()
         val dates = listOf(from, to).map { it.trim() }
         val invalid = dates.any { it.isNotEmpty() && runCatching { LocalDate.parse(it).year in 1000..9999 }.getOrDefault(false).not() }
         error = when {
+            query.isBlank() && intent != null && otherFilters > 0 -> "组合其他筛选条件时，请输入搜索内容。"
+            query.isBlank() && intent != null -> null
             query.isBlank() -> "请输入想找的知识。"
             invalid -> "日期格式为 YYYY-MM-DD，请检查日期。"
             dates.all { it.isNotEmpty() } && dates.first() > dates.last() -> "开始日期应早于或等于结束日期。"
             else -> null
         }
         if (error != null) { submitted = null; hits = null; return }
-        if (perVideo > 0) perVideo = 3
+        cursor = null
+        if (query.isBlank()) mode = SearchMode.VIDEOS
+        perVideo = if (mode == SearchMode.VIDEOS) 0 else 3
         submitted = request
         expanded = false
         revision++
     }
 
     fun selectMode(choice: SearchMode, useHybrid: Boolean = hybrid) {
-        if (submitted != request) submitted = null
+        if (submitted != request || (browsing && choice != SearchMode.VIDEOS)) submitted = null
         if (mode != choice || hybrid != useHybrid || submitted == null || perVideo == 10) {
             hits = null
             error = null
@@ -96,13 +116,27 @@ fun SearchScreen(
     }
 
     // Reissue only the last submitted query on return, never persist account results in a Bundle.
-    LaunchedEffect(submitted, revision, perVideo, mode, hybrid) {
+    LaunchedEffect(submitted, revision, perVideo, mode, hybrid, cursor) {
         val body = submitted ?: run { loading = false; return@LaunchedEffect }
         loading = true
-        hits = null
+        val before = if (browsing) cursor else null
+        if (before == null) {
+            hits = null
+            nextBefore = null
+        }
         error = null
         try {
+            val params = JSONObject(body)
             val endpoint = when {
+                browsing -> buildString {
+                    append("/api/v1/collection-intents?limit=20&kind=")
+                    append(IntentKind.valueOf(params.getString("intentKind")).name)
+                    params.optionalString("intentKeyword")?.let {
+                        append("&keyword=")
+                        append(Uri.encode(it).replace(".", "%2E"))
+                    }
+                    if (before != null) append("&before=$before")
+                }
                 unified -> "/api/v1/search/unified?perVideo=$perVideo"
                 images -> "/api/v1/search/images?perVideo=$perVideo"
                 notes -> "/api/v1/search/notes?perVideo=$perVideo"
@@ -111,9 +145,13 @@ fun SearchScreen(
                 hybrid -> "/api/v1/search/segments?perVideo=$perVideo&mode=HYBRID"
                 else -> "/api/v1/search/segments?perVideo=$perVideo"
             }
-            val response = search(endpoint, JSONObject(body))
+            val response = search(endpoint, params)
             ensureActive()
-            hits = response.getJSONArray("items").objects()
+            val page = response.getJSONArray("items").objects()
+            val next = response.optLong("nextBefore").takeIf { browsing && it > 0 }
+            require(next == null || before == null || next < before)
+            hits = if (before == null) page else (hits.orEmpty() + page).distinctBy { it.getLong("fragmentId") }
+            nextBefore = next
             partial = missingChannels(response.optJSONObject("unavailable"))
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -151,9 +189,13 @@ fun SearchScreen(
             }
             item {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    val n = listOf(author, keyword, from, to, category.orEmpty()).count { it.isNotBlank() }
+                    val n = otherFilters
                     TextButton(onClick = { expanded = !expanded }, modifier = Modifier.testTag("search_filters")) {
                         Text(if (expanded) "收起筛选" else if (n == 0) "筛选" else "筛选 · $n")
+                    }
+                    TextButton(onClick = { keyboard?.hide(); choosingIntent = true },
+                        modifier = Modifier.testTag("search_intent")) {
+                        Text(intent?.label ?: "收藏意图")
                     }
                     Button(onClick = ::submit, enabled = !loading || request != submitted,
                         modifier = Modifier.testTag("search_submit")) { Text("搜索") }
@@ -166,6 +208,10 @@ fun SearchScreen(
                             label = { Text(choice.label) }, modifier = Modifier.testTag("search_${choice.key}"))
                     }
                 }
+            }
+            if (intent != null) item {
+                Text(if (intentKeyword.isNotEmpty()) "意图包含：$intentKeyword" else "可留空搜索框，仅按收藏意图浏览视频。",
+                    style = MaterialTheme.typography.bodySmall)
             }
             if (mode == SearchMode.SEGMENTS) item {
                 Column {
@@ -196,7 +242,7 @@ fun SearchScreen(
                                 label = { Text(categoryLabel(code)) })
                         }
                     }
-                    TextButton(onClick = { author = ""; keyword = ""; from = ""; to = ""; category = null }) { Text("清空筛选") }
+                    TextButton(onClick = { author = ""; keyword = ""; from = ""; to = ""; category = null; intent = null; intentKeyword = "" }) { Text("清空筛选") }
                     Button(onClick = ::submit, modifier = Modifier.fillMaxWidth()) { Text("应用筛选并搜索") }
                 }
             }
@@ -220,6 +266,8 @@ fun SearchScreen(
                 val counts = rows.groupingBy { it.getLong("fragmentId") }.eachCount()
                 item {
                     Text(when {
+                        browsing && rows.isEmpty() -> "没有符合该收藏意图的视频。"
+                        browsing -> "按收藏意图找到 ${rows.size} 条视频" + if (nextBefore != null) "（还有更多）" else ""
                         unified && rows.isEmpty() && partial != null -> "可用来源中暂无匹配结果。"
                         unified && rows.isEmpty() -> "没有找到匹配的时间点，试试缩短描述或放宽筛选。"
                         unified -> "${counts.size} 条视频 · ${rows.size} 个时间点"
@@ -251,9 +299,53 @@ fun SearchScreen(
                 }) { row ->
                     if (unified) EvidenceResult(row, result) else result(row)
                 }
+                if (browsing && nextBefore != null && submitted == request && !loading) item {
+                    TextButton(modifier = Modifier.testTag("intent_more"), onClick = {
+                        cursor = nextBefore
+                        revision++
+                    }) { Text(if (error == null) "加载更多视频" else "重试加载") }
+                }
             }
         }
     }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun IntentFilterDialog(
+    initial: IntentKind?, keyword: String, dismiss: () -> Unit, apply: (IntentKind?, String) -> Unit
+) {
+    var kind by rememberSaveable { mutableStateOf(initial) }
+    var text by rememberSaveable { mutableStateOf(keyword) }
+    val label = if (kind == IntentKind.CUSTOM) text.trim() else ""
+    val length = label.codePointCount(0, label.length)
+    val valid = length <= 80 && label.none { it.isISOControl() } &&
+        (label.isEmpty() || label.any { !it.isWhitespace() && it.category != CharCategory.FORMAT })
+    AlertDialog(onDismissRequest = dismiss, title = { Text("按收藏意图筛选") },
+        text = {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                item {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(selected = kind == null, onClick = { kind = null },
+                            label = { Text("不限") }, modifier = Modifier.testTag("filter_all"))
+                        IntentKind.entries.forEach { option ->
+                            FilterChip(selected = kind == option, onClick = { kind = option },
+                                label = { Text(option.label) }, modifier = Modifier.testTag("filter_${option.name}"))
+                        }
+                    }
+                }
+                if (kind == IntentKind.CUSTOM) item {
+                    OutlinedTextField(text, { text = it }, singleLine = true, isError = !valid,
+                        label = { Text("标签包含（可选）") }, supportingText = { Text("$length / 80") },
+                        modifier = Modifier.fillMaxWidth().testTag("filter_label"))
+                }
+                item { Text("不输入搜索内容时，按意图浏览视频。", style = MaterialTheme.typography.bodySmall) }
+            }
+        }, dismissButton = { TextButton(onClick = dismiss) { Text("取消") } },
+        confirmButton = {
+            Button(onClick = { apply(kind, label) }, enabled = valid,
+                modifier = Modifier.testTag("filter_apply")) { Text("确定") }
+        })
 }
 
 private fun missingChannels(status: JSONObject?): String? {

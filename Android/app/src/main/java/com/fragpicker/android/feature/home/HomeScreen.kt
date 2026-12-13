@@ -39,8 +39,20 @@ fun HomeRoute(api: JsonApi, user: UserProfile, onFeed: () -> Unit, onChat: () ->
     var searching by rememberSaveable(user.id) { mutableStateOf(false) }
     if (searching) {
         SearchScreen(onBack = { searching = false }, search = { endpoint, request ->
-            api.request("POST", endpoint, request)
-        }) { row -> FragmentCard(api, row, onOpen, "search_hit", LocalOpenVideo.current) }
+            if (endpoint.startsWith("/api/v1/collection-intents?")) api.request("GET", endpoint)
+            else api.request("POST", endpoint, request)
+        }) { row ->
+            if (row.has("kind")) {
+                ElevatedCard(onClick = { onOpen(row.getLong("fragmentId")) },
+                    modifier = Modifier.fillMaxWidth().testTag("intent_hit")) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(row.optionalString("title") ?: "未命名视频", style = MaterialTheme.typography.titleMedium)
+                        val kind = com.fragpicker.android.feature.intent.IntentKind.valueOf(row.getString("kind"))
+                        Text(row.optionalString("customLabel") ?: kind.label, color = MaterialTheme.colorScheme.primary)
+                    }
+                }
+            } else FragmentCard(api, row, onOpen, "search_hit", LocalOpenVideo.current)
+        }
         return
     }
     val model: HomeViewModel = viewModel(key = "home", factory = viewModelFactory { initializer { HomeViewModel(api) } })
