@@ -769,3 +769,11 @@ PRACTICE（值得实践）、EXAM（准备考试）、WATCH_LATER（暂时没时
 GET /api/v1/collection-intents 默认列出已分类视频。kind 可筛选预设、CUSTOM 或 NONE，keyword 在自定义标签中做字面包含匹配。
 按视频 ID 倒序，limit 默认 20（1–50），下一页传 before=上页 nextBefore。只访问自己的资料。
 更改意图不修改原备注、不重复投喂、不产生模型任务。
+
+### V24 资源去重与相似性存储
+
+同一用户用不同链接收藏同一资源时允许保留多条。fragment_platform_keys 按平台和区分大小写的资源键查找候选，分集需包含分集号。
+文件比对直接复用 fragment_stored_media 的 SHA-256，仅比较本人 VIDEO，不用封面判定重复。
+fragment_similarities 按较小、较大视频 ID 保存一对记录，双方都必须属于同一用户，删除任意一方级联清理。
+文件相同、平台资源相同与画面、原文、知识相似度分别记录；分数范围 0–1，NULL 表示没有该路证据。
+复用前须核对算法版本和输入摘要，证据只记录定位信息，不复制签名链接。迁移仅建表和索引，不批量分析或删除旧收藏。

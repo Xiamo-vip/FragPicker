@@ -38,7 +38,7 @@ class DatabaseMigrationTest {
     void migratesEmptyMySqlAndSecondMigrationIsNoOp() {
         assertThat(dataSource.getMaximumPoolSize()).isEqualTo(4);
         assertThat(dataSource.getMinimumIdle()).isZero();
-        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("23");
+        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("24");
         assertThat(flyway.migrate().migrationsExecuted).isZero();
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM information_schema.tables "
                 + "WHERE table_schema = DATABASE() AND table_name IN ('users', 'refresh_tokens')", Integer.class))
@@ -237,6 +237,21 @@ class DatabaseMigrationTest {
                     statement.execute(insert + "(1,1,'CUSTOM','竞赛答辩',NOW())");
                     assertThatThrownBy(() -> statement.execute(insert + "(1,1,'EXAM',NULL,NOW())"))
                             .isInstanceOf(java.sql.SQLIntegrityConstraintViolationException.class);
+                }
+                var v24 = Flyway.configure().dataSource(url, username, password).target("24").load();
+                assertThat(v24.migrate().migrationsExecuted).isEqualTo(1);
+                assertThat(v24.migrate().migrationsExecuted).isZero();
+                try (var connection = java.sql.DriverManager.getConnection(url, username, password);
+                     var statement = connection.createStatement()) {
+                    try (var row = statement.executeQuery("""
+                            SELECT f.note,i.custom_label,(SELECT COUNT(*) FROM fragment_similarities) AS pairs
+                            FROM fragments f JOIN collection_intents i ON i.fragment_id=f.id WHERE f.id=1
+                            """)) {
+                        assertThat(row.next()).isTrue();
+                        assertThat(row.getString("note")).isEqualTo("想记住公式");
+                        assertThat(row.getString("custom_label")).isEqualTo("竞赛答辩");
+                        assertThat(row.getInt("pairs")).isZero();
+                    }
                     statement.execute("DELETE FROM fragments WHERE id=1");
                     try (var row = statement.executeQuery("SELECT COUNT(*) FROM collection_intents")) {
                         assertThat(row.next()).isTrue();
@@ -245,6 +260,51 @@ class DatabaseMigrationTest {
                 }
             } finally { ddl.execute("DROP DATABASE " + schema); }
         }
+    }
+
+    @Test void resourceKeysAndSimilarityPairsEnforceOwnershipOrderingAndCleanup() {
+        var owner = account("PairOwner", "pairowner");
+        var other = account("PairOther", "pairother");
+        users.insert(owner);
+        users.insert(other);
+        long user = owner.getId();
+        long[] ids = new long[5];
+        for (int i = 1; i <= 4; i++) {
+            jdbc.update("""
+                    INSERT INTO fragments(user_id,source_url,source_hash,source_host,business_date,business_zone,created_at)
+                    VALUES (?,?,SHA2(?,256),'b23.tv',CURRENT_DATE,'Asia/Shanghai',NOW())
+                    """, i == 4 ? other.getId() : user, "https://b23.tv/" + i, "sample" + i);
+            ids[i] = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
+        }
+        String key = "INSERT INTO fragment_platform_keys VALUES (?,?,'BILIBILI','BV1GJ411x7h7:1')";
+        jdbc.update(key, user, ids[1]);
+        jdbc.update(key, user, ids[2]);
+        assertThatThrownBy(() -> jdbc.update(key, user, ids[4])).isInstanceOf(org.springframework.dao.DataAccessException.class);
+        String insert = """
+                INSERT INTO fragment_similarities(user_id,lower_id,higher_id,algorithm_version,input_digest,
+                    same_file,transcript_score,evidence,analyzed_at)
+                VALUES (?,?,?,'v1',UNHEX(SHA2('inputs',256)),?,?,?,NOW())
+                """;
+        for (int[] pair : java.util.List.of(new int[]{1,1}, new int[]{2,1}, new int[]{1,4})) {
+            assertThatThrownBy(() -> jdbc.update(insert, user, ids[pair[0]], ids[pair[1]], true, null, "{}"))
+                    .isInstanceOf(org.springframework.dao.DataAccessException.class);
+        }
+        assertThatThrownBy(() -> jdbc.update(insert, other.getId(), ids[1], ids[4], true, null, "{}"))
+                .isInstanceOf(org.springframework.dao.DataAccessException.class);
+        for (Object score : new Object[]{null, -0.1, 1.1}) {
+            assertThatThrownBy(() -> jdbc.update(insert, user, ids[1], ids[2], false, score, "{}"))
+                    .isInstanceOf(org.springframework.dao.DataAccessException.class);
+        }
+        assertThatThrownBy(() -> jdbc.update(insert, user, ids[1], ids[2], true, null, "[]"))
+                .isInstanceOf(org.springframework.dao.DataAccessException.class);
+        jdbc.update(insert, user, ids[1], ids[2], true, null, "{}");
+        jdbc.update(insert, user, ids[2], ids[3], false, 0.86, "{}");
+        assertThatThrownBy(() -> jdbc.update(insert, user, ids[1], ids[2], true, null, "{}"))
+                .isInstanceOf(org.springframework.dao.DuplicateKeyException.class);
+        jdbc.update("DELETE FROM fragments WHERE user_id=? AND id=?", user, ids[2]);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM fragment_similarities WHERE user_id=?", Integer.class, user)).isZero();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM fragment_platform_keys WHERE user_id=?", Integer.class, user)).isOne();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM fragments WHERE user_id=?", Integer.class, user)).isEqualTo(2);
     }
 
     private UserAccount account(String displayName, String normalized) {
