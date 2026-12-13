@@ -42,9 +42,15 @@ public class ChatTurnStore {
         if (user.getTokenVersion() != valid.authVersion()) throw error(HttpStatus.UNAUTHORIZED, "SESSION_INVALID");
         if (result == null || result.answer() == null || result.answer().isBlank() || result.answer().length() > 24000 || result.cards().size() > 15
                 || result.modelRounds() < 1 || result.modelRounds() > 4 || result.toolCalls() < 0 || result.toolCalls() > 3) throw error(HttpStatus.BAD_GATEWAY, "CHAT_OUTPUT_INVALID");
-        var ids = new HashSet<Long>(); int ordinal = 0;
+        record SourceKey(long fragmentId, int chunkOrdinal) {}
+        var ids = new HashSet<SourceKey>();
+        int ordinal = 0;
         for (var card : result.cards()) {
-            if (!ids.add(card.fragmentId()) || turns.source(ticket.userId(), card.fragmentId()) == null) throw error(HttpStatus.CONFLICT, "CHAT_SOURCE_UNAVAILABLE");
+            if (card.match() == null || card.match().chunkOrdinal() < 0)
+                throw error(HttpStatus.BAD_GATEWAY, "CHAT_OUTPUT_INVALID");
+            if (!ids.add(new SourceKey(card.fragmentId(), card.match().chunkOrdinal()))
+                    || turns.source(ticket.userId(), card.fragmentId()) == null)
+                throw error(HttpStatus.CONFLICT, "CHAT_SOURCE_UNAVAILABLE");
             String path = "/api/v1/fragments/" + card.fragmentId() + "/media?kind=";
             if (card.videoMediaPath() != null && !card.videoMediaPath().equals(path + "VIDEO") || card.coverMediaPath() != null && !card.coverMediaPath().equals(path + "COVER")) throw error(HttpStatus.BAD_GATEWAY, "CHAT_OUTPUT_INVALID");
             try {

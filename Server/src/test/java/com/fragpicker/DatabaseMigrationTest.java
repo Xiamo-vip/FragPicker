@@ -38,7 +38,7 @@ class DatabaseMigrationTest {
     void migratesEmptyMySqlAndSecondMigrationIsNoOp() {
         assertThat(dataSource.getMaximumPoolSize()).isEqualTo(4);
         assertThat(dataSource.getMinimumIdle()).isZero();
-        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("21");
+        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("22");
         assertThat(flyway.migrate().migrationsExecuted).isZero();
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM information_schema.tables "
                 + "WHERE table_schema = DATABASE() AND table_name IN ('users', 'refresh_tokens')", Integer.class))
@@ -192,6 +192,26 @@ class DatabaseMigrationTest {
                     assertThat(rows.getLong("end_ms")).isEqualTo(1200);
                     assertThat(rows.getString("answer")).isEqualTo("旧答案");
                     assertThat(rows.next()).isFalse();
+                }
+                try (var connection = java.sql.DriverManager.getConnection(url, username, password);
+                     var statement = connection.createStatement()) {
+                    statement.execute("""
+                        INSERT INTO chat_turn_sources(turn_id,user_id,fragment_id,ordinal,snapshot)
+                        SELECT id,user_id,1,0,JSON_OBJECT('fragmentId',1,'match',JSON_OBJECT('chunkOrdinal',3,'text','旧证据'))
+                        FROM chat_turns WHERE user_id=1
+                        """);
+                }
+                assertThat(Flyway.configure().dataSource(url, username, password).target("22").load()
+                        .migrate().migrationsExecuted).isEqualTo(1);
+                try (var connection = java.sql.DriverManager.getConnection(url, username, password);
+                     var statement = connection.createStatement();
+                     var row = statement.executeQuery("""
+                         SELECT chunk_ordinal,snapshot->>'$.match.text' AS excerpt
+                         FROM chat_turn_sources WHERE user_id=1 AND fragment_id=1 AND ordinal=0
+                         """)) {
+                    assertThat(row.next()).isTrue();
+                    assertThat(row.getInt("chunk_ordinal")).isEqualTo(3);
+                    assertThat(row.getString("excerpt")).isEqualTo("旧证据");
                 }
             } finally { ddl.execute("DROP DATABASE " + schema); }
         }

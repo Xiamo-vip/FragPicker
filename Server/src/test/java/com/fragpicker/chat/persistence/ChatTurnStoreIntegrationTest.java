@@ -48,6 +48,27 @@ class ChatTurnStoreIntegrationTest {
         assertThat(store.fail(ticket, "CHAT_CANCELLED")).isTrue(); assertThat(store.fail(ticket, "CHAT_CANCELLED")).isFalse();
         assertThat(store.begin(owner, session, key, "导数资料").turn().state()).isEqualTo("FAILED"); assertThat(store.begin(owner, session, UUID.randomUUID().toString(), "下一轮").fresh()).isTrue();
     }
+    @Test void sameVideoKeepsDistinctCitationsInAnswerOrderAndDeletesAllSnapshots() {
+        long user = owner(), session = session(user);
+        var first = card(user);
+        var second = new SearchResponse.Hit(first.fragmentId(), first.title(), first.author(), first.businessDate(),
+                first.summary(), first.categories(), first.videoMediaPath(), null, .6, .6, false,
+                new SearchResponse.Match(7, "TRANSCRIPT", 3, 5000L, 8500L, "用差商计算"));
+        var ticket = store.begin(user, session, UUID.randomUUID().toString(), "比较两段").turn();
+        code(() -> store.complete(ticket, result("重复", List.of(first, first))), "CHAT_SOURCE_UNAVAILABLE");
+        assertThat(store.get(user, session, ticket.id()).cards()).isEmpty();
+        assertThat(store.complete(ticket, result("先计算，再回看定义", List.of(second, first)))).isTrue();
+        assertThat(store.get(user, session, ticket.id()).cards()).containsExactly(second, first);
+        assertThat(jdbc.queryForList("SELECT chunk_ordinal FROM chat_turn_sources WHERE turn_id=? ORDER BY ordinal",
+                Integer.class, ticket.id())).containsExactly(7, 0);
+        assertThatThrownBy(() -> jdbc.update("""
+                INSERT INTO chat_turn_sources(turn_id,user_id,fragment_id,ordinal,snapshot)
+                SELECT turn_id,user_id,fragment_id,2,snapshot FROM chat_turn_sources WHERE turn_id=? AND ordinal=0
+                """, ticket.id())).isInstanceOf(org.springframework.dao.DuplicateKeyException.class);
+        jdbc.update("DELETE FROM fragments WHERE id=? AND user_id=?", first.fragmentId(), user);
+        assertThat(store.get(user, session, ticket.id()).cards()).isEmpty();
+    }
+
     @Test void completesAnswerAndOwnedCardAtomicallyAndRoundTripsWithoutLeaseSecrets() {
         long owner = owner(), session = session(owner); var legacy = card(owner);
         var card = new SearchResponse.Hit(legacy.fragmentId(), legacy.title(), legacy.author(), legacy.businessDate(), legacy.summary(), legacy.categories(),
