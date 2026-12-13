@@ -58,6 +58,7 @@ fragpicker:
   knowledge:
     discovery:
       enabled: ${DISCOVERY_WORKER_ENABLED:true}
+      on-first-index: ${DISCOVERY_ON_FIRST_INDEX:true}
       poll-delay: ${DISCOVERY_POLL_DELAY:500ms}
     search:
       max-chunks: ${SEARCH_MAX_CHUNKS:100000}

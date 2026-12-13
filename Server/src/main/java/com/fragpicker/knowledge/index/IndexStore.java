@@ -11,13 +11,17 @@ import java.util.*;
 @Service
 @Profile("database")
 public class IndexStore {
+    public record FirstIndex(long owner, long fragmentId) {}
+    private final org.springframework.context.ApplicationEventPublisher events;
     private final IndexMapper jobs;
     private final FragmentRecordMapper fragments;
     private final IndexProperties properties;
     private final com.fragpicker.digest.DigestChangeMapper digestOwners;
     private final com.fragpicker.digest.DigestScheduleStore digestChanges;
     public IndexStore(IndexMapper jobs, FragmentRecordMapper fragments, IndexProperties properties,
-                      com.fragpicker.digest.DigestChangeMapper digestOwners, com.fragpicker.digest.DigestScheduleStore digestChanges) {
+                      com.fragpicker.digest.DigestChangeMapper digestOwners, com.fragpicker.digest.DigestScheduleStore digestChanges,
+                      org.springframework.context.ApplicationEventPublisher events) {
+        this.events = events;
         properties.validate(); this.jobs = jobs; this.fragments = fragments; this.properties = properties;
         this.digestOwners=digestOwners; this.digestChanges=digestChanges;
     }
@@ -71,14 +75,16 @@ public class IndexStore {
         if (jobs.lockValid(lease) == null) return false;
         if (chunks == null || chunks.isEmpty() || chunks.size() > properties.maxChunks() || chunks.stream().anyMatch(Objects::isNull))
             throw new IllegalArgumentException("Invalid index chunk collection");
-        jobs.deleteIndex(lease);
+        boolean firstIndex = jobs.deleteIndex(lease) == 0;
         if (jobs.insertIndex(lease, LocalEmbeddingService.MODEL_ID, UnicodeChunker.VERSION, chunks.size()) != 1) throw new IllegalStateException("Cannot save index manifest");
         for (int i = 0; i < chunks.size(); i += 64) {
             var batch = chunks.subList(i, Math.min(i + 64, chunks.size()));
             if (jobs.insertChunks(lease, i, batch) != batch.size()) throw new IllegalStateException("Incomplete index batch");
         }
         finish(lease.jobId(), lease.fragmentId(), lease.userId(), "READY", null, 0);
-        digestChanges.changedForFragment(lease.userId(),lease.fragmentId()); return true;
+        digestChanges.changedForFragment(lease.userId(), lease.fragmentId());
+        if (firstIndex) events.publishEvent(new FirstIndex(lease.userId(), lease.fragmentId()));
+        return true;
     }
     @Transactional
     public boolean fail(IndexLease lease, String error, boolean retryable) {
