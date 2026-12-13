@@ -188,6 +188,60 @@ class FragmentMediaIntegrationTest {
                 new HttpEntity<>(headers(token)), JsonNode.class);
     }
 
+    @Test void frameNotesAlignEvidenceWithoutBorrowingCaptionsNeighboursOrOtherOwners() {
+        var user = login();
+        var stranger = login();
+        long id = submit(user.token());
+        jdbc.update("""
+            INSERT INTO visual_jobs (user_id,fragment_id,source_sha256,status,due_at,created_at,updated_at)
+            VALUES (?,?,REPEAT('a',64),'READY',NOW(),NOW(),NOW())
+            """, user.id(), id);
+        String screen = "标题\n1. 点击数据选项卡\n  =SUM(A1:A9)\nprint(12345)\n\n未识别";
+        for (long at : new long[]{0, 1000, 2000, 3000}) {
+            jdbc.update("""
+                INSERT INTO fragment_visual_frames
+                (fragment_id,user_id,at_ms,dhash,bucket,object_key,sha256,size_bytes,ocr_status,ocr_text,ocr_evidence,
+                 caption_status,caption_text,caption_model)
+                VALUES (?,?,?,REPEAT('a',64),'test-bucket','fixture',REPEAT('b',64),64,'OK',?,JSON_OBJECT(),
+                        'OK','点击不存在的菜单','test')
+                """, id, user.id(), at, at == 3000 ? "标题" : screen);
+        }
+        jdbc.update("""
+            INSERT INTO fragment_sentences(fragment_id,user_id,ordinal,paragraph_id,sentence_id,start_ms,end_ms,content)
+            VALUES (?,?,0,'p',0,0,1000,'第一句'),(?,?,1,'p',1,1000,2000,REPEAT('新',801)),
+                   (?,?,2,'p',2,900,1500,'重叠旧句')
+            """, id, user.id(), id, user.id(), id, user.id());
+        jdbc.update("""
+            INSERT INTO fragment_key_points(fragment_id,user_id,ordinal,sentence_id,start_ms,end_ms,content)
+            VALUES (?,?,0,0,0,2000,'计算合计')
+            """, id, user.id());
+        assertThat(visual(stranger.token(), id, "?includeNotes=true&userId=" + user.id()).getStatusCode())
+                .isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(visual(user.token(), id, "").getBody().at("/frames/0").hasNonNull("studyNote")).isFalse();
+        var first = visual(user.token(), id, "?includeNotes=true&limit=1");
+        assertThat(first.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(first.getBody().path("nextAfterMs").asLong(-1)).isZero();
+        var note = first.getBody().at("/frames/0/studyNote");
+        assertThat(note.at("/cues/0/sourceKind").asText()).isEqualTo("KEY_POINT");
+        assertThat(note.at("/cues/1/text").asText()).isEqualTo("第一句");
+        assertThat(note.at("/snippets/0/kind").asText()).isEqualTo("ACTION");
+        assertThat(note.at("/snippets/1/kind").asText()).isEqualTo("FORMULA");
+        assertThat(note.at("/snippets/1/text").asText()).isEqualTo("  =SUM(A1:A9)");
+        assertThat(note.at("/snippets/2/line").asInt()).isEqualTo(4);
+        assertThat(note.at("/snippets/2/kind").asText()).isEqualTo("CODE");
+        assertThat(note.toString()).doesNotContain("不存在的菜单");
+        var more = visual(user.token(), id, "?includeNotes=true&afterMs=0").getBody().path("frames");
+        var cue = more.at("/0/studyNote/cues/1");
+        assertThat(cue.path("sourceKind").asText()).isEqualTo("TRANSCRIPT");
+        assertThat(cue.path("ordinal").asInt()).isEqualTo(1);
+        assertThat(cue.path("startMs").asLong()).isEqualTo(1000);
+        assertThat(cue.path("truncated").asBoolean()).isTrue();
+        assertThat(cue.path("text").asText()).isEqualTo("新".repeat(800));
+        assertThat(more.at("/1/studyNote/cues")).isEmpty();
+        assertThat(more.at("/1/studyNote/snippets")).hasSize(3);
+        assertThat(more.get(2).hasNonNull("studyNote")).isFalse();
+    }
+
     @Test void visualPagesAreOwnerScopedAndSurviveMissingImageSignatures() {
         var owner = login();
         var stranger = login();

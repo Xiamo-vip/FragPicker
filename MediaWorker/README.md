@@ -94,3 +94,11 @@ Java 开启 VISUAL_CLIENT_ENABLED、VISUAL_SEMANTIC_ENABLED 后，登录用户�
 描述是模型推断，可能遗漏细节或产生误判，不能当作画面原文、语音转写或操作事实。模型缺失、损坏或单帧推理失败不删除 JPEG、OCR 及 CLIP 结果。配置 MEDIA_CAPTION_DIR 后设置 RUN_CAPTION_TESTS=1 并执行 python -m unittest test_caption，验证无文字短片的颜色描述与错误降级。此测试不代表真实业务准确率。
 
 Java 使用 VISUAL_CAPTION_LIMIT（0–8，默认 0）决定每次任务请求的描述数。V21 只在已有帧表中新增字段，旧记录默认 NOT_REQUESTED，不批量处理。GET /api/v1/visual/{id} 返回每帧可选的 caption，含 status、model、text、sourceKind=MODEL_INFERENCE。仅 OK 含文本，OCR 仍保存在独立字段。描述缺失时任务标记 PARTIAL，优先保留 OCR 与图像向量错误原因。描述不作为语音、OCR 或自动完成无解说视频的依据。
+
+### 关键帧图文笔记
+
+登录后请求 Java 服务 `GET /api/v1/visual/{id}?includeNotes=true&limit=6&afterMs=-1`。
+默认关闭；开启时每页仅追加一次批量查询。每帧的 `studyNote.cues` 分别返回同期知识要点（KEY_POINT）和转写（TRANSCRIPT）。
+时间按毫秒左闭右开，重叠时优先开始最晚、序号最小的记录。摘录超过 800 字时截断并标记 truncated。
+`snippets` 按 OCR 原文顺序最多保留六条疑似操作提示、公式或代码，行号从 1 开始，保留缩进，跳过超过 512 字符的行。
+这些分类来自文本规则，不保证识别正确。缺少依据时不生成笔记，不以模型画面描述补写原文。

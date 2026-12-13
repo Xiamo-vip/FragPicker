@@ -4,6 +4,8 @@ import com.fragpicker.auth.CurrentUser;
 import com.fragpicker.common.api.ApiException;
 import com.fragpicker.integration.oss.*;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Profile;
@@ -18,7 +20,8 @@ public class VisualController {
     public record Caption(String status, String model, String text, String sourceKind) {
         @Override public String toString() { return "Caption[status=" + status + "]"; }
     }
-    public record Frame(long atMs, String ocrStatus, String ocrText, SignedMediaUrl image, Caption caption) {
+    public record Frame(long atMs, String ocrStatus, String ocrText, SignedMediaUrl image, Caption caption,
+                        FrameStudyNote studyNote) {
         @Override public String toString() { return "Frame[atMs=" + atMs + "]"; }
     }
     public record Page(long fragmentId, String status, String errorCode, boolean canProcess,
@@ -40,15 +43,22 @@ public class VisualController {
     @GetMapping
     public ResponseEntity<Page> get(@AuthenticationPrincipal CurrentUser user, @PathVariable long id,
                                     @RequestParam(defaultValue = "-1") long afterMs,
-                                    @RequestParam(defaultValue = "10") int limit) {
+                                    @RequestParam(defaultValue = "10") int limit,
+                                    @RequestParam(defaultValue = "false") boolean includeNotes) {
         if (afterMs < -1 || limit < 1 || limit > 20)
             throw new ApiException(HttpStatus.BAD_REQUEST, "VISUAL_PAGE_INVALID", "请检查时间游标和每页数量");
         long owner = user.id();
         var state = owned(owner, id);
         var rows = read.frames(owner, id, afterMs, limit + 1);
-        var frames = rows.stream().limit(limit).map(row -> new Frame(row.atMs(), row.ocrStatus(),
+        var visible = rows.stream().limit(limit).toList();
+        Map<Long, List<FrameStudyNote.Cue>> cues = includeNotes && !visible.isEmpty()
+                ? read.cues(owner, id, visible.stream().map(VisualReadMapper.Row::atMs).toList()).stream()
+                    .collect(Collectors.groupingBy(FrameStudyNote.Cue::atMs))
+                : Map.of();
+        var frames = visible.stream().map(row -> new Frame(row.atMs(), row.ocrStatus(),
                 row.ocrText(), sign(owner, id, row), "NOT_REQUESTED".equals(row.captionStatus()) ? null
-                        : new Caption(row.captionStatus(), row.captionModel(), row.captionText(), "MODEL_INFERENCE"))).toList();
+                        : new Caption(row.captionStatus(), row.captionModel(), row.captionText(), "MODEL_INFERENCE"),
+                includeNotes ? FrameStudyNote.extract(row.ocrText(), cues.getOrDefault(row.atMs(), List.of())) : null)).toList();
         Long next = rows.size() > limit ? rows.get(limit - 1).atMs() : null;
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new Page(id, state.status(),
                 state.errorCode(), enabled && state.videoStored(), frames, next));
