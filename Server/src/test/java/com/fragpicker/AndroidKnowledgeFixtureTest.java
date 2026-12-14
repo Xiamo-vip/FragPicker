@@ -83,6 +83,12 @@ class AndroidKnowledgeFixtureTest {
         }
         digest(owner,fragment,"今天学习了导数与瞬时变化率，先理解极限，再练习求导。");
         digest(foreign,foreignFragment,"其他人的秘密每日总结");
+        if ("1".equals(System.getenv("ANDROID_DISCOVERY_FIXTURE"))) {
+            long second = source(owner, "另一位老师讲导数");
+            jdbc.update("UPDATE fragment_stored_media SET sha256=REPEAT('d',64) WHERE fragment_id=? AND kind='VIDEO'", second);
+            jdbc.update("UPDATE visual_jobs SET source_sha256=REPEAT('d',64) WHERE fragment_id=?", second);
+            assertThat(worker.runOnce()).isTrue();
+        }
     }
     private void digest(long owner,long fragment,String summary) {
         var day=jdbc.queryForObject("SELECT business_date FROM fragments WHERE id=?",java.time.LocalDate.class,fragment);

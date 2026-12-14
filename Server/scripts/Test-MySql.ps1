@@ -62,6 +62,10 @@ try {
     $env:DB_TEST_USERNAME = 'root'
     $env:DB_TEST_PASSWORD = $testPassword
     $env:JWT_SIGNING_KEY = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
+    if ($AndroidTestClass -eq 'com.fragpicker.android.DiscoveryDeviceIntegrationTest') {
+        if (-not $AndroidKnowledgeFixture) { throw 'DiscoveryDeviceIntegrationTest requires AndroidKnowledgeFixture' }
+        $env:ANDROID_DISCOVERY_FIXTURE = '1'
+    }
     $env:ANDROID_KNOWLEDGE_FIXTURE = if ($AndroidKnowledgeFixture) { 'true' } else { 'false' }
     $env:ANDROID_RETRY_FIXTURE = if ($AndroidRetryFixture) { 'true' } else { 'false' }
     $env:ANDROID_PREVIEW_FIXTURE = if ($AndroidPreviewFixture) { 'true' } else { 'false' }

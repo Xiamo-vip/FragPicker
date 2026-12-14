@@ -33,6 +33,12 @@ import kotlinx.coroutines.launch
 @Composable
 fun DetailRoute(api: JsonApi, target: VideoDestination, onBack: () -> Unit, onDeleted: () -> Unit = onBack) {
     val id = target.fragmentId
+    var discovery by rememberSaveable(api.userId, id) { mutableStateOf(false) }
+    val openVideo = com.fragpicker.android.core.ui.LocalOpenVideo.current
+    if (discovery) com.fragpicker.android.feature.similarity.DiscoveryPanel(
+        id, { method, path -> api.request(method, path) }, { discovery = false },
+        { reference -> discovery = false; openVideo(VideoDestination(reference)) }
+    )
     val store = remember(id, api.userId) { ViewModelStore() }
     val owner = remember(store) { object : ViewModelStoreOwner { override val viewModelStore = store } }
     DisposableEffect(store) { onDispose { store.clear() } }
@@ -48,7 +54,7 @@ fun DetailRoute(api: JsonApi, target: VideoDestination, onBack: () -> Unit, onDe
     var replay by rememberSaveable(id) { mutableIntStateOf(-1) }
     var clipStart by rememberSaveable(id) { mutableStateOf(target.startMs) }
     var clipEnd by rememberSaveable(id) { mutableStateOf(target.endMs) }
-    val list = androidx.compose.foundation.lazy.rememberLazyListState()
+    val list = key(id) { androidx.compose.foundation.lazy.rememberLazyListState() }
     val scope = rememberCoroutineScope()
     var section by rememberSaveable(id) { mutableIntStateOf(0) }
     val timeline = if (section == 4) {
@@ -87,7 +93,12 @@ fun DetailRoute(api: JsonApi, target: VideoDestination, onBack: () -> Unit, onDe
                         Text("${content.optionalString("author") ?: content.optString("sourceHost")} · ${content.optString("businessDate")}",
                             style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        IntentPanel(intent)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            IntentPanel(intent)
+                            TextButton(onClick = { discovery = true }, modifier = Modifier.testTag("discovery_entry")) {
+                                Text("相似视频")
+                            }
+                        }
                         FilledTonalButton(onClick = { runCatching { uriHandler.openUri(content.getString("sourceUrl")) } },
                             modifier = Modifier.fillMaxWidth().testTag("detail_source")) {
                             Icon(Icons.AutoMirrored.Rounded.OpenInNew, null); Spacer(Modifier.width(8.dp)); Text("打开原始视频")
