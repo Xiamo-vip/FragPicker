@@ -145,6 +145,23 @@ public class SearchService {
         return present(scope, top, scanned, deadline);
     }
 
+    /** Rehydrate exact timed citations with the same owner and index checks as search. */
+    public Map<Integer, SearchResponse.Hit> evidenceCards(long owner, long id, List<Integer> ordinals) {
+        if (owner < 1 || id < 1 || ordinals.size() > 3) throw invalid();
+        if (ordinals.isEmpty()) return Map.of();
+        long deadline = System.nanoTime() + properties.timeout().toNanos();
+        var scope = new SearchScope(owner, "", null, null, null, null, null, 3);
+        var keys = ordinals.stream().distinct().map(n -> new HybridIndex.Key(id, n)).toList();
+        var rows = data.evidence(scope, LocalEmbeddingService.MODEL_ID, UnicodeChunker.VERSION, keys);
+        if (rows.isEmpty()) return Map.of();
+        var top = new PriorityQueue<List<Ranked>>(Comparator.comparing(List::getFirst, ORDER));
+        top.add(rows.stream().map(row -> new Ranked(row, 0, 0, false)).toList());
+        var cards = new HashMap<Integer, SearchResponse.Hit>();
+        for (var hit : present(scope, top, rows.size(), deadline).items())
+            cards.put(hit.match().chunkOrdinal(), hit);
+        return cards;
+    }
+
     private SearchResponse present(SearchScope scope, PriorityQueue<List<Ranked>> top, int scanned, long deadline) {
         var result = new ArrayList<SearchResponse.Hit>();
         for (var group : top.stream().sorted(top.comparator().reversed()).toList()) {

@@ -18,10 +18,15 @@ class HistorySearchToolTest {
     private final ObjectMapper json = new ObjectMapper().findAndRegisterModules();
     private SearchService search;
     private HistoryToolFactory factory;
+    private final com.fragpicker.knowledge.similarity.SimilarKnowledgeReader reader =
+            mock(com.fragpicker.knowledge.similarity.SimilarKnowledgeReader.class);
     private com.fragpicker.digest.DigestReadService digests;
-    @BeforeEach void setup() { search = mock(SearchService.class); digests=mock(com.fragpicker.digest.DigestReadService.class); factory = new HistoryToolFactory(search, json, digests); when(search.search(anyLong(), any())).thenReturn(new SearchResponse(List.of(), 0)); }
+    @BeforeEach void setup() { search = mock(SearchService.class); digests=mock(com.fragpicker.digest.DigestReadService.class); factory = new HistoryToolFactory(search, json, digests, reader); when(search.search(anyLong(), any())).thenReturn(new SearchResponse(List.of(), 0)); }
     @Test void registersOnlyReadOnlyArgumentsAndBindsOwnerOutsideModelSchema() {
-        var tool = factory.bind(new CurrentUser(9L)); var specs = tool.specifications(); assertThat(specs).hasSize(3);
+        var tool = factory.bind(new CurrentUser(9L)); var specs = tool.specifications(); assertThat(specs).hasSize(4);
+        var similar = specs.stream().filter(s -> s.name().equals("findSimilarKnowledge")).findFirst().orElseThrow();
+        assertThat(similar.parameters().properties().keySet()).containsExactlyInAnyOrder("fragmentId", "referenceId");
+        assertThat(similar.parameters().required()).containsExactly("fragmentId");
         var segments = specs.stream().filter(s -> s.name().equals(HistorySearchTool.SEGMENTS_NAME)).findFirst().orElseThrow();
         assertThat(segments.parameters().properties().keySet()).containsExactlyInAnyOrder("query", "fromDate", "toDate", "category", "author", "keyword");
         assertThat(segments.parameters().required()).containsExactly("query");
@@ -40,6 +45,22 @@ class HistorySearchToolTest {
         var unknown = ToolExecutionRequest.builder().name("runSql").arguments("{}").build(); assertThat(json.readTree(factory.bind(new CurrentUser(9L)).execute(unknown)).path("errorCode").asText()).isEqualTo("UNKNOWN_TOOL");
         verifyNoInteractions(search);
     }
+    @Test void similarityRejectsInjectedOwnerCoercionsInvalidPairsAndSharesTurnBudget() {
+        for (String args : List.of("{}", "{\"fragmentId\":2,\"userId\":9}", "{\"fragmentId\":1.5}",
+                "{\"fragmentId\":\"2\"}", "{\"fragmentId\":2,\"referenceId\":2}", "{\"fragmentId\":0}",
+                "{\"fragmentId\":2,\"referenceId\":9223372036854775808}", "{\"fragmentId\":2,\"fragmentId\":3}")) {
+            var tool = factory.bind(new CurrentUser(9L));
+            var call = ToolExecutionRequest.builder().name("findSimilarKnowledge").arguments(args).build();
+            assertThat(tool.execute(call)).contains("INVALID_TOOL_ARGUMENTS");
+            assertThat(tool.calls()).isOne();
+            assertThat(tool.cards()).isEmpty();
+        }
+        var tool = factory.bind(new CurrentUser(9L));
+        for (int i = 0; i < 3; i++) tool.execute(call("{\"query\":\"导数\"}"));
+        assertThat(tool.findSimilarKnowledge(2, null)).contains("TOOL_LIMIT_REACHED");
+        verifyNoInteractions(reader);
+    }
+
     @Test void rejectsModelSelectedOwnerForTimedSearch() {
         var tool = factory.bind(new CurrentUser(9L));
         var call = ToolExecutionRequest.builder().name(HistorySearchTool.SEGMENTS_NAME)

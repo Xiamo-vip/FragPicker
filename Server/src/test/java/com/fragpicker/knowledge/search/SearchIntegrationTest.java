@@ -478,7 +478,7 @@ class SearchIntegrationTest {
         assertThat(discovery.get(owner.id(), id, null, 0, 20).items()).hasSize(1);
     }
 
-    @Test void discoveryFindsContentAcrossDifferentLinksAndSkipsUnrelatedVideos() {
+    @Test void discoveryFindsContentAcrossDifferentLinksAndSkipsUnrelatedVideos() throws Exception {
         var owner = login();
         int number = 0;
         long current = 0;
@@ -499,6 +499,39 @@ class SearchIntegrationTest {
         assertThat(done.items().getFirst().author()).isEqualTo("作者1");
         assertThat(done.items().getFirst().knowledgeScore()).isGreaterThan(.99);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM fragment_similarities WHERE user_id=?", Integer.class, owner.id())).isOne();
+        long ref = done.items().getFirst().fragmentId();
+        var tool = tools.bind(new com.fragpicker.auth.CurrentUser(owner.id()));
+        var list = dev.langchain4j.agent.tool.ToolExecutionRequest.builder().name("findSimilarKnowledge")
+                .arguments("{\"fragmentId\":" + current + "}").build();
+        var page = json.readTree(tool.execute(list));
+        assertThat(page.path("scanStatus").asText()).isEqualTo("COMPLETE");
+        assertThat(page.at("/items/0/fragmentId").asLong()).isEqualTo(ref);
+        assertThat(tool.cards()).isEmpty();
+        var compare = dev.langchain4j.agent.tool.ToolExecutionRequest.builder().name("findSimilarKnowledge")
+                .arguments("{\"fragmentId\":" + current + ",\"referenceId\":" + ref + "}").build();
+        jdbc.update("DELETE FROM fragment_similarities WHERE user_id=?", owner.id());
+        var answer = tool.execute(compare);
+        assertThat(answer).doesNotContain("media?", "embedding", "烘焙", "sha256");
+        var result = json.readTree(answer);
+        assertThat(result.at("/items/0/status").asText()).as(answer).isEqualTo("IDENTICAL");
+        for (String side : List.of("current", "reference")) {
+            var quote = result.at("/items/0/" + side);
+            var card = tool.resolve(quote.path("citation").asText());
+            assertThat(card.fragmentId()).isEqualTo(side.equals("current") ? current : ref);
+            assertThat(card.match().text()).isEqualTo("导数是函数在某一点的变化率");
+            assertThat(card.match().startMs()).isEqualTo(1000L);
+        }
+        var other = login();
+        var foreign = pending(other, "私有摘要", "其他课程", "他人", "LEARNING");
+        assertThat(tool.findSimilarKnowledge(current, foreign.fragmentId()))
+                .contains("FRAGMENT_NOT_FOUND").doesNotContain("私有摘要");
+        assertThat(tool.cards()).hasSize(2);
+        var outsider = tools.bind(new com.fragpicker.auth.CurrentUser(other.id()));
+        assertThat(outsider.execute(list)).contains("FRAGMENT_NOT_FOUND");
+        assertThat(outsider.execute(compare)).contains("FRAGMENT_NOT_FOUND");
+        assertThat(outsider.cards()).isEmpty();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM fragment_similarities WHERE user_id=?", Integer.class, owner.id())).isZero();
+        assertThat(discovery.get(owner.id(), current, null, 0, 5).generation()).isEqualTo(done.generation());
     }
 
     private SubmissionResponse pending(Account owner, String summary, String title, String author, String category) {
