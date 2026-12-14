@@ -38,7 +38,7 @@ class DatabaseMigrationTest {
     void migratesEmptyMySqlAndSecondMigrationIsNoOp() {
         assertThat(dataSource.getMaximumPoolSize()).isEqualTo(4);
         assertThat(dataSource.getMinimumIdle()).isZero();
-        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("25");
+        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("26");
         assertThat(flyway.migrate().migrationsExecuted).isZero();
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM information_schema.tables "
                 + "WHERE table_schema = DATABASE() AND table_name IN ('users', 'refresh_tokens')", Integer.class))
@@ -244,6 +244,9 @@ class DatabaseMigrationTest {
                 var v25 = Flyway.configure().dataSource(url, username, password).target("25").load();
                 assertThat(v25.migrate().migrationsExecuted).isEqualTo(1);
                 assertThat(v25.migrate().migrationsExecuted).isZero();
+                var v26 = Flyway.configure().dataSource(url, username, password).target("26").load();
+                assertThat(v26.migrate().migrationsExecuted).isOne();
+                assertThat(v26.migrate().migrationsExecuted).isZero();
                 try (var connection = java.sql.DriverManager.getConnection(url, username, password);
                      var statement = connection.createStatement()) {
                     try (var row = statement.executeQuery("""
@@ -333,6 +336,73 @@ class DatabaseMigrationTest {
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM fragment_similarities WHERE user_id=?", Integer.class, user)).isZero();
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM fragment_platform_keys WHERE user_id=?", Integer.class, user)).isOne();
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM fragments WHERE user_id=?", Integer.class, user)).isEqualTo(2);
+    }
+
+    @Test void graphRequiresOwnedChunkEvidenceForBothEndpointsAndCleansOnlyDeletedEvidence() {
+        var owner = account("GraphOwner", "graphowner");
+        var other = account("GraphOther", "graphother");
+        users.insert(owner);
+        users.insert(other);
+        long user = owner.getId(), foreign = other.getId();
+        var integrity = org.springframework.dao.DataIntegrityViolationException.class;
+        String node = "INSERT INTO knowledge_concepts(user_id,display_name) VALUES(?,?)";
+        String alias = "INSERT INTO concept_aliases(user_id,name_key,concept_id) VALUES(?,?,?)";
+        long[] ids = new long[3];
+        for (int i = 0; i < 3; i++) {
+            long account = i == 2 ? foreign : user;
+            String name = i == 1 ? "变化率" : "导数";
+            jdbc.update(node, account, name);
+            ids[i] = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
+            jdbc.update(alias, account, name, ids[i]);
+        }
+        jdbc.update(alias, user, "derivative", ids[0]);
+        assertThatThrownBy(() -> jdbc.update(alias, user, "derivative", ids[1])).isInstanceOf(DuplicateKeyException.class);
+        assertThatThrownBy(() -> jdbc.update(alias, user, "外部", ids[2])).isInstanceOf(integrity);
+        jdbc.update("""
+            INSERT INTO fragments(user_id,source_url,source_hash,source_host,business_date,business_zone,created_at)
+            VALUES (?,'https://example.org/math',REPEAT('b',64),'example.org',CURDATE(),'Asia/Shanghai',NOW())
+            """, user);
+        long video = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
+        jdbc.update("""
+            INSERT INTO fragment_indexes(fragment_id,user_id,model_id,chunker_version,dimensions,chunk_count,indexed_at)
+            VALUES (?,?,'test','v1',512,2,NOW())
+            """, video, user);
+        String link = "INSERT INTO segment_concepts(user_id,fragment_id,chunk_ordinal,concept_id,origin) VALUES(?,?,?,?,'KEYWORD')";
+        String edge = """
+            INSERT INTO concept_relations(user_id,fragment_id,chunk_ordinal,source_id,target_id,relation_kind,origin)
+            VALUES (?,?,?,?,?,?,'LOCAL')
+            """;
+        for (int n = 0; n < 2; n++) {
+            jdbc.update("""
+                INSERT INTO fragment_index_chunks(fragment_id,user_id,ordinal,source_kind,start_ms,end_ms,content,embedding)
+                VALUES (?,?,?,'TRANSCRIPT',0,1000,'导数表示变化率',REPEAT('x',2048))
+                """, video, user, n);
+            jdbc.update(link, user, video, n, ids[0]);
+            int ordinal = n;
+            assertThatThrownBy(() -> jdbc.update(edge, user, video, ordinal, ids[0], ids[1], "RELATED_TO"))
+                    .isInstanceOf(integrity);
+            jdbc.update(link, user, video, n, ids[1]);
+            jdbc.update(edge, user, video, n, ids[0], ids[1], "RELATED_TO");
+        }
+        assertThatThrownBy(() -> jdbc.update(link, user, video, 2, ids[0])).isInstanceOf(integrity);
+        assertThatThrownBy(() -> jdbc.update(link, user, video, 0, ids[2])).isInstanceOf(integrity);
+        assertThatThrownBy(() -> jdbc.update(link, foreign, video, 0, ids[2])).isInstanceOf(integrity);
+        assertThatThrownBy(() -> jdbc.update(edge, user, video, 0, ids[0], ids[1], "RELATED_TO"))
+                .isInstanceOf(DuplicateKeyException.class);
+        assertThatThrownBy(() -> jdbc.update(edge, user, video, 0, ids[1], ids[0], "RELATED_TO"))
+                .isInstanceOf(org.springframework.dao.DataAccessException.class);
+        assertThatThrownBy(() -> jdbc.update(edge, user, video, 0, ids[1], ids[1], "PART_OF"))
+                .isInstanceOf(org.springframework.dao.DataAccessException.class);
+        jdbc.update(edge, user, video, 0, ids[1], ids[0], "PREREQUISITE");
+        jdbc.update("DELETE FROM fragment_index_chunks WHERE fragment_id=? AND ordinal=0", video);
+        String count = "SELECT COUNT(*) FROM concept_relations WHERE user_id=?";
+        assertThat(jdbc.queryForObject(count, Integer.class, user)).isOne();
+        jdbc.update("DELETE FROM fragments WHERE id=?", video);
+        assertThat(jdbc.queryForObject(count, Integer.class, user)).isZero();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM segment_concepts WHERE user_id=?", Integer.class, user)).isZero();
+        jdbc.update("DELETE FROM users WHERE id=?", user);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM concept_aliases WHERE user_id=?", Integer.class, user)).isZero();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM concept_aliases WHERE user_id=?", Integer.class, foreign)).isOne();
     }
 
     private UserAccount account(String displayName, String normalized) {
