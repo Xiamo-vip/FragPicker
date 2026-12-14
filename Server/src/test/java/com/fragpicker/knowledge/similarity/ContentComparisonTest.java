@@ -20,6 +20,40 @@ class ContentComparisonTest {
         return new Chunk(ordinal, "TRANSCRIPT", 1000L*ordinal, 1000L*(ordinal+1), text, VectorCodec.encode(v), 1);
     }
 
+    @Test void extractsLiteralExamplesAndConditionsEvenWithPerfectCosine() {
+        String common = "缓存能减少查询次数";
+        var old = profile(1, "", List.of(chunk(0, common, 0)));
+        String text = common + "。如果库存变化频繁，应缩短有效期。例如：商品列表缓存。";
+        var now = profile(2, "", List.of(chunk(0, text, 0)));
+        var pair = ContentComparison.compare(now, old).passages().getFirst();
+        assertThat(pair.status()).isEqualTo("CHECK_DIFFERENCES");
+        assertThat(pair.differences()).extracting(PassageDelta::kind)
+                .containsExactlyInAnyOrder(PassageDelta.Kind.EXAMPLE, PassageDelta.Kind.CONDITION);
+        for (var hint : pair.differences()) assertThat(text).contains(hint.quote());
+        assertThat(ContentComparison.compare(old, now).passages().getFirst().differences()).isEmpty();
+    }
+
+    @Test void ignoresMovedExamplesAndDeduplicatesWidthVariantsAcrossSampledEvidence() {
+        var old = profile(1, "", List.of(chunk(0, "预热烤箱", 0),
+                new Chunk(1, "OCR", 500, 500, "例如：法棍", new byte[1], 2)));
+        var now = profile(2, "", List.of(chunk(0, "例如:法棍。烤箱设置为１８０度。烤箱设置为180度", 0)));
+        var result = ContentComparison.compare(now, old);
+        assertThat(result.invalidVectors()).isTrue();
+        assertThat(result.passages().getFirst().differences())
+                .containsExactly(new PassageDelta(PassageDelta.Kind.VALUE, "烤箱设置为１８０度"));
+    }
+
+    @Test void flagsPolarityAndDecimalChangesWithoutCallingThemContradictions() {
+        var old = profile(1, "", List.of(chunk(0, "支持批量查询。等待2.5秒", 0)));
+        var now = profile(2, "", List.of(chunk(0, "不支持批量查询。等待2.6秒", 0)));
+        var pair = ContentComparison.compare(now, old).passages().getFirst();
+        assertThat(pair.differences()).containsExactlyInAnyOrder(
+                new PassageDelta(PassageDelta.Kind.POLARITY, "不支持批量查询"),
+                new PassageDelta(PassageDelta.Kind.VALUE, "等待2.6秒"));
+        assertThat(pair.differences().toString()).doesNotContain("批量查询");
+        assertThat(ContentComparison.compare(old, old).passages().getFirst().differences()).isEmpty();
+    }
+
     @Test void flatOrRepeatedFramesAndTinyTranscriptsAreNotProof() {
         var a = profile(1, "大家好", List.of(), "0", "f");
         assertThat(ContentComparison.compare(a,a).relation()).isEqualTo("INSUFFICIENT");

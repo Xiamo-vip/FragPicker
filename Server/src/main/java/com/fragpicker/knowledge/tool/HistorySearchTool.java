@@ -111,6 +111,7 @@ public class HistorySearchTool {
             for (var evidence : pair.evidence()) {
                 var row = new LinkedHashMap<String, Object>();
                 row.put("status", evidence.status());
+                row.put("differences", evidence.differences());
                 for (var hit : List.of(evidence.current(), evidence.reference())) {
                     var match = hit.match();
                     String marker = "[资料" + hit.fragmentId() + "#" + match.chunkOrdinal() + "]";

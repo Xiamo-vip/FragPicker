@@ -375,6 +375,33 @@ class SearchIntegrationTest {
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM fragment_similarities WHERE user_id=?", Integer.class, owner.id())).isOne();
     }
 
+    @Test void extractsCaseAndConditionThroughHttpAndReadOnlyChatWithRealBge() throws Exception {
+        var owner = login();
+        String base = "缓存可以减少重复查询数据库的次数";
+        String added = "。如果商品库存经常变化，应该缩短缓存时间。例如：商品列表缓存。";
+        var a = pending(owner, "缓存", "基础", "甲", "LEARNING");
+        var b = pending(owner, "缓存", "进阶", "乙", "LEARNING");
+        for (var video : List.of(a, b)) {
+            String text = video.fragmentId() == a.fragmentId() ? base : base + added;
+            knowledge.insertSentence(video.fragmentId(), owner.id(), 0,
+                    new TingwuResult.Sentence("0","0",0,1000,2000,text));
+            assertThat(new IndexWorker(indexes, model).runOnce()).isTrue();
+        }
+        var response = compare(owner, b.fragmentId(), a.fragmentId()).getBody();
+        var hints = response.at("/passages/0/differences");
+        assertThat(hints).hasSize(2);
+        assertThat(hints.get(0).path("kind").asText()).isEqualTo("EXAMPLE");
+        assertThat(hints.get(1).path("kind").asText()).isEqualTo("CONDITION");
+        var tool = tools.bind(new com.fragpicker.auth.CurrentUser(owner.id()));
+        var answer = json.readTree(tool.findSimilarKnowledge(b.fragmentId(), a.fragmentId()));
+        assertThat(answer.at("/items/0/differences")).isEqualTo(hints);
+        var card = tool.resolve(answer.at("/items/0/current/citation").asText());
+        for (var hint : hints) assertThat(card.match().text()).contains(hint.path("quote").asText());
+        assertThat(compare(owner, a.fragmentId(), b.fragmentId()).getBody().at("/passages/0/differences")).isEmpty();
+        assertThat(jdbc.queryForObject("SELECT evidence FROM fragment_similarities WHERE user_id=?", String.class, owner.id()))
+                .doesNotContain("商品列表", "库存");
+    }
+
     @Test void comparesAcrossLongTimelinesAndInvalidatesMissingVectors() {
         var owner = login();
         var a = pending(owner, "旧视频", "基础", "甲", "LEARNING");

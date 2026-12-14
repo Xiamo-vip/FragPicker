@@ -27,7 +27,8 @@ public final class ContentComparison {
         Passage(Chunk c) { this(c.ordinal, c.kind, c.startMs, c.endMs, c.content); }
         @Override public String toString() { return "Passage[" + ordinal + "]"; }
     }
-    public record Alignment(Passage current, Passage reference, double cosine, String status) {}
+    public record Alignment(Passage current, Passage reference, double cosine, String status,
+                            List<PassageDelta> differences) {}
     public record FramePair(long currentMs, long referenceMs, int distance) {}
     public record Result(String version, long fragmentId, long referenceId, String relation, boolean sameFile,
                          boolean samePlatformResource, Double frameScore, Double transcriptScore, Double knowledgeScore,
@@ -53,6 +54,8 @@ public final class ContentComparison {
         List<Alignment> passages = new ArrayList<>();
         Double semantic = null;
         if (!first.isEmpty() && !second.isEmpty()) {
+            // Also check other reference passages, even those with unreadable embeddings.
+            var known = PassageDelta.known(b.chunks);
             double[] reverse = new double[second.size()];
             double sum = 0;
             for (var point : first) {
@@ -71,7 +74,9 @@ public final class ContentComparison {
                 // Even very close embeddings may disagree about a number, negation or condition.
                 String status = point.chunk.content.strip().equals(previous.content.strip()) ? "IDENTICAL"
                         : score >= .80 ? "CHECK_DIFFERENCES" : "POSSIBLE_ADDITION";
-                passages.add(new Alignment(new Passage(point.chunk), new Passage(previous), score, status));
+                var differences = status.equals("IDENTICAL") ? List.<PassageDelta>of()
+                        : PassageDelta.extract(point.chunk.content, previous.content, known, score >= .80);
+                passages.add(new Alignment(new Passage(point.chunk), new Passage(previous), score, status, differences));
             }
             semantic = (sum / first.size() + Arrays.stream(reverse).average().orElseThrow()) / 2;
         }

@@ -26,9 +26,18 @@ public class SimilarKnowledgeReader {
         return discovery.get(owner, id, null, 0, 5);
     }
 
-    public record Evidence(String status, Hit current, Hit reference) {}
+    public record Evidence(String status, Hit current, Hit reference, List<PassageDelta> differences) {}
     public record Pair(String relation, boolean sampled, boolean invalidVectors, int total,
                        int possibleAdditions, List<Evidence> evidence) {}
+
+    private static int priority(ContentComparison.Alignment pair) {
+        if (pair.differences().stream().anyMatch(h -> h.kind() != PassageDelta.Kind.DETAIL)) return 0;
+        return switch (pair.status()) {
+            case "POSSIBLE_ADDITION" -> 1;
+            case "CHECK_DIFFERENCES" -> 2;
+            default -> 3;
+        };
+    }
 
     public Pair compare(long owner, long id, long ref) {
         if (id <= 0 || ref <= 0 || id == ref) throw new IllegalArgumentException();
@@ -36,18 +45,14 @@ public class SimilarKnowledgeReader {
         var passages = result.passages();
         int additions = (int) passages.stream().filter(p -> p.status().equals("POSSIBLE_ADDITION")).count();
         var selected = passages.stream()
-                .sorted(Comparator.comparingInt(p -> switch (p.status()) {
-                    case "POSSIBLE_ADDITION" -> 0;
-                    case "CHECK_DIFFERENCES" -> 1;
-                    default -> 2;
-                })).limit(3).toList();
+                .sorted(Comparator.comparingInt(SimilarKnowledgeReader::priority)).limit(3).toList();
         var current = search.evidenceCards(owner, id, selected.stream().map(p -> p.current().ordinal()).toList());
         var reference = search.evidenceCards(owner, ref, selected.stream().map(p -> p.reference().ordinal()).toList());
         var evidence = new ArrayList<Evidence>();
         for (var p : selected) {
             var a = current.get(p.current().ordinal());
             var b = reference.get(p.reference().ordinal());
-            if (a != null && b != null) evidence.add(new Evidence(p.status(), a, b));
+            if (a != null && b != null) evidence.add(new Evidence(p.status(), a, b, p.differences()));
         }
         return new Pair(result.relation(), result.sampled(), result.invalidVectors(), passages.size(), additions,
                 List.copyOf(evidence));
