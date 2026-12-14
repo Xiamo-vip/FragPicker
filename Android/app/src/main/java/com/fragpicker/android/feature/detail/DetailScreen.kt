@@ -35,10 +35,7 @@ fun DetailRoute(api: JsonApi, target: VideoDestination, onBack: () -> Unit, onDe
     val id = target.fragmentId
     var discovery by rememberSaveable(api.userId, id) { mutableStateOf(false) }
     val openVideo = com.fragpicker.android.core.ui.LocalOpenVideo.current
-    if (discovery) com.fragpicker.android.feature.similarity.DiscoveryPanel(
-        id, { method, path -> api.request(method, path) }, { discovery = false },
-        { reference -> discovery = false; openVideo(VideoDestination(reference)) }
-    )
+    var match by rememberSaveable(id) { mutableStateOf(target) }
     val store = remember(id, api.userId) { ViewModelStore() }
     val owner = remember(store) { object : ViewModelStoreOwner { override val viewModelStore = store } }
     DisposableEffect(store) { onDispose { store.clear() } }
@@ -73,6 +70,21 @@ fun DetailRoute(api: JsonApi, target: VideoDestination, onBack: () -> Unit, onDe
     }
     val uriHandler = LocalUriHandler.current
     fun jump(time: Long) { seekMs = time; seekVersion++; if (state.videoUrl == null) model.play() }
+    if (discovery) com.fragpicker.android.feature.similarity.DiscoveryPanel(
+        id, { method, path -> api.request(method, path) }, { discovery = false },
+        { reference -> discovery = false; openVideo(VideoDestination(reference)) },
+        play = { next ->
+            discovery = false
+            if (next.fragmentId != id) openVideo(next) else {
+                match = next
+                clipStart = next.startMs
+                clipEnd = next.endMs
+                jump(next.startMs ?: 0L)
+                replay = seekVersion
+                scope.launch { list.scrollToItem(0) }
+            }
+        }
+    )
     Scaffold(containerColor = androidx.compose.ui.graphics.Color.Transparent, topBar = { TopAppBar(title = { Text("内容详情") }, navigationIcon = {
         IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "返回") }
     }, actions = {
@@ -136,11 +148,11 @@ fun DetailRoute(api: JsonApi, target: VideoDestination, onBack: () -> Unit, onDe
                             }
                         }
                 }
-                target.highlightText?.let { text ->
+                match.highlightText?.let { text ->
                     item {
                         Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.secondaryContainer) {
                             Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                                Text("命中片段 · " + timestamp(target.startMs ?: 0), style = MaterialTheme.typography.labelLarge)
+                                Text("命中片段 · " + timestamp(match.startMs ?: 0), style = MaterialTheme.typography.labelLarge)
                                 SelectionContainer { Text(text) }
                             }
                         }

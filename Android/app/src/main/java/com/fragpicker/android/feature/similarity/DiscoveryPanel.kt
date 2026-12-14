@@ -5,6 +5,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.fragpicker.android.core.ui.VideoDestination
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -91,10 +93,17 @@ internal class DiscoveryState(
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun DiscoveryPanel(
-    id: Long, request: suspend (String, String) -> JSONObject, close: () -> Unit, open: (Long) -> Unit
+    id: Long, request: suspend (String, String) -> JSONObject, close: () -> Unit, open: (Long) -> Unit,
+    play: (VideoDestination) -> Unit = { open(it.fragmentId) }
 ) {
     val state = remember(id) { DiscoveryState(id, request) }
     val scope = rememberCoroutineScope()
+    var comparing by rememberSaveable(id) { mutableStateOf<Long?>(null) }
+    comparing?.let { ref ->
+        val title = state.rows.firstOrNull { it.getLong("fragmentId") == ref }?.optionalString("title")
+        ComparisonPanel(id, ref, title, request, { comparing = null }, play)
+        return
+    }
     val lifecycle = LocalLifecycleOwner.current
     LaunchedEffect(state, lifecycle) {
         lifecycle.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -158,8 +167,13 @@ internal fun DiscoveryPanel(
                                 Text(row.optionalString("title") ?: "未命名视频", style = MaterialTheme.typography.titleMedium)
                                 row.optionalString("author")?.let { Text(it) }
                                 scores(row).takeIf { it.isNotEmpty() }?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-                                TextButton(onClick = { open(ref) }, modifier = Modifier.testTag("discovery_open_$ref")) {
-                                    Text("查看原片")
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Button(onClick = { comparing = ref }, modifier = Modifier.testTag("discovery_compare_$ref")) {
+                                        Text("对比知识")
+                                    }
+                                    TextButton(onClick = { open(ref) }, modifier = Modifier.testTag("discovery_open_$ref")) {
+                                        Text("查看原片")
+                                    }
                                 }
                             }
                         }

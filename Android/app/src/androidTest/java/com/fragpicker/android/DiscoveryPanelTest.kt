@@ -1,6 +1,7 @@
 package com.fragpicker.android
 
 import androidx.compose.ui.test.*
+import com.fragpicker.android.core.ui.VideoDestination
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.platform.app.InstrumentationRegistry
@@ -114,7 +115,67 @@ class DiscoveryDeviceIntegrationTest {
         ui.onNodeWithText("已检查 1 条 · 开始时 1 条").assertExists()
         ui.onNodeWithText("其他人的秘密数学课程").assertDoesNotExist()
         ui.onNodeWithText("内容相似").assertExists()
-        ui.onNodeWithText("查看原片").performScrollTo().performClick()
+        ui.onNodeWithText("对比知识").performScrollTo().performClick()
+        waitFor(hasTestTag("compare_filter_0"))
+        ui.onNodeWithTag("compare_list").performScrollToNode(hasText("原文相同"))
+        ui.onNodeWithTag("compare_filter_1").performClick()
+        ui.onNodeWithText("已比对片段中没有明显新增内容。").assertExists()
+        ui.onNodeWithTag("compare_filter_0").performClick()
+        ui.onNodeWithTag("compare_list").performScrollToNode(hasTestTag("compare_play_0_1"))
+        ui.onNodeWithTag("compare_play_0_1").performClick()
         waitFor(hasText(other) and hasAnyAncestor(hasTestTag("detail_page")))
+    }
+}
+
+class ComparisonPanelTest {
+    @get:Rule val ui = createComposeRule()
+
+    private fun response() = JSONObject("""
+        {"fragmentId":9,"referenceId":7,"relation":"RELATED_KNOWLEDGE","sampled":true,
+         "invalidVectors":false,"framePairs":[{"currentMs":80,"referenceMs":120}],
+         "passages":[
+         {"status":"IDENTICAL",
+          "current":{"startMs":0,"endMs":100,"kind":"TRANSCRIPT","text":"相同"},
+          "reference":{"startMs":70,"endMs":100,"kind":"TRANSCRIPT","text":"相同"}},
+         {"status":"POSSIBLE_ADDITION",
+          "current":{"startMs":400,"endMs":400,"kind":"OCR","text":"新增公式"},
+          "reference":{"startMs":0,"endMs":200,"kind":"TRANSCRIPT","text":"旧讲义"}}]}
+    """)
+
+    private fun tap(tag: String) {
+        ui.onNodeWithTag("compare_list").performScrollToNode(hasTestTag(tag))
+        ui.onNodeWithTag(tag).performClick()
+    }
+
+    @Test fun filtersEvidenceAndRoutesBothVideos() {
+        val played = mutableListOf<VideoDestination>()
+        ui.setContent {
+            ComparisonPanel(9, 7, null, { method, path ->
+                assertEquals("POST", method)
+                assertEquals("/api/v1/similarities/9/compare/7", path)
+                response()
+            }, {}, { played.add(it) })
+        }
+        ui.onNodeWithText("长视频已抽样", substring = true).assertExists()
+        tap("compare_filter_1")
+        ui.onNodeWithText("原文相同").assertDoesNotExist()
+        tap("compare_play_0_0")
+        tap("compare_play_0_1")
+        tap("compare_filter_2")
+        tap("compare_play_0_1")
+        assertEquals(listOf(VideoDestination(9, 400, null, "新增公式"),
+            VideoDestination(7, 0, 200, "旧讲义"), VideoDestination(7, 120)), played)
+    }
+
+    @Test fun rejectsDifferentReferenceAndRetries() {
+        var calls = 0
+        ui.setContent {
+            ComparisonPanel(9, 7, null, { _, _ ->
+                if (++calls == 1) response().put("referenceId", 8) else response()
+            }, {}, {})
+        }
+        ui.onNodeWithTag("compare_filter_0").assertDoesNotExist()
+        tap("compare_retry")
+        ui.onNodeWithTag("compare_filter_0").assertExists()
     }
 }
