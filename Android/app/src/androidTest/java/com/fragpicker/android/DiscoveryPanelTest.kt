@@ -157,6 +157,7 @@ class ComparisonPanelTest {
             }, {}, { played.add(it) })
         }
         ui.onNodeWithText("长视频已抽样", substring = true).assertExists()
+        ui.onNodeWithTag("compare_filter_3").assertDoesNotExist()
         tap("compare_filter_1")
         ui.onNodeWithText("原文相同").assertDoesNotExist()
         tap("compare_play_0_0")
@@ -165,6 +166,30 @@ class ComparisonPanelTest {
         tap("compare_play_0_1")
         assertEquals(listOf(VideoDestination(9, 400, null, "新增公式"),
             VideoDestination(7, 0, 200, "旧讲义"), VideoDestination(7, 120)), played)
+    }
+
+    @Test fun showsOnlyVerbatimDifferencesAndRetainsOriginalTiming() {
+        val data = response()
+        val source = "如果更新频繁，缩短缓存时间。例如商品列表。"
+        val row = data.getJSONArray("passages").getJSONObject(1)
+        row.put("status", "CHECK_DIFFERENCES")
+        row.getJSONObject("current").put("text", source)
+        row.put("differences", JSONArray("""
+            [{"kind":"CONDITION","quote":"如果更新频繁"},
+             {"kind":"EXAMPLE","quote":"例如商品列表"},
+             {"kind":"VALUE","quote":"不存在的数字"}]
+        """))
+        var played: VideoDestination? = null
+        ui.setContent { ComparisonPanel(9, 7, null, { _, _ -> data }, {}, { played = it }) }
+        tap("compare_filter_3")
+        ui.onNodeWithText("原文相同").assertDoesNotExist()
+        ui.onNodeWithText("请核对：适用条件、示例").assertExists()
+        ui.onNodeWithText("不存在的数字").assertDoesNotExist()
+        ui.onNodeWithText(source).assertExists()
+        tap("compare_play_0_0")
+        assertEquals(VideoDestination(9, 400, null, source), played)
+        tap("compare_play_0_1")
+        assertEquals(VideoDestination(7, 0, 200, "旧讲义"), played)
     }
 
     @Test fun rejectsDifferentReferenceAndRetries() {
