@@ -612,6 +612,52 @@ class SearchIntegrationTest {
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM concept_relations WHERE user_id=?", Integer.class, owner.id())).isEqualTo(4);
     }
 
+    private ResponseEntity<JsonNode> graphGet(Account owner,String path) {
+        var headers=new HttpHeaders();
+        headers.setBearerAuth(owner.token());
+        return http.exchange(path,HttpMethod.GET,new HttpEntity<>(headers),JsonNode.class);
+    }
+
+    @Test void graphHttpIsBoundedOwnedAndEvidenceBacked() {
+        var owner=login(); var other=login();
+        var item=pending(owner,"工具","课程","甲","TECHNOLOGY");
+        ready(item,2,"API HTTP SQL");
+        var secret=pending(other,"私有","秘密","乙","TECHNOLOGY");
+        ready(secret,1,"API HTTP SQL");
+        var page=graphGet(owner,"/api/v1/concepts?query=api");
+        assertThat(page.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(page.getHeaders().getCacheControl()).isEqualTo("no-store");
+        long focus=page.getBody().at("/items/0/id").asLong();
+        assertThat(focus).isPositive();
+        assertThat(page.getBody().path("items")).hasSize(1);
+        var small=graphGet(owner,"/api/v1/concepts?limit=1").getBody();
+        long after=small.path("nextAfter").asLong();
+        assertThat(after).isPositive();
+        assertThat(graphGet(owner,"/api/v1/concepts?after="+after).getBody().path("items")).hasSize(2);
+        var local=graphGet(owner,"/api/v1/graph/"+focus+"?limit=1").getBody();
+        assertThat(local.path("nodes")).hasSize(2);
+        assertThat(local.path("edges")).hasSize(1);
+        assertThat(local.path("truncated").asBoolean()).isTrue();
+        var edge=local.at("/edges/0");
+        assertThat(edge.path("evidenceCount").asInt()).isEqualTo(2);
+        String path="/api/v1/graph/evidence?source="+edge.path("sourceId").asLong()
+                +"&target="+edge.path("targetId").asLong()+"&kind=RELATED_TO&limit=1";
+        var evidence=graphGet(owner,path).getBody();
+        assertThat(evidence.path("truncated").asBoolean()).isTrue();
+        assertThat(evidence.at("/items/0/fragmentId").asLong()).isEqualTo(item.fragmentId());
+        assertThat(evidence.at("/items/0/text").asText()).isEqualTo("API HTTP SQL");
+        assertThat(evidence.at("/items/0/startMs").asLong()).isEqualTo(1000);
+        assertThat(graphGet(other,"/api/v1/graph/"+focus).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(graphGet(other,path).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        for(String bad:List.of("/api/v1/concepts?limit=51","/api/v1/concepts?after=-1",
+                "/api/v1/graph/"+focus+"?limit=0",path.replace("RELATED_TO","UNKNOWN")))
+            assertThat(graphGet(owner,bad).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        graphDeletes.delete(owner.id(),item.fragmentId());
+        assertThat(graphGet(owner,"/api/v1/graph/"+focus).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(graphGet(owner,"/api/v1/concepts").getBody().path("items")).isEmpty();
+        assertThat(graphGet(other,"/api/v1/concepts").getBody().path("items")).hasSize(3);
+    }
+
     private SubmissionResponse pending(Account owner, String summary, String title, String author, String category) {
         var item = submissions.submit(owner.id(), UUID.randomUUID().toString(), new SubmissionRequest("https://b23.tv/" + UUID.randomUUID() + "/", null));
         jdbc.update("UPDATE ingestion_jobs SET stage = 'INDEX_PENDING' WHERE id = ?", item.jobId()); jdbc.update("UPDATE fragments SET status = 'INDEX_PENDING' WHERE id = ?", item.fragmentId());
