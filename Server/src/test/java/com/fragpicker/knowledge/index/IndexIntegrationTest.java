@@ -177,7 +177,7 @@ class IndexIntegrationTest {
     }
     @Test void rejectsOversizedInputWithoutInferenceOrSilentTruncationAndBoundsFailures() {
         var large = pending("学".repeat(10000));
-        var limited = new IndexStore(indexes, mock(FragmentRecordMapper.class), new IndexProperties(false, java.time.Duration.ofSeconds(2), java.time.Duration.ofMinutes(10), 3, java.time.Duration.ofSeconds(10), 16), mock(com.fragpicker.digest.DigestChangeMapper.class), mock(com.fragpicker.digest.DigestScheduleStore.class), mock(org.springframework.context.ApplicationEventPublisher.class));
+        var limited = new IndexStore(indexes, mock(FragmentRecordMapper.class), new IndexProperties(false, java.time.Duration.ofSeconds(2), java.time.Duration.ofMinutes(10), 3, java.time.Duration.ofSeconds(10), 16), mock(com.fragpicker.digest.DigestChangeMapper.class), mock(com.fragpicker.digest.DigestScheduleStore.class), mock(org.springframework.context.ApplicationEventPublisher.class), mock(com.fragpicker.knowledge.graph.ConceptProjection.class));
         var lease = store.claim().orElseThrow(); assertThatThrownBy(() -> limited.chunks(lease)).isInstanceOf(IndexFailure.class);
         store.fail(lease, "INDEX_TOO_LARGE", false); assertThat(stage(large)).isEqualTo("FAILED");
         assertThat(jdbc.queryForObject("SELECT CHAR_LENGTH(summary) FROM fragment_knowledge WHERE fragment_id = ?", Integer.class, large.fragmentId())).isEqualTo(10000);

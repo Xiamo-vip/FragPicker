@@ -56,6 +56,8 @@ fragpicker:
       timeout: ${CHAT_TURN_TIMEOUT:180s}
       max-concurrent: ${CHAT_MAX_CONCURRENT:2}
   knowledge:
+    concepts:
+      on-first-index: ${CONCEPTS_ON_FIRST_INDEX:true}
     discovery:
       enabled: ${DISCOVERY_WORKER_ENABLED:true}
       on-first-index: ${DISCOVERY_ON_FIRST_INDEX:true}

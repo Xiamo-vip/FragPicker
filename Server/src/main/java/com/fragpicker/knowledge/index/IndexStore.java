@@ -2,6 +2,7 @@ package com.fragpicker.knowledge.index;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.fragpicker.ingestion.*;
+import com.fragpicker.knowledge.graph.ConceptProjection;
 import com.fragpicker.knowledge.embedding.LocalEmbeddingService;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
@@ -14,13 +15,15 @@ public class IndexStore {
     public record FirstIndex(long owner, long fragmentId) {}
     private final org.springframework.context.ApplicationEventPublisher events;
     private final IndexMapper jobs;
+    private final ConceptProjection concepts;
     private final FragmentRecordMapper fragments;
     private final IndexProperties properties;
     private final com.fragpicker.digest.DigestChangeMapper digestOwners;
     private final com.fragpicker.digest.DigestScheduleStore digestChanges;
     public IndexStore(IndexMapper jobs, FragmentRecordMapper fragments, IndexProperties properties,
                       com.fragpicker.digest.DigestChangeMapper digestOwners, com.fragpicker.digest.DigestScheduleStore digestChanges,
-                      org.springframework.context.ApplicationEventPublisher events) {
+                      org.springframework.context.ApplicationEventPublisher events, ConceptProjection concepts) {
+        this.concepts = concepts;
         this.events = events;
         properties.validate(); this.jobs = jobs; this.fragments = fragments; this.properties = properties;
         this.digestOwners=digestOwners; this.digestChanges=digestChanges;
@@ -75,6 +78,7 @@ public class IndexStore {
         if (jobs.lockValid(lease) == null) return false;
         if (chunks == null || chunks.isEmpty() || chunks.size() > properties.maxChunks() || chunks.stream().anyMatch(Objects::isNull))
             throw new IllegalArgumentException("Invalid index chunk collection");
+        var previous = concepts.attached(lease.userId(), lease.fragmentId());
         boolean firstIndex = jobs.deleteIndex(lease) == 0;
         if (jobs.insertIndex(lease, LocalEmbeddingService.MODEL_ID, UnicodeChunker.VERSION, chunks.size()) != 1) throw new IllegalStateException("Cannot save index manifest");
         for (int i = 0; i < chunks.size(); i += 64) {
@@ -83,6 +87,7 @@ public class IndexStore {
         }
         finish(lease.jobId(), lease.fragmentId(), lease.userId(), "READY", null, 0);
         digestChanges.changedForFragment(lease.userId(), lease.fragmentId());
+        concepts.project(lease.userId(), lease.fragmentId(), chunks, firstIndex, previous);
         if (firstIndex) events.publishEvent(new FirstIndex(lease.userId(), lease.fragmentId()));
         return true;
     }

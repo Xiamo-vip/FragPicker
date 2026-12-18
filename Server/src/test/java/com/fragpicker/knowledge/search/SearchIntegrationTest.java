@@ -561,6 +561,57 @@ class SearchIntegrationTest {
         assertThat(discovery.get(owner.id(), current, null, 0, 5).generation()).isEqualTo(done.generation());
     }
 
+    @Autowired com.fragpicker.ingestion.deletion.DeletionService graphDeletes;
+
+    @Test void projectsOwnedConceptsWithSharedEvidenceAcrossVideosAndPrunesOnlyLastMention() {
+        var owner = login();
+        var other = login();
+        var first = pending(owner, "摘要独有", "课程", "甲", "TECHNOLOGY");
+        var second = pending(owner, "摘要独有", "课程", "乙", "TECHNOLOGY");
+        var third = pending(other, "摘要独有", "课程", "丙", "TECHNOLOGY");
+        for (var item : List.of(first, second, third)) {
+            jdbc.update("""
+                UPDATE fragment_knowledge SET keywords=JSON_ARRAY('Ｒｅｄｉｓ','redis','缓存','摘要独有','red')
+                WHERE fragment_id=?
+                """, item.fragmentId());
+            ready(item, 1, "Redis 用作缓存");
+        }
+        String nodes = "SELECT COUNT(*) FROM knowledge_concepts WHERE user_id=?";
+        String edges = "SELECT COUNT(*) FROM concept_relations WHERE user_id=? AND relation_kind='RELATED_TO'";
+        assertThat(jdbc.queryForObject(nodes, Integer.class, owner.id())).isEqualTo(2);
+        assertThat(jdbc.queryForObject(edges, Integer.class, owner.id())).isEqualTo(2);
+        assertThat(jdbc.queryForList("SELECT name_key FROM concept_aliases WHERE user_id=?", String.class, owner.id()))
+                .containsExactlyInAnyOrder("redis", "缓存");
+        assertThat(jdbc.queryForObject("SELECT COUNT(DISTINCT concept_id) FROM concept_aliases WHERE name_key='redis' AND user_id IN (?,?)",
+                Integer.class, owner.id(), other.id())).isEqualTo(2);
+        graphDeletes.delete(owner.id(), first.fragmentId());
+        assertThat(jdbc.queryForObject(edges, Integer.class, owner.id())).isOne();
+        assertThat(jdbc.queryForObject(nodes, Integer.class, owner.id())).isEqualTo(2);
+        graphDeletes.delete(owner.id(), second.fragmentId());
+        assertThat(jdbc.queryForObject(nodes, Integer.class, owner.id())).isZero();
+        assertThat(jdbc.queryForObject(edges, Integer.class, other.id())).isOne();
+    }
+
+    @Test void reindexReplacesOcrEvidenceButNeverTreatsSummaryAsProof() {
+        var owner = login();
+        var item = pending(owner, "SQL", "课程", "甲", "TECHNOLOGY");
+        var lease = indexes.claim().orElseThrow();
+        float[] unit = new float[512];
+        unit[0] = 1;
+        byte[] vector = VectorCodec.encode(unit);
+        assertThat(indexes.complete(lease, List.of(
+                new IndexedChunk(new TextChunk("SUMMARY", null, null, null, "SQL"), vector),
+                new IndexedChunk(new TextChunk("OCR", 0, 2000L, 2000L, "《数据结构》与API"), vector)))).isTrue();
+        String names = "SELECT display_name FROM knowledge_concepts WHERE user_id=?";
+        assertThat(jdbc.queryForList(names, String.class, owner.id())).containsExactlyInAnyOrder("数据结构", "API");
+        assertThat(jdbc.queryForObject("SELECT chunk_ordinal FROM concept_relations WHERE user_id=?", Integer.class, owner.id())).isOne();
+        jdbc.update("UPDATE ingestion_jobs SET stage='INDEX_PENDING',next_attempt_at=NOW() WHERE id=?", item.jobId());
+        jdbc.update("UPDATE fragments SET status='INDEX_PENDING' WHERE id=?", item.fragmentId());
+        ready(item, 10, "API 和 HTTP");
+        assertThat(jdbc.queryForList(names, String.class, owner.id())).containsExactlyInAnyOrder("API", "HTTP");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM concept_relations WHERE user_id=?", Integer.class, owner.id())).isEqualTo(4);
+    }
+
     private SubmissionResponse pending(Account owner, String summary, String title, String author, String category) {
         var item = submissions.submit(owner.id(), UUID.randomUUID().toString(), new SubmissionRequest("https://b23.tv/" + UUID.randomUUID() + "/", null));
         jdbc.update("UPDATE ingestion_jobs SET stage = 'INDEX_PENDING' WHERE id = ?", item.jobId()); jdbc.update("UPDATE fragments SET status = 'INDEX_PENDING' WHERE id = ?", item.fragmentId());

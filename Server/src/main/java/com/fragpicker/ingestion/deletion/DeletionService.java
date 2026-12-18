@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fragpicker.common.api.ApiException;
 import com.fragpicker.digest.*;
 import com.fragpicker.ingestion.*;
+import com.fragpicker.knowledge.graph.ConceptProjection;
 import com.fragpicker.ingestion.retry.RetryMapper;
 import com.fragpicker.integration.oss.OssProperties;
 import com.fragpicker.user.UserAccountMapper;
@@ -20,6 +21,7 @@ public class DeletionService {
     private final UserAccountMapper users;
     private final RetryMapper jobs;
     private final DeletionMapper data;
+    private final ConceptProjection concepts;
     private final FragmentRecordMapper fragments;
     private final DigestMapper digests;
     private final DigestScheduleStore changes;
@@ -27,7 +29,8 @@ public class DeletionService {
     private final ObjectMapper json;
     private final Clock clock;
     public DeletionService(UserAccountMapper users,RetryMapper jobs,DeletionMapper data,FragmentRecordMapper fragments,
-        DigestMapper digests,DigestScheduleStore changes,OssProperties oss,ObjectMapper json,Clock clock) {
+        DigestMapper digests,DigestScheduleStore changes,OssProperties oss,ObjectMapper json,Clock clock,ConceptProjection concepts) {
+        this.concepts = concepts;
         this.users=users;this.jobs=jobs;this.data=data;this.fragments=fragments;this.digests=digests;this.changes=changes;this.oss=oss;this.json=json;this.clock=clock;
     }
     @Transactional(isolation=Isolation.READ_COMMITTED)
@@ -56,7 +59,9 @@ public class DeletionService {
         try {
             if (data.insert(owner,fragment,header.getBusinessDate(),json.writeValueAsString(buckets),buckets.isEmpty(),due)!=1) throw new IllegalStateException("Missing deletion record");
         } catch(com.fasterxml.jackson.core.JsonProcessingException failure) { throw new IllegalStateException("Cannot encode cleanup targets"); }
+        var previous = concepts.attached(owner, fragment);
         if (data.removeFragment(owner,fragment)!=1) throw new IllegalStateException("Missing removed fragment");
+        concepts.prune(owner, previous);
         if (digest!=null && data.dayTotal(owner,header.getBusinessDate())==0) data.removeEmptyDigest(owner,digest.id());
         else if (digest!=null) {
             data.clearCheckpoints(owner,digest.id());data.clearSnapshots(owner,digest.id());
