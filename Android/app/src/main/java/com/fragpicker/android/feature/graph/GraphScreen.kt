@@ -1,5 +1,6 @@
 package com.fragpicker.android.feature.graph
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
@@ -46,10 +47,12 @@ internal fun GraphScreen(request: suspend (String) -> JSONObject, close: () -> U
         } catch (cancelled: CancellationException) { throw cancelled }
         catch (failure: Exception) { error = failureMessage(failure) }
     }
+    val navigateBack: () -> Unit = { if (edge != null) edge = null else if (focus != null) focus = null else close() }
+    BackHandler(onBack = navigateBack)
     val displayedFocus = focus
     val displayedEdge = edge
     Scaffold(topBar = { TopAppBar(title = { Text("知识星图") }, navigationIcon = {
-        TextButton(onClick = { if (edge != null) edge = null else if (focus != null) focus = null else close() }) { Text("返回") }
+        TextButton(onClick = navigateBack) { Text("返回") }
     }) }) { padding ->
         LazyColumn(Modifier.fillMaxSize().padding(padding).testTag("graph_list"),
             contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
