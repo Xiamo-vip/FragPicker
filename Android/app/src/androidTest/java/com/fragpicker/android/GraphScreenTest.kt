@@ -177,4 +177,3 @@ class ConceptEditorTest {
         ui.runOnIdle { assertEquals(1,calls) }
     }
 }
-
