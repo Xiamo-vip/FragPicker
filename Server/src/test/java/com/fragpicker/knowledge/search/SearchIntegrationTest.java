@@ -751,6 +751,46 @@ class SearchIntegrationTest {
         assertThat(graphGet(owner,"/api/v1/concepts").getBody().path("items")).isEmpty();
     }
 
+    private ResponseEntity<JsonNode> relationEdit(Account owner,String path,long revision,boolean hidden,String correction,boolean reverse) {
+        var headers=new HttpHeaders();headers.setBearerAuth(owner.token());headers.setContentType(MediaType.APPLICATION_JSON);
+        var body=new java.util.HashMap<String,Object>();
+        body.put("expectedRevision",revision);body.put("hidden",hidden);body.put("correctedKind",correction);body.put("reversed",reverse);
+        return http.exchange(path,HttpMethod.PUT,new HttpEntity<>(body,headers),JsonNode.class);
+    }
+    @Test void relationChoicesHideCorrectRestoreAndSurviveReindexWithOwnedEvidence() {
+        var owner=login();var other=login();
+        var video=pending(owner,"工具","课程","甲","TECHNOLOGY");ready(video,1,"API HTTP");
+        var rows=graphGet(owner,"/api/v1/concepts").getBody().path("items");
+        long a=rows.get(0).path("id").asLong(),b=rows.get(1).path("id").asLong();
+        String path="/api/v1/graph/preferences?source="+a+"&target="+b+"&kind=RELATED_TO";
+        assertThat(graphGet(owner,path).getBody().path("revision").asLong()).isZero();
+        assertThat(relationEdit(other,path,0,true,null,false).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(relationEdit(owner,path,0,false,"PART_OF",true).getStatusCode()).isEqualTo(HttpStatus.OK);
+        var edge=graphGet(owner,"/api/v1/graph/"+a).getBody().at("/edges/0");
+        assertThat(edge.path("sourceId").asLong()).isEqualTo(b);
+        assertThat(edge.path("targetId").asLong()).isEqualTo(a);
+        assertThat(edge.path("kind").asText()).isEqualTo("PART_OF");
+        assertThat(edge.path("originalKind").asText()).isEqualTo("RELATED_TO");
+        assertThat(edge.path("originalSourceId").asLong()).isEqualTo(a);
+        assertThat(edge.path("revision").asLong()).isEqualTo(1);
+        assertThat(graphGet(owner,"/api/v1/graph/evidence?source="+b+"&target="+a+"&kind=PART_OF").getBody().path("items")).hasSize(1);
+        assertThat(relationEdit(owner,path,0,true,null,false).getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(relationEdit(owner,path,1,true,"PART_OF",true).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(graphGet(owner,"/api/v1/graph/"+a).getBody().path("edges")).isEmpty();
+        assertThat(graphGet(owner,"/api/v1/graph/evidence?source="+b+"&target="+a+"&kind=PART_OF").getBody().path("items")).isEmpty();
+        jdbc.update("UPDATE ingestion_jobs SET stage='INDEX_PENDING',next_attempt_at=NOW() WHERE id=?",video.jobId());
+        jdbc.update("UPDATE fragments SET status='INDEX_PENDING' WHERE id=?",video.fragmentId());
+        ready(video,1,"API HTTP");
+        assertThat(graphGet(owner,path).getBody().path("hidden").asBoolean()).isTrue();
+        assertThat(graphGet(owner,"/api/v1/graph/"+a).getBody().path("edges")).isEmpty();
+        assertThat(relationEdit(owner,path,2,false,null,false).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(graphGet(owner,"/api/v1/graph/"+a).getBody().at("/edges/0/kind").asText()).isEqualTo("RELATED_TO");
+        assertThat(relationEdit(owner,path,3,false,null,true).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(relationEdit(owner,path,3,false,"BAD",false).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        graphDeletes.delete(owner.id(),video.fragmentId());
+        assertThat(graphGet(owner,path).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+    }
+
     private SubmissionResponse pending(Account owner, String summary, String title, String author, String category) {
         var item = submissions.submit(owner.id(), UUID.randomUUID().toString(), new SubmissionRequest("https://b23.tv/" + UUID.randomUUID() + "/", null));
         jdbc.update("UPDATE ingestion_jobs SET stage = 'INDEX_PENDING' WHERE id = ?", item.jobId()); jdbc.update("UPDATE fragments SET status = 'INDEX_PENDING' WHERE id = ?", item.fragmentId());

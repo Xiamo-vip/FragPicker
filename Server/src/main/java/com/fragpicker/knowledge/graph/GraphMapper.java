@@ -6,10 +6,22 @@ import org.apache.ibatis.annotations.*;
 @Mapper
 public interface GraphMapper {
     record Node(long id, String name, String kind, long segments) {}
-    record Edge(long sourceId, long targetId, String kind, long evidenceCount) {}
+    record Edge(long sourceId, long targetId, String kind, long evidenceCount, long originalSourceId, long originalTargetId, String originalKind, long revision) {}
     record Evidence(long fragmentId, int ordinal, String sourceKind, long startMs, long endMs, String text) {
         @Override public String toString() { return "GraphEvidence[redacted]"; }
     }
+    String EFFECTIVE = """
+        SELECT r.*,
+          CASE WHEN COALESCE(p.corrected_kind,r.relation_kind) IN ('RELATED_TO','CONTRASTS') THEN LEAST(r.source_id,r.target_id)
+               WHEN COALESCE(p.reversed,0)=1 THEN r.target_id ELSE r.source_id END AS effective_source,
+          CASE WHEN COALESCE(p.corrected_kind,r.relation_kind) IN ('RELATED_TO','CONTRASTS') THEN GREATEST(r.source_id,r.target_id)
+               WHEN COALESCE(p.reversed,0)=1 THEN r.source_id ELSE r.target_id END AS effective_target,
+          COALESCE(p.corrected_kind,r.relation_kind) AS effective_kind,COALESCE(p.revision,0) AS revision
+        FROM concept_relations r LEFT JOIN concept_relation_preferences p ON p.user_id=r.user_id
+          AND p.source_id=r.source_id AND p.target_id=r.target_id AND p.original_kind=r.relation_kind
+        WHERE r.user_id=#{owner} AND COALESCE(p.hidden,0)=0
+        """;
+
     String LIVE = """
         JOIN fragment_indexes i ON i.fragment_id=s.fragment_id AND i.user_id=s.user_id
         JOIN fragments f ON f.id=i.fragment_id AND f.user_id=i.user_id AND f.status='READY'
@@ -38,11 +50,14 @@ public interface GraphMapper {
     List<Node> nodes(@Param("owner") long owner,@Param("query") String query,@Param("after") long after,@Param("limit") int limit);
 
     @Select("""
-        SELECT r.source_id,r.target_id,r.relation_kind AS kind,COUNT(*) AS evidence_count
-        FROM concept_relations r
+        SELECT r.effective_source AS source_id,r.effective_target AS target_id,r.effective_kind AS kind,COUNT(*) AS evidence_count,
+        r.source_id AS original_source_id,r.target_id AS original_target_id,r.relation_kind AS original_kind,r.revision
+        FROM (
+        """ + EFFECTIVE + """
+        ) r
         JOIN fragments f ON f.id=r.fragment_id AND f.user_id=r.user_id AND f.status='READY'
         WHERE r.user_id=#{owner} AND (r.source_id=#{id} OR r.target_id=#{id})
-        GROUP BY r.source_id,r.target_id,r.relation_kind
+        GROUP BY r.source_id,r.target_id,r.relation_kind,r.effective_source,r.effective_target,r.effective_kind,r.revision
         ORDER BY evidence_count DESC,r.source_id,r.target_id,r.relation_kind LIMIT #{limit}
         """)
     @Options(timeout=3)
@@ -50,10 +65,12 @@ public interface GraphMapper {
 
     @Select("""
         SELECT r.fragment_id,c.ordinal,c.source_kind,c.start_ms,c.end_ms,c.content AS text
-        FROM concept_relations r
+        FROM (
+        """ + EFFECTIVE + """
+        ) r
         JOIN fragment_index_chunks c ON c.fragment_id=r.fragment_id AND c.user_id=r.user_id AND c.ordinal=r.chunk_ordinal
         JOIN fragments f ON f.id=c.fragment_id AND f.user_id=c.user_id AND f.status='READY'
-        WHERE r.user_id=#{owner} AND r.source_id=#{source} AND r.target_id=#{target} AND r.relation_kind=#{kind}
+        WHERE r.user_id=#{owner} AND r.effective_source=#{source} AND r.effective_target=#{target} AND r.effective_kind=#{kind}
         AND (c.source_kind='TRANSCRIPT' OR c.source_kind='OCR')
         ORDER BY r.fragment_id,c.ordinal LIMIT #{limit}
         """)
