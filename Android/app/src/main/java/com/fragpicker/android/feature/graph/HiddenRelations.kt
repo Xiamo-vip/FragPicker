@@ -51,7 +51,7 @@ internal fun HiddenRelations(focus:Long,request:suspend(String)->JSONObject,
     LaunchedEffect(focus,retry){fetch(false)}
     Dialog(onDismissRequest=close,properties=DialogProperties(usePlatformDefaultWidth=false)) {
         Scaffold(topBar={TopAppBar(title={Text("已隐藏关系")},navigationIcon={
-            TextButton(onClick=close){Text("返回")}
+            TextButton(onClick=close,modifier=Modifier.testTag("hidden_close")){Text("返回")}
         })}) {padding->
             LazyColumn(Modifier.fillMaxSize().padding(padding).testTag("hidden_list"),
                 contentPadding=PaddingValues(18.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
