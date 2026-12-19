@@ -14,6 +14,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import com.fragpicker.android.core.network.*
 import com.fragpicker.android.core.ui.VideoDestination
@@ -120,41 +124,57 @@ internal fun GraphScreen(request: suspend (String) -> JSONObject, close: () -> U
 }
 
 @Composable
-private fun StarCanvas(nodes: List<JSONObject>, edges: List<JSONObject>, focus: Long, select: (Long) -> Unit) {
+internal fun StarCanvas(nodes: List<JSONObject>, edges: List<JSONObject>, focus: Long, select: (Long) -> Unit) {
     var zoom by remember(focus) { mutableFloatStateOf(1f) }
     var pan by remember(focus) { mutableStateOf(Offset.Zero) }
-    var positions by remember { mutableStateOf(emptyMap<Long, Offset>()) }
+    var bounds by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
+    val positions = remember(nodes, focus, bounds, zoom, pan) {
+        val center = Offset(bounds.width / 2f, bounds.height / 2f) + pan
+        val others = nodes.filter { it.getLong("id") != focus }
+        buildMap {
+            put(focus, center)
+            others.forEachIndexed { index, node ->
+                val angle = 2 * PI * index / maxOf(1, others.size)
+                val radius = minOf(bounds.width, bounds.height) * .36f * zoom
+                put(node.getLong("id"), center + Offset(cos(angle).toFloat(), sin(angle).toFloat()) * radius)
+            }
+        }
+    }
     val ink = MaterialTheme.colorScheme.primary
     val line = MaterialTheme.colorScheme.outline
-    Canvas(Modifier.fillMaxWidth().height(280.dp).testTag("graph_canvas")
-        .pointerInput(focus) { detectTransformGestures { _, delta, scale, _ ->
-            zoom = (zoom * scale).coerceIn(.5f, 3f)
-            pan = Offset((pan.x + delta.x).coerceIn(-size.width.toFloat(), size.width.toFloat()),
-                (pan.y + delta.y).coerceIn(-size.height.toFloat(), size.height.toFloat()))
-        } }
-        .pointerInput(positions) { detectTapGestures { tap ->
-            positions.minByOrNull { (_, point) -> (point - tap).getDistance() }
-                ?.takeIf { (_, point) -> (point - tap).getDistance() < 36.dp.toPx() }
-                ?.let { select(it.key) }
-        } }) {
-        val center = Offset(size.width / 2, size.height / 2) + pan
-        val others = nodes.filter { it.getLong("id") != focus }
-        val points = mutableMapOf(focus to center)
-        others.forEachIndexed { i, node ->
-            val angle = 2 * PI * i / maxOf(1, others.size)
-            val radius = minOf(size.width, size.height) * .36f * zoom
-            points[node.getLong("id")] = center + Offset(cos(angle).toFloat(), sin(angle).toFloat()) * radius
+    Column {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("缩放 ${(zoom * 100).roundToInt()}%", Modifier.weight(1f))
+            TextButton(onClick = { zoom = 1f; pan = Offset.Zero }, modifier = Modifier.testTag("graph_reset")) {
+                Text("重置视图")
+            }
         }
-        positions = points
-        edges.forEach { edge ->
-            val a = points[edge.getLong("sourceId")]
-            val b = points[edge.getLong("targetId")]
-            if (a != null && b != null) drawLine(line.copy(alpha = .45f), a, b,
-                (1 + ln(1 + edge.getDouble("evidenceCount"))).toFloat())
+        Canvas(Modifier.fillMaxWidth().height(280.dp).testTag("graph_canvas")
+            .onSizeChanged { bounds = it }
+            .semantics {
+                contentDescription = "可拖动缩放的知识星图，节点名称和关系可在下方列表访问"
+                stateDescription = "缩放 ${(zoom * 100).roundToInt()}%，偏移 ${pan.x.roundToInt()},${pan.y.roundToInt()}"
+            }
+            .pointerInput(focus) { detectTransformGestures { _, delta, scale, _ ->
+                zoom = (zoom * scale).coerceIn(.5f, 3f)
+                pan = Offset((pan.x + delta.x).coerceIn(-size.width.toFloat(), size.width.toFloat()),
+                    (pan.y + delta.y).coerceIn(-size.height.toFloat(), size.height.toFloat()))
+            } }
+            .pointerInput(positions) { detectTapGestures { tap ->
+                positions.minByOrNull { (_, point) -> (point - tap).getDistance() }
+                    ?.takeIf { (_, point) -> (point - tap).getDistance() < 36.dp.toPx() }
+                    ?.let { select(it.key) }
+            } }) {
+            edges.forEach { edge ->
+                val a = positions[edge.getLong("sourceId")]
+                val b = positions[edge.getLong("targetId")]
+                if (a != null && b != null) drawLine(line.copy(alpha = .45f), a, b,
+                    (1 + ln(1 + edge.getDouble("evidenceCount"))).toFloat())
+            }
+            nodes.forEach { node -> positions[node.getLong("id")]?.let { point ->
+                drawCircle(ink.copy(alpha = .12f), 24.dp.toPx(), point)
+                drawCircle(ink, (6 + ln(1 + node.getDouble("segments"))).toFloat().dp.toPx(), point)
+            } }
         }
-        nodes.forEach { node -> points[node.getLong("id")]?.let { point ->
-            drawCircle(ink.copy(alpha = .12f), 24.dp.toPx(), point)
-            drawCircle(ink, (6 + ln(1 + node.getDouble("segments"))).toFloat().dp.toPx(), point)
-        } }
     }
 }

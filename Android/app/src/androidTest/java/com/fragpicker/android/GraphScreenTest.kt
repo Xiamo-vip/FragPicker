@@ -58,6 +58,38 @@ class GraphScreenTest {
         assertTrue(closed)
         assertTrue(requests>=5)
     }
+    @Test fun canvasDragsPinchesResetsAndSelectsNeighbor() {
+        var selected: Long? = null
+        val nodes=listOf(
+            JSONObject("""{"id":1,"name":"缓存","segments":2}"""),
+            JSONObject("""{"id":2,"name":"API","segments":1}"""))
+        ui.setContent {
+            com.fragpicker.android.feature.graph.StarCanvas(nodes, emptyList(),1,{ selected=it })
+        }
+        val canvas=ui.onNodeWithTag("graph_canvas")
+        fun state()=canvas.fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.StateDescription]
+        val initial=state()
+        canvas.performTouchInput { swipe(center, center + androidx.compose.ui.geometry.Offset(60f,30f),400) }
+        assertNotEquals(initial,state())
+        ui.onNodeWithTag("graph_reset").performClick()
+        assertEquals(initial,state())
+        canvas.performTouchInput {
+            pinch(center + androidx.compose.ui.geometry.Offset(-25f,0f),
+                center + androidx.compose.ui.geometry.Offset(25f,0f),
+                center + androidx.compose.ui.geometry.Offset(-90f,0f),
+                center + androidx.compose.ui.geometry.Offset(90f,0f),600)
+        }
+        assertNotEquals(initial,state())
+        val percent=state().substringAfter("缩放 ").substringBefore("%").toInt()
+        assertTrue(percent in 101..300)
+        ui.onNodeWithTag("graph_reset").performClick()
+        assertEquals(initial,state())
+        canvas.performTouchInput {
+            click(center + androidx.compose.ui.geometry.Offset(minOf(width,height)*.36f,0f))
+        }
+        ui.runOnIdle { assertEquals(2L,selected) }
+    }
+
     @Test fun retriesThenShowsEmptyState() {
         var calls=0
         ui.setContent { GraphScreen({
