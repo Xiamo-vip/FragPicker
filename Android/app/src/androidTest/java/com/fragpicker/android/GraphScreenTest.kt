@@ -204,3 +204,49 @@ class ConceptEditorTest {
         ui.runOnIdle { assertEquals(1,calls) }
     }
 }
+
+class ConceptMergeDialogTest {
+    @get:Rule val ui=createComposeRule()
+    @Test fun excludesSelfAndRequiresExplicitConfirmationWithBothExpectedNames() {
+        var writes=0
+        var result:Long?=null
+        ui.setContent {
+            com.fragpicker.android.feature.graph.ConceptMergeDialog(
+                JSONObject("""{"id":1,"name":"接口"}"""),
+                { JSONObject("""{"items":[{"id":1,"name":"接口"},{"id":2,"name":"API"}]}""") },
+                { method,path,body ->
+                    writes++
+                    assertEquals("POST",method);assertEquals("/api/v1/concepts/1/merge",path)
+                    assertEquals(2,body.getLong("targetId"))
+                    assertEquals("接口",body.getString("expectedSourceName"))
+                    assertEquals("API",body.getString("expectedTargetName"))
+                    JSONObject().put("id",2)
+                }, {}, {result=it})
+        }
+        ui.onNodeWithTag("merge_confirm").assertIsNotEnabled()
+        ui.onNodeWithTag("merge_query").performTextInput("API")
+        ui.onNodeWithTag("merge_search").performClick()
+        ui.onNodeWithTag("merge_target_1").assertDoesNotExist()
+        ui.onNodeWithTag("merge_target_2").performClick()
+        ui.runOnIdle {assertEquals(0,writes)}
+        ui.onNodeWithText("确认：接口 → API").assertExists()
+        ui.onNodeWithTag("merge_confirm").performClick()
+        ui.runOnIdle {assertEquals(1,writes);assertEquals(2L,result)}
+    }
+    @Test fun failureKeepsSelectedTargetAndAllowsRetry() {
+        var count=0
+        ui.setContent {
+            com.fragpicker.android.feature.graph.ConceptMergeDialog(JSONObject("""{"id":1,"name":"接口"}"""),
+                {JSONObject("""{"items":[{"id":2,"name":"API"}]}""")},
+                {_,_,_-> if(++count==1) throw java.io.IOException("offline") else JSONObject().put("id",2)}, {}, {})
+        }
+        ui.onNodeWithTag("merge_query").performTextInput("API")
+        ui.onNodeWithTag("merge_search").performClick()
+        ui.onNodeWithTag("merge_target_2").performClick()
+        ui.onNodeWithTag("merge_confirm").performClick()
+        ui.onNodeWithTag("merge_error").assertExists()
+        ui.onNodeWithText("确认：接口 → API").assertExists()
+        ui.onNodeWithTag("merge_confirm").performClick()
+        ui.runOnIdle {assertEquals(2,count)}
+    }
+}

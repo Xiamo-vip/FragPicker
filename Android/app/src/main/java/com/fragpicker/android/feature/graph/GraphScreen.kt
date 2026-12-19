@@ -30,6 +30,7 @@ import kotlin.math.*
 @Composable
 internal fun GraphScreen(request: suspend (String) -> JSONObject, close: () -> Unit, play: (VideoDestination) -> Unit,
     write: (suspend (String,String,JSONObject) -> JSONObject)? = null) {
+    var merging by remember { mutableStateOf<JSONObject?>(null) }
     var editing by remember { mutableStateOf<JSONObject?>(null) }
     var query by rememberSaveable { mutableStateOf("") }
     var submitted by rememberSaveable { mutableStateOf("") }
@@ -55,6 +56,11 @@ internal fun GraphScreen(request: suspend (String) -> JSONObject, close: () -> U
     }
     editing?.let { node ->
         if (write != null) ConceptEditor(node, write, { editing = null }, { editing = null; retry++ })
+    }
+    merging?.let { source ->
+        if (write != null) ConceptMergeDialog(source, request, write, { merging=null }, { target ->
+            merging=null; focus=target; edge=null; retry++
+        })
     }
     val navigateBack: () -> Unit = { if (edge != null) edge = null else if (focus != null) focus = null else close() }
     BackHandler(onBack = navigateBack)
@@ -109,6 +115,7 @@ internal fun GraphScreen(request: suspend (String) -> JSONObject, close: () -> U
                         if (write != null) {
                             val current = nodes.first { it.getLong("id") == displayedFocus }
                             OutlinedButton(onClick = { editing = current }, modifier = Modifier.testTag("concept_edit")) { Text("纠正此概念") }
+                            OutlinedButton(onClick = { merging = current }, modifier = Modifier.testTag("concept_merge")) { Text("合并此概念") }
                         }
                         Row { Text("简化视图", Modifier.weight(1f)); Switch(simple, { simple = it }) }
                         if (!simple) StarCanvas(nodes, edges, displayedFocus!!, { focus = it })
