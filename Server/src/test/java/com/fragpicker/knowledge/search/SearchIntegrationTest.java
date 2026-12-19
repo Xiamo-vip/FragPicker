@@ -658,6 +658,48 @@ class SearchIntegrationTest {
         assertThat(graphGet(other,"/api/v1/concepts").getBody().path("items")).hasSize(3);
     }
 
+    private ResponseEntity<JsonNode> editConcept(Account owner,long id,Map<String,String> body) {
+        var headers=new HttpHeaders();headers.setBearerAuth(owner.token());headers.setContentType(MediaType.APPLICATION_JSON);
+        return http.exchange("/api/v1/concepts/"+id,HttpMethod.PUT,new HttpEntity<>(body,headers),JsonNode.class);
+    }
+    private ResponseEntity<JsonNode> aliasConcept(Account owner,long id,String name) {
+        var headers=new HttpHeaders();headers.setBearerAuth(owner.token());headers.setContentType(MediaType.APPLICATION_JSON);
+        return http.postForEntity("/api/v1/concepts/"+id+"/aliases",new HttpEntity<>(Map.of("name",name),headers),JsonNode.class);
+    }
+    @Test void correctsConceptsWithOwnedAliasesConflictChecksAndStaleEditProtection() {
+        var owner=login();var stranger=login();
+        var item=pending(owner,"工具","课程","甲","TECHNOLOGY");ready(item,1,"API HTTP");
+        var rows=graphGet(owner,"/api/v1/concepts").getBody().path("items");
+        var api=java.util.stream.StreamSupport.stream(rows.spliterator(),false)
+                .filter(n->n.path("name").asText().equals("API")).findFirst().orElseThrow();
+        long id=api.path("id").asLong();
+        var edit=Map.of("expectedName","API","name","应用接口","kind","TERM");
+        assertThat(editConcept(stranger,id,edit).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        var result=editConcept(owner,id,edit);
+        assertThat(result.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(result.getHeaders().getCacheControl()).isEqualTo("no-store");
+        assertThat(result.getBody().path("name").asText()).isEqualTo("应用接口");
+        assertThat(editConcept(owner,id,edit).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(editConcept(owner,id,Map.of("expectedName","API","name","旧页面改名","kind","TERM")).getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(aliasConcept(stranger,id,"秘密").getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(aliasConcept(owner,id,"Application Interface").getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(aliasConcept(owner,id,"ＡＰＩ").getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(aliasConcept(owner,id,"HTTP").getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(editConcept(owner,id,Map.of("expectedName","应用接口","name","HTTP","kind","TERM")).getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(graphGet(owner,"/api/v1/concepts?query=application").getBody().at("/items/0/id").asLong()).isEqualTo(id);
+        assertThat(graphGet(owner,"/api/v1/concepts?query=api").getBody().at("/items/0/name").asText()).isEqualTo("应用接口");
+        assertThat(graphGet(owner,"/api/v1/graph/"+id).getBody().path("edges")).hasSize(1);
+        for(var bad:List.of(Map.of("expectedName","应用接口","name"," ","kind","TERM"),
+                Map.of("expectedName","应用接口","name","接口","kind","BAD"),
+                Map.of("expectedName","应用接口","name","x".repeat(129),"kind","TERM")))
+            assertThat(editConcept(owner,id,bad).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        jdbc.update("UPDATE ingestion_jobs SET stage='INDEX_PENDING',next_attempt_at=NOW() WHERE id=?",item.jobId());
+        jdbc.update("UPDATE fragments SET status='INDEX_PENDING' WHERE id=?",item.fragmentId());
+        ready(item,1,"API HTTP");
+        assertThat(graphGet(owner,"/api/v1/concepts?query=api").getBody().at("/items/0/id").asLong()).isEqualTo(id);
+        assertThat(graphGet(owner,"/api/v1/concepts?query=api").getBody().at("/items/0/name").asText()).isEqualTo("应用接口");
+    }
+
     private SubmissionResponse pending(Account owner, String summary, String title, String author, String category) {
         var item = submissions.submit(owner.id(), UUID.randomUUID().toString(), new SubmissionRequest("https://b23.tv/" + UUID.randomUUID() + "/", null));
         jdbc.update("UPDATE ingestion_jobs SET stage = 'INDEX_PENDING' WHERE id = ?", item.jobId()); jdbc.update("UPDATE fragments SET status = 'INDEX_PENDING' WHERE id = ?", item.fragmentId());
