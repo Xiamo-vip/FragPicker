@@ -38,7 +38,7 @@ class DatabaseMigrationTest {
     void migratesEmptyMySqlAndSecondMigrationIsNoOp() {
         assertThat(dataSource.getMaximumPoolSize()).isEqualTo(4);
         assertThat(dataSource.getMinimumIdle()).isZero();
-        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("26");
+        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("27");
         assertThat(flyway.migrate().migrationsExecuted).isZero();
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM information_schema.tables "
                 + "WHERE table_schema = DATABASE() AND table_name IN ('users', 'refresh_tokens')", Integer.class))
@@ -247,6 +247,9 @@ class DatabaseMigrationTest {
                 var v26 = Flyway.configure().dataSource(url, username, password).target("26").load();
                 assertThat(v26.migrate().migrationsExecuted).isOne();
                 assertThat(v26.migrate().migrationsExecuted).isZero();
+                var v27 = Flyway.configure().dataSource(url, username, password).target("27").load();
+                assertThat(v27.migrate().migrationsExecuted).isOne();
+                assertThat(v27.migrate().migrationsExecuted).isZero();
                 try (var connection = java.sql.DriverManager.getConnection(url, username, password);
                      var statement = connection.createStatement()) {
                     try (var row = statement.executeQuery("""
@@ -403,6 +406,40 @@ class DatabaseMigrationTest {
         jdbc.update("DELETE FROM users WHERE id=?", user);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM concept_aliases WHERE user_id=?", Integer.class, user)).isZero();
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM concept_aliases WHERE user_id=?", Integer.class, foreign)).isOne();
+    }
+
+    @Test void relationPreferencesEnforceOwnedEndpointsCanonicalKeysAndIndependentLifecycle() {
+        var owner=account("RelationOwner","relationowner");
+        var other=account("RelationOther","relationother");
+        users.insert(owner);users.insert(other);
+        long user=owner.getId(),foreign=other.getId();
+        long[] ids=new long[3];
+        for(int i=0;i<3;i++) {
+            jdbc.update("INSERT INTO knowledge_concepts(user_id,display_name) VALUES(?,?)",
+                    i==2?foreign:user,"概念"+i);
+            ids[i]=jdbc.queryForObject("SELECT LAST_INSERT_ID()",Long.class);
+        }
+        String insert="""
+            INSERT INTO concept_relation_preferences(user_id,source_id,target_id,original_kind,hidden,corrected_kind,reversed,revision)
+            VALUES(?,?,?,?,?,?,?,?)
+            """;
+        jdbc.update(insert,user,ids[0],ids[1],"RELATED_TO",true,"PREREQUISITE",true,1);
+        var invalid=org.springframework.dao.DataAccessException.class;
+        assertThatThrownBy(()->jdbc.update(insert,user,ids[0],ids[2],"PART_OF",false,null,false,1)).isInstanceOf(invalid);
+        assertThatThrownBy(()->jdbc.update(insert,user,ids[1],ids[0],"RELATED_TO",false,null,false,1)).isInstanceOf(invalid);
+        assertThatThrownBy(()->jdbc.update(insert,user,ids[0],ids[0],"PART_OF",false,null,false,1)).isInstanceOf(invalid);
+        assertThatThrownBy(()->jdbc.update(insert,user,ids[0],ids[1],"BAD",false,null,false,1)).isInstanceOf(invalid);
+        assertThatThrownBy(()->jdbc.update(insert,user,ids[0],ids[1],"PART_OF",false,"BAD",false,1)).isInstanceOf(invalid);
+        assertThatThrownBy(()->jdbc.update(insert,user,ids[0],ids[1],"PART_OF",false,null,true,1)).isInstanceOf(invalid);
+        assertThatThrownBy(()->jdbc.update(insert,user,ids[0],ids[1],"PART_OF",false,null,false,0)).isInstanceOf(invalid);
+        assertThatThrownBy(()->jdbc.update(insert,user,ids[0],ids[1],"RELATED_TO",false,null,false,1)).isInstanceOf(DuplicateKeyException.class);
+        String count="SELECT COUNT(*) FROM concept_relation_preferences WHERE user_id=?";
+        // No index manifest FK: rebuilding a video's index must not erase a user choice.
+        assertThat(jdbc.queryForObject(count,Integer.class,user)).isOne();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM information_schema.key_column_usage WHERE table_schema=DATABASE() AND table_name='concept_relation_preferences' AND referenced_table_name IN ('fragment_indexes','fragment_index_chunks')",Integer.class)).isZero();
+        jdbc.update("DELETE FROM knowledge_concepts WHERE user_id=? AND id=?",user,ids[0]);
+        assertThat(jdbc.queryForObject(count,Integer.class,user)).isZero();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM knowledge_concepts WHERE user_id=?",Integer.class,foreign)).isOne();
     }
 
     private UserAccount account(String displayName, String normalized) {
