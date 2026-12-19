@@ -791,6 +791,35 @@ class SearchIntegrationTest {
         assertThat(graphGet(owner,path).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
     }
 
+    @Test void conceptMergePreservesHiddenCorrectedRelationOrientationAndRejectsConflicts() {
+        var owner=login();
+        var item=pending(owner,"工具","课程","甲","TECHNOLOGY");ready(item,1,"API HTTP SQL");
+        var rows=graphGet(owner,"/api/v1/concepts").getBody().path("items");
+        long a=rows.get(0).path("id").asLong(),b=rows.get(1).path("id").asLong(),c=rows.get(2).path("id").asLong();
+        String ab="/api/v1/graph/preferences?source="+a+"&target="+b+"&kind=RELATED_TO";
+        String bc="/api/v1/graph/preferences?source="+b+"&target="+c+"&kind=RELATED_TO";
+        assertThat(relationEdit(owner,ab,0,true,"PART_OF",false).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(relationEdit(owner,bc,0,false,null,false).getStatusCode()).isEqualTo(HttpStatus.OK);
+        // A -> C would map A-B onto canonical B-C, reversing its corrected directed meaning.
+        assertThat(mergeConcept(owner,a,c,"API","SQL").getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(graphGet(owner,"/api/v1/graph/"+a).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(graphGet(owner,ab).getBody().path("revision").asLong()).isEqualTo(1);
+        assertThat(relationEdit(owner,bc,1,true,"PART_OF",true).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(mergeConcept(owner,a,c,"API","SQL").getStatusCode()).isEqualTo(HttpStatus.OK);
+        var preference=graphGet(owner,bc).getBody();
+        assertThat(preference.path("hidden").asBoolean()).isTrue();
+        assertThat(preference.path("reversed").asBoolean()).isTrue();
+        assertThat(preference.path("correctedKind").asText()).isEqualTo("PART_OF");
+        assertThat(preference.path("revision").asLong()).isEqualTo(3);
+        assertThat(relationEdit(owner,bc,2,false,null,false).getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(graphGet(owner,"/api/v1/graph/"+b).getBody().path("edges")).isEmpty();
+        assertThat(relationEdit(owner,bc,3,false,"PART_OF",true).getStatusCode()).isEqualTo(HttpStatus.OK);
+        var effective=graphGet(owner,"/api/v1/graph/"+b).getBody().at("/edges/0");
+        assertThat(effective.path("sourceId").asLong()).isEqualTo(c);
+        assertThat(effective.path("targetId").asLong()).isEqualTo(b);
+        assertThat(graphGet(owner,"/api/v1/graph/evidence?source="+c+"&target="+b+"&kind=PART_OF").getBody().path("items")).hasSize(1);
+    }
+
     private SubmissionResponse pending(Account owner, String summary, String title, String author, String category) {
         var item = submissions.submit(owner.id(), UUID.randomUUID().toString(), new SubmissionRequest("https://b23.tv/" + UUID.randomUUID() + "/", null));
         jdbc.update("UPDATE ingestion_jobs SET stage = 'INDEX_PENDING' WHERE id = ?", item.jobId()); jdbc.update("UPDATE fragments SET status = 'INDEX_PENDING' WHERE id = ?", item.fragmentId());
