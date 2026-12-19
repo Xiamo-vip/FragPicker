@@ -41,7 +41,8 @@ fun HomeRoute(api: JsonApi, user: UserProfile, onFeed: () -> Unit, onChat: () ->
     if (graph) {
         com.fragpicker.android.feature.graph.GraphScreen(
             { path -> api.request("GET", path) }, { graph = false },
-            { target -> graph = false; openVideo(target) })
+            { target -> graph = false; openVideo(target) },
+            write = { method, path, body -> api.request(method, path, body) })
         return
     }
     var searching by rememberSaveable(user.id) { mutableStateOf(false) }

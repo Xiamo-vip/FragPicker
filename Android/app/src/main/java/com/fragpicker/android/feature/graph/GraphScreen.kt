@@ -28,7 +28,9 @@ import kotlin.math.*
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun GraphScreen(request: suspend (String) -> JSONObject, close: () -> Unit, play: (VideoDestination) -> Unit) {
+internal fun GraphScreen(request: suspend (String) -> JSONObject, close: () -> Unit, play: (VideoDestination) -> Unit,
+    write: (suspend (String,String,JSONObject) -> JSONObject)? = null) {
+    var editing by remember { mutableStateOf<JSONObject?>(null) }
     var query by rememberSaveable { mutableStateOf("") }
     var submitted by rememberSaveable { mutableStateOf("") }
     var focus by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -50,6 +52,9 @@ internal fun GraphScreen(request: suspend (String) -> JSONObject, close: () -> U
             data = request(path)
         } catch (cancelled: CancellationException) { throw cancelled }
         catch (failure: Exception) { error = failureMessage(failure) }
+    }
+    editing?.let { node ->
+        if (write != null) ConceptEditor(node, write, { editing = null }, { editing = null; retry++ })
     }
     val navigateBack: () -> Unit = { if (edge != null) edge = null else if (focus != null) focus = null else close() }
     BackHandler(onBack = navigateBack)
@@ -101,6 +106,10 @@ internal fun GraphScreen(request: suspend (String) -> JSONObject, close: () -> U
                     val nodes = page.getJSONArray("nodes").objects()
                     val edges = page.getJSONArray("edges").objects()
                     item {
+                        if (write != null) {
+                            val current = nodes.first { it.getLong("id") == displayedFocus }
+                            OutlinedButton(onClick = { editing = current }, modifier = Modifier.testTag("concept_edit")) { Text("纠正此概念") }
+                        }
                         Row { Text("简化视图", Modifier.weight(1f)); Switch(simple, { simple = it }) }
                         if (!simple) StarCanvas(nodes, edges, displayedFocus!!, { focus = it })
                     }

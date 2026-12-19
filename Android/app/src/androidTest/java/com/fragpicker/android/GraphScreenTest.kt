@@ -135,3 +135,46 @@ class GraphDeviceIntegrationTest {
         ui.onNodeWithText("命中片段 · 00:00").assertExists()
     }
 }
+class ConceptEditorTest {
+    @get:Rule val ui = createComposeRule()
+    private fun node()=JSONObject("""{"id":3,"name":"API","kind":"TERM"}""")
+    @Test fun preservesDraftAfterFailureAndSendsExpectedNameOnRetry() {
+        var count=0
+        var saved=false
+        ui.setContent {
+            com.fragpicker.android.feature.graph.ConceptEditor(node(), { method,path,body ->
+                assertEquals("PUT",method);assertEquals("/api/v1/concepts/3",path)
+                assertEquals("API",body.getString("expectedName"))
+                assertEquals("接口",body.getString("name"))
+                assertEquals("METHOD",body.getString("kind"))
+                if (++count==1) throw java.io.IOException("offline")
+                JSONObject().put("id",3)
+            }, {}, { saved=true })
+        }
+        ui.onNodeWithTag("concept_name").performTextReplacement("接口")
+        ui.onNodeWithTag("concept_kind_METHOD").performClick()
+        ui.onNodeWithTag("concept_save").performClick()
+        ui.onNodeWithTag("concept_error").assertExists()
+        ui.onNodeWithTag("concept_name").assertTextContains("接口")
+        ui.onNodeWithTag("concept_save").performClick()
+        ui.runOnIdle { assertTrue(saved);assertEquals(2,count) }
+    }
+    @Test fun addsAliasOnlyAfterConfirmationAndBlocksBlankInput() {
+        var calls=0
+        ui.setContent {
+            com.fragpicker.android.feature.graph.ConceptEditor(node(), { method,path,body ->
+                calls++
+                assertEquals("POST",method);assertEquals("/api/v1/concepts/3/aliases",path)
+                assertEquals(1,body.length());assertEquals("Application Interface",body.getString("name"))
+                JSONObject().put("id",3)
+            }, {}, {})
+        }
+        ui.onNodeWithTag("concept_alias_mode").performClick()
+        ui.onNodeWithTag("concept_save").assertIsNotEnabled()
+        ui.onNodeWithTag("concept_name").performTextInput("Application Interface")
+        ui.runOnIdle { assertEquals(0,calls) }
+        ui.onNodeWithTag("concept_save").performClick()
+        ui.runOnIdle { assertEquals(1,calls) }
+    }
+}
+
