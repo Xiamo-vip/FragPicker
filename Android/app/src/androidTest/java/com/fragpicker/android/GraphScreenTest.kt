@@ -154,7 +154,9 @@ class GraphDeviceIntegrationTest {
         waitFor(hasTestTag("graph_canvas"))
         ui.onNodeWithTag("graph_list").performScrollToNode(hasTestTag("graph_edge"))
         ui.onAllNodesWithTag("graph_edge")[0].performClick()
-        waitFor(hasTestTag("graph_play"))
+        try { waitFor(hasTestTag("graph_play")) } catch (failure: Throwable) {
+            throw AssertionError(ui.onRoot().printToString(), failure)
+        }
         ui.onNodeWithText("导数描述函数的瞬时变化率。",substring=true).assertExists()
         ui.onNodeWithTag("graph_play").performClick()
         waitFor(hasTestTag("detail_page"))

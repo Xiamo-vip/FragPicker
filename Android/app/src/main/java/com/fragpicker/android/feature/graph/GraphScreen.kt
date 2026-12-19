@@ -6,6 +6,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -21,6 +22,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import com.fragpicker.android.core.network.*
 import com.fragpicker.android.core.ui.VideoDestination
+import com.fragpicker.android.core.ui.LocalNavigationInset
 import kotlinx.coroutines.CancellationException
 import org.json.JSONObject
 import java.net.URLEncoder
@@ -64,12 +66,13 @@ internal fun GraphScreen(request: suspend (String) -> JSONObject, close: () -> U
     }
     val navigateBack: () -> Unit = { if (edge != null) edge = null else if (focus != null) focus = null else close() }
     BackHandler(onBack = navigateBack)
+    val listState = key(focus, edge, submitted, retry) { rememberLazyListState() }
     val displayedFocus = focus
     val displayedEdge = edge
     Scaffold(topBar = { TopAppBar(title = { Text("知识星图") }, navigationIcon = {
         TextButton(onClick = navigateBack) { Text("返回") }
     }) }) { padding ->
-        LazyColumn(Modifier.fillMaxSize().padding(padding).testTag("graph_list"),
+        LazyColumn(Modifier.fillMaxSize().padding(padding).padding(bottom = LocalNavigationInset.current).testTag("graph_list"), state = listState,
             contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (displayedFocus == null) item {
                 OutlinedTextField(query, { query = it.take(128) }, label = { Text("搜索知识点") },
