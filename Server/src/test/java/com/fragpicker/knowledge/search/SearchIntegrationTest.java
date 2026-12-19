@@ -700,6 +700,57 @@ class SearchIntegrationTest {
         assertThat(graphGet(owner,"/api/v1/concepts?query=api").getBody().at("/items/0/name").asText()).isEqualTo("应用接口");
     }
 
+    @Autowired com.fragpicker.knowledge.graph.ConceptMergeService conceptMerges;
+    @Autowired org.springframework.transaction.PlatformTransactionManager graphTransactions;
+    private ResponseEntity<JsonNode> mergeConcept(Account owner,long source,long target,String from,String to) {
+        var headers=new HttpHeaders();headers.setBearerAuth(owner.token());headers.setContentType(MediaType.APPLICATION_JSON);
+        return http.postForEntity("/api/v1/concepts/"+source+"/merge",
+                new HttpEntity<>(Map.of("targetId",target,"expectedSourceName",from,"expectedTargetName",to),headers),JsonNode.class);
+    }
+    @Test void mergesOwnedConceptEvidenceWithoutSelfEdgesOrLosingDirectionAndAliases() {
+        var owner=login();var foreign=login();
+        var item=pending(owner,"工具","课程","甲","TECHNOLOGY");ready(item,2,"API HTTP SQL");
+        var secret=pending(foreign,"私有","课程","乙","TECHNOLOGY");ready(secret,1,"API HTTP SQL");
+        var ids=jdbc.queryForList("SELECT id,display_name FROM knowledge_concepts WHERE user_id=?",owner.id());
+        var named=new java.util.HashMap<String,Long>();
+        for(var row:ids) named.put((String)row.get("display_name"),((Number)row.get("id")).longValue());
+        long source=named.get("API"),target=named.get("HTTP"),sql=named.get("SQL");
+        long outsider=jdbc.queryForObject("SELECT id FROM knowledge_concepts WHERE user_id=? ORDER BY id LIMIT 1",Long.class,foreign.id());
+        assertThat(mergeConcept(owner,source,outsider,"API","API").getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(mergeConcept(foreign,source,target,"API","HTTP").getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(mergeConcept(owner,source,target,"stale","HTTP").getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(mergeConcept(owner,source,source,"API","API").getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        jdbc.update("""
+            INSERT INTO concept_relations(user_id,source_id,target_id,relation_kind,fragment_id,chunk_ordinal,origin)
+            VALUES (?,?,?,'PREREQUISITE',?,0,'USER')
+            """,owner.id(),sql,source,item.fragmentId());
+        var transaction=new org.springframework.transaction.support.TransactionTemplate(graphTransactions);
+        transaction.executeWithoutResult(status -> {
+            conceptMerges.merge(owner.id(),source,new com.fragpicker.knowledge.graph.ConceptMergeService.Merge(target,"API","HTTP"));
+            status.setRollbackOnly();
+        });
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM knowledge_concepts WHERE user_id=?",Integer.class,owner.id())).isEqualTo(3);
+        assertThat(jdbc.queryForObject("SELECT concept_id FROM concept_aliases WHERE user_id=? AND name_key='api'",Long.class,owner.id())).isEqualTo(source);
+        var merged=mergeConcept(owner,source,target,"API","HTTP");
+        assertThat(merged.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(merged.getBody().path("id").asLong()).isEqualTo(target);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM knowledge_concepts WHERE user_id=?",Integer.class,owner.id())).isEqualTo(2);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM segment_concepts WHERE user_id=?",Integer.class,owner.id())).isEqualTo(4);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM concept_relations WHERE user_id=?",Integer.class,owner.id())).isEqualTo(3);
+        assertThat(jdbc.queryForObject("SELECT target_id FROM concept_relations WHERE user_id=? AND relation_kind='PREREQUISITE'",Long.class,owner.id())).isEqualTo(target);
+        assertThat(jdbc.queryForObject("SELECT origin FROM concept_relations WHERE user_id=? AND relation_kind='PREREQUISITE'",String.class,owner.id())).isEqualTo("USER");
+        assertThat(graphGet(owner,"/api/v1/concepts?query=api").getBody().at("/items/0/id").asLong()).isEqualTo(target);
+        assertThat(graphGet(owner,"/api/v1/graph/"+source).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(graphGet(foreign,"/api/v1/concepts").getBody().path("items")).hasSize(3);
+        jdbc.update("UPDATE ingestion_jobs SET stage='INDEX_PENDING',next_attempt_at=NOW() WHERE id=?",item.jobId());
+        jdbc.update("UPDATE fragments SET status='INDEX_PENDING' WHERE id=?",item.fragmentId());
+        ready(item,1,"API HTTP SQL");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM knowledge_concepts WHERE user_id=?",Integer.class,owner.id())).isEqualTo(2);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM concept_relations WHERE user_id=?",Integer.class,owner.id())).isOne();
+        graphDeletes.delete(owner.id(),item.fragmentId());
+        assertThat(graphGet(owner,"/api/v1/concepts").getBody().path("items")).isEmpty();
+    }
+
     private SubmissionResponse pending(Account owner, String summary, String title, String author, String category) {
         var item = submissions.submit(owner.id(), UUID.randomUUID().toString(), new SubmissionRequest("https://b23.tv/" + UUID.randomUUID() + "/", null));
         jdbc.update("UPDATE ingestion_jobs SET stage = 'INDEX_PENDING' WHERE id = ?", item.jobId()); jdbc.update("UPDATE fragments SET status = 'INDEX_PENDING' WHERE id = ?", item.fragmentId());
