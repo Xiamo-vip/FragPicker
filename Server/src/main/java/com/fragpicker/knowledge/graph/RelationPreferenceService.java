@@ -32,6 +32,22 @@ public class RelationPreferenceService {
         if(existing==null && data.evidence(owner,source,target,kind)==0) throw fail(HttpStatus.NOT_FOUND,"RELATION_NOT_FOUND");
         return existing==null ? new RelationPreferenceMapper.Preference(false,null,false,0) : existing;
     }
+    public record Cursor(long source,long target,String kind) {}
+    public record HiddenPage(java.util.List<RelationPreferenceMapper.Hidden> items,Cursor next) {}
+    @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ,timeout=5)
+    public HiddenPage hidden(long owner,long focus,long afterSource,long afterTarget,String afterKind,int limit) {
+        if(focus<=0 || limit<1 || limit>50 || afterKind==null || afterSource<0 || afterTarget<0)
+            throw fail(HttpStatus.BAD_REQUEST,"INVALID_RELATION");
+        if(afterSource==0) {
+            if(afterTarget!=0 || !afterKind.isEmpty()) throw fail(HttpStatus.BAD_REQUEST,"INVALID_RELATION");
+        } else validate(afterSource,afterTarget,afterKind);
+        if(nodes.get(owner,focus)==null) throw fail(HttpStatus.NOT_FOUND,"CONCEPT_NOT_FOUND");
+        var rows=data.hidden(owner,focus,afterSource,afterTarget,afterKind,limit+1);
+        var items=rows.stream().limit(limit).toList();
+        var last=items.isEmpty() ? null : items.getLast();
+        return new HiddenPage(items,rows.size()>limit ? new Cursor(last.originalSourceId(),last.originalTargetId(),last.originalKind()) : null);
+    }
+
     @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
     public RelationPreferenceMapper.Preference get(long owner,long source,long target,String kind) {
         validate(source,target,kind);return current(owner,source,target,kind);

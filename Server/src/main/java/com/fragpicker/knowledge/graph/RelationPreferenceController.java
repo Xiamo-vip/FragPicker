@@ -12,6 +12,12 @@ import org.springframework.web.bind.annotation.*;
 public class RelationPreferenceController {
     private final RelationPreferenceService service;
     public RelationPreferenceController(RelationPreferenceService service){this.service=service;}
+    @GetMapping("/hidden")
+    public ResponseEntity<RelationPreferenceService.HiddenPage> hidden(@AuthenticationPrincipal CurrentUser user,
+        @RequestParam long focus,@RequestParam(defaultValue="0") long afterSource,@RequestParam(defaultValue="0") long afterTarget,
+        @RequestParam(defaultValue="") String afterKind,@RequestParam(defaultValue="20") int limit) {
+        return ok(service.hidden(user.id(),focus,afterSource,afterTarget,afterKind,limit));
+    }
     @GetMapping
     public ResponseEntity<RelationPreferenceMapper.Preference> get(@AuthenticationPrincipal CurrentUser user,
         @RequestParam long source,@RequestParam long target,@RequestParam String kind) {

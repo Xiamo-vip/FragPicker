@@ -820,6 +820,40 @@ class SearchIntegrationTest {
         assertThat(graphGet(owner,"/api/v1/graph/evidence?source="+c+"&target="+b+"&kind=PART_OF").getBody().path("items")).hasSize(1);
     }
 
+    @Test void listsHiddenRelationsWithOwnedKeysetCursorAndRestorePath() {
+        var owner=login();var foreign=login();
+        var video=pending(owner,"工具","课程","甲","TECHNOLOGY");ready(video,1,"API HTTP SQL");
+        var rows=graphGet(owner,"/api/v1/concepts").getBody().path("items");
+        long a=rows.get(0).path("id").asLong(),b=rows.get(1).path("id").asLong(),c=rows.get(2).path("id").asLong();
+        for(long target:List.of(b,c)) {
+            String path="/api/v1/graph/preferences?source="+a+"&target="+target+"&kind=RELATED_TO";
+            assertThat(relationEdit(owner,path,0,true,null,false).getStatusCode()).isEqualTo(HttpStatus.OK);
+        }
+        String hidden="/api/v1/graph/preferences/hidden?focus="+a+"&limit=1";
+        assertThat(graphGet(foreign,hidden).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        var first=graphGet(owner,hidden);
+        assertThat(first.getHeaders().getCacheControl()).isEqualTo("no-store");
+        assertThat(first.getBody().path("items")).hasSize(1);
+        assertThat(first.getBody().at("/items/0/sourceName").asText()).isEqualTo("API");
+        var next=first.getBody().path("next");
+        String after="&afterSource="+next.path("source").asLong()+"&afterTarget="+next.path("target").asLong()+"&afterKind="+next.path("kind").asText();
+        var second=graphGet(owner,hidden+after).getBody();
+        assertThat(second.path("items")).hasSize(1);
+        assertThat(second.at("/items/0/originalTargetId").asLong()).isEqualTo(c);
+        assertThat(second.path("next").isNull()).isTrue();
+        var row=first.getBody().at("/items/0");
+        String restore="/api/v1/graph/preferences?source="+row.path("originalSourceId").asLong()
+                +"&target="+row.path("originalTargetId").asLong()+"&kind="+row.path("originalKind").asText();
+        assertThat(relationEdit(owner,restore,row.path("revision").asLong(),false,null,false).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(graphGet(owner,hidden).getBody().at("/items/0/originalTargetId").asLong()).isEqualTo(c);
+        assertThat(graphGet(owner,hidden).getBody().path("next").isNull()).isTrue();
+        for(String bad:List.of(hidden+"&afterSource=-1",hidden+"&afterTarget=1",hidden+"&afterKind=BAD",
+                "/api/v1/graph/preferences/hidden?focus="+a+"&limit=51"))
+            assertThat(graphGet(owner,bad).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        graphDeletes.delete(owner.id(),video.fragmentId());
+        assertThat(graphGet(owner,hidden).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+    }
+
     private SubmissionResponse pending(Account owner, String summary, String title, String author, String category) {
         var item = submissions.submit(owner.id(), UUID.randomUUID().toString(), new SubmissionRequest("https://b23.tv/" + UUID.randomUUID() + "/", null));
         jdbc.update("UPDATE ingestion_jobs SET stage = 'INDEX_PENDING' WHERE id = ?", item.jobId()); jdbc.update("UPDATE fragments SET status = 'INDEX_PENDING' WHERE id = ?", item.fragmentId());
