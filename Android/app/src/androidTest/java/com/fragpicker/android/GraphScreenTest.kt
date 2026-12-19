@@ -276,3 +276,65 @@ class ConceptMergeDialogTest {
         ui.runOnIdle {assertEquals(2,count)}
     }
 }
+
+class RelationEditorTest {
+    @get:Rule val ui=createComposeRule()
+    private fun edge()=JSONObject("""{"sourceId":8,"targetId":2,"kind":"PART_OF","originalSourceId":2,"originalTargetId":8,"originalKind":"RELATED_TO"}""")
+    @Test fun savesHiddenCorrectionWithOriginalIdentityAndServerRevision() {
+        var writes=0
+        var done=false
+        ui.setContent {
+            com.fragpicker.android.feature.graph.RelationEditor(edge(),
+                {path->assertEquals("/api/v1/graph/preferences?source=2&target=8&kind=RELATED_TO",path)
+                    JSONObject("""{"hidden":false,"correctedKind":null,"reversed":false,"revision":4}""")},
+                {method,path,body->
+                    writes++
+                    assertEquals("PUT",method);assertTrue(path.contains("source=2"))
+                    assertEquals(4,body.getLong("expectedRevision"))
+                    assertTrue(body.getBoolean("hidden"));assertTrue(body.getBoolean("reversed"))
+                    assertEquals("PART_OF",body.getString("correctedKind"))
+                    JSONObject().put("revision",5)
+                },{}, {done=true})
+        }
+        ui.onNodeWithTag("relation_hidden").performClick()
+        ui.onNodeWithTag("relation_kind_PART_OF").performClick()
+        ui.onNodeWithTag("relation_reverse").performClick()
+        ui.runOnIdle{assertEquals(0,writes)}
+        ui.onNodeWithTag("relation_save").performClick()
+        ui.runOnIdle{assertEquals(1,writes);assertTrue(done)}
+    }
+    @Test fun conflictRequiresReloadBeforeSavingNewRevision() {
+        var reads=0;var writes=0
+        ui.setContent {
+            com.fragpicker.android.feature.graph.RelationEditor(edge(),
+                {JSONObject().put("hidden",false).put("correctedKind",JSONObject.NULL).put("reversed",false).put("revision",++reads)},
+                {_,_,body->
+                    if(++writes==1)throw com.fragpicker.android.core.auth.AuthApiFailure(409,"RELATION_CHANGED")
+                    assertEquals(2,body.getLong("expectedRevision"));JSONObject().put("revision",3)
+                }, {}, {})
+        }
+        ui.onNodeWithTag("relation_save").performClick()
+        ui.onNodeWithTag("relation_error").assertExists()
+        ui.onNodeWithTag("relation_save").assertIsNotEnabled()
+        ui.onNodeWithTag("relation_reload").performClick()
+        ui.onNodeWithTag("relation_save").assertIsEnabled().performClick()
+        ui.runOnIdle{assertEquals(2,reads);assertEquals(2,writes)}
+    }
+    @Test fun retriesLoadFailureAndRetainsDraftOnWriteFailure() {
+        var reads=0;var writes=0
+        ui.setContent {
+            com.fragpicker.android.feature.graph.RelationEditor(edge(),
+                {if(++reads==1)throw java.io.IOException("offline")
+                    JSONObject("""{"hidden":false,"correctedKind":null,"reversed":false,"revision":0}""")},
+                {_,_,body->writes++;assertTrue(body.getBoolean("hidden"));if(writes==1)throw java.io.IOException("offline")
+                    JSONObject().put("revision",1)}, {}, {})
+        }
+        ui.onNodeWithTag("relation_reload").performClick()
+        ui.onNodeWithTag("relation_hidden").performClick()
+        ui.onNodeWithTag("relation_save").performClick()
+        ui.onNodeWithTag("relation_error").assertExists()
+        ui.onNodeWithTag("relation_hidden").assertIsOn()
+        ui.onNodeWithTag("relation_save").performClick()
+        ui.runOnIdle{assertEquals(2,writes)}
+    }
+}

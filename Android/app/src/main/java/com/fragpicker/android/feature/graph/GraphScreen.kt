@@ -33,6 +33,7 @@ import kotlin.math.*
 internal fun GraphScreen(request: suspend (String) -> JSONObject, close: () -> Unit, play: (VideoDestination) -> Unit,
     write: (suspend (String,String,JSONObject) -> JSONObject)? = null) {
     var merging by remember { mutableStateOf<JSONObject?>(null) }
+    var relationEditing by remember { mutableStateOf<JSONObject?>(null) }
     var editing by remember { mutableStateOf<JSONObject?>(null) }
     var query by rememberSaveable { mutableStateOf("") }
     var submitted by rememberSaveable { mutableStateOf("") }
@@ -62,6 +63,11 @@ internal fun GraphScreen(request: suspend (String) -> JSONObject, close: () -> U
     merging?.let { source ->
         if (write != null) ConceptMergeDialog(source, request, write, { merging=null }, { target ->
             merging=null; focus=target; edge=null; retry++
+        })
+    }
+    relationEditing?.let { relation ->
+        if (write != null) RelationEditor(relation, request, write, { relationEditing=null }, {
+            relationEditing=null; edge=null; retry++
         })
     }
     val navigateBack: () -> Unit = { if (edge != null) edge = null else if (focus != null) focus = null else close() }
@@ -135,6 +141,8 @@ internal fun GraphScreen(request: suspend (String) -> JSONObject, close: () -> U
                         OutlinedButton(onClick = { edge = relation }, modifier = Modifier.testTag("graph_edge")) {
                             Text("${names[relation.getLong("sourceId")]} → ${names[relation.getLong("targetId")]} · ${relation.getLong("evidenceCount")} 条依据")
                         }
+                        if (write != null) TextButton(onClick={relationEditing=relation},
+                            modifier=Modifier.testTag("relation_edit")) { Text("管理关系") }
                     }
                 }
             }
