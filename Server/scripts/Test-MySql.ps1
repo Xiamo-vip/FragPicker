@@ -32,7 +32,7 @@ $testServiceFlags = @('AI_CHAT_ENABLED','PARSEVIDEO_ENABLED','OSS_ENABLED','TING
     'MEDIA_WORKER_ENABLED','VISUAL_CLIENT_ENABLED','VISUAL_WORKER_ENABLED','TRANSCRIPTION_WORKER_ENABLED','MEDIA_CLEANUP_ENABLED','KNOWLEDGE_ENRICHMENT_ENABLED',
     'KNOWLEDGE_INDEX_ENABLED','DIGEST_WORKER_ENABLED','DIGEST_SCHEDULE_ENABLED')
 foreach ($name in (@('DB_TEST_URL','DB_TEST_USERNAME','DB_TEST_PASSWORD','MYSQL_PWD','JWT_SIGNING_KEY',
-        'DB_URL','DB_USERNAME','DB_PASSWORD','SERVER_PORT','ANDROID_KNOWLEDGE_FIXTURE','ANDROID_RETRY_FIXTURE','ANDROID_PREVIEW_FIXTURE') + $testServiceFlags)) {
+        'DB_URL','DB_USERNAME','DB_PASSWORD','SERVER_PORT','ANDROID_KNOWLEDGE_FIXTURE','ANDROID_GRAPH_FIXTURE','ANDROID_RETRY_FIXTURE','ANDROID_PREVIEW_FIXTURE') + $testServiceFlags)) {
     $savedEnvironment[$name] = [Environment]::GetEnvironmentVariable($name)
 }
 $testProcess = $null
@@ -66,6 +66,10 @@ try {
         if (-not $AndroidKnowledgeFixture) { throw 'DiscoveryDeviceIntegrationTest requires AndroidKnowledgeFixture' }
         $env:ANDROID_DISCOVERY_FIXTURE = '1'
     }
+    if ($AndroidTestClass -eq 'com.fragpicker.android.GraphDeviceIntegrationTest' -and -not $AndroidKnowledgeFixture) {
+        throw 'GraphDeviceIntegrationTest requires AndroidKnowledgeFixture'
+    }
+    $env:ANDROID_GRAPH_FIXTURE = if ($AndroidTestClass -eq 'com.fragpicker.android.GraphDeviceIntegrationTest') { 'true' } else { 'false' }
     $env:ANDROID_KNOWLEDGE_FIXTURE = if ($AndroidKnowledgeFixture) { 'true' } else { 'false' }
     $env:ANDROID_RETRY_FIXTURE = if ($AndroidRetryFixture) { 'true' } else { 'false' }
     $env:ANDROID_PREVIEW_FIXTURE = if ($AndroidPreviewFixture) { 'true' } else { 'false' }

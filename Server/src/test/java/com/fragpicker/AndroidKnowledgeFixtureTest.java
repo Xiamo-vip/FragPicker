@@ -41,6 +41,11 @@ class AndroidKnowledgeFixtureTest {
         long owner = registrations.register(new RegisterRequest("android_fixture", "Android-fixture-123!")).id();
         long foreign = registrations.register(new RegisterRequest("android_foreign", "Android-fixture-123!")).id();
         long fragment = source(owner, "导数与瞬时变化率课程"); long foreignFragment=source(foreign, "其他人的秘密数学课程");
+        if ("true".equals(System.getenv("ANDROID_GRAPH_FIXTURE"))) {
+            jdbc.update("UPDATE fragment_knowledge SET keywords=JSON_ARRAY('导数','极限','切线') WHERE user_id IN (?,?)", owner, foreign);
+            jdbc.update("UPDATE fragment_sentences SET content=CONCAT(content,'机密概念') WHERE fragment_id=? AND user_id=?", foreignFragment, foreign);
+            jdbc.update("UPDATE fragment_knowledge SET keywords=JSON_ARRAY('机密概念','导数') WHERE user_id=?", foreign);
+        }
         var worker = new IndexWorker(indexes, embeddings);
         assertThat(worker.runOnce()).isTrue(); assertThat(worker.runOnce()).isTrue();
         assertThat(jdbc.queryForObject("SELECT status FROM fragments WHERE id = ?", String.class, fragment)).isEqualTo("READY");

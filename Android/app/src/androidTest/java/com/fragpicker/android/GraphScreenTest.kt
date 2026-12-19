@@ -68,3 +68,38 @@ class GraphScreenTest {
         ui.onNodeWithText("还没有匹配的知识点。",substring=true).assertExists()
     }
 }
+
+class GraphDeviceIntegrationTest {
+    @get:Rule val ui = androidx.compose.ui.test.junit4.createAndroidComposeRule<MainActivity>()
+    @org.junit.After fun cleanup() = cleanupRealSession()
+    @Test fun loadsOwnedGraphAndReturnsToTimedOriginal() {
+        val args = androidx.test.platform.app.InstrumentationRegistry.getArguments()
+        org.junit.Assume.assumeTrue(args.getString("realBackend") == "true" && args.getString("knowledgeFixture") == "true")
+        org.junit.Assume.assumeTrue(args.getString("class") == javaClass.name)
+        fun waitFor(matcher: SemanticsMatcher) = ui.waitUntil(45_000) {
+            ui.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty()
+        }
+        waitFor(hasTestTag("login_username") and isEnabled())
+        ui.onNodeWithTag("login_username").performTextInput("android_fixture")
+        ui.onNodeWithTag("login_password").performTextInput("Android-fixture-123!")
+        ui.onNodeWithTag("login_submit").performScrollTo().performClick()
+        waitFor(hasTestTag("home_graph"))
+        ui.onNodeWithTag("home_graph").performScrollTo().performClick()
+        waitFor(hasTestTag("graph_query"))
+        waitFor(hasText("导数 ·", substring=true))
+        ui.onNodeWithText("机密概念",substring=true).assertDoesNotExist()
+        ui.onNodeWithTag("graph_query").performTextInput("导数")
+        ui.onNodeWithTag("graph_search").performClick()
+        waitFor(hasText("导数 ·",substring=true))
+        ui.onNodeWithText("导数 ·",substring=true).performClick()
+        waitFor(hasTestTag("graph_canvas"))
+        ui.onNodeWithTag("graph_list").performScrollToNode(hasTestTag("graph_edge"))
+        ui.onAllNodesWithTag("graph_edge")[0].performClick()
+        waitFor(hasTestTag("graph_play"))
+        ui.onNodeWithText("导数描述函数的瞬时变化率。",substring=true).assertExists()
+        ui.onNodeWithTag("graph_play").performClick()
+        waitFor(hasTestTag("detail_page"))
+        ui.onNodeWithText("导数与瞬时变化率课程").assertExists()
+        ui.onNodeWithText("命中片段 · 00:00").assertExists()
+    }
+}
