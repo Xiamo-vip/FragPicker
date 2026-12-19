@@ -32,6 +32,7 @@ import kotlin.math.*
 @Composable
 internal fun GraphScreen(request: suspend (String) -> JSONObject, close: () -> Unit, play: (VideoDestination) -> Unit,
     write: (suspend (String,String,JSONObject) -> JSONObject)? = null) {
+    var showingHidden by remember { mutableStateOf(false) }
     var merging by remember { mutableStateOf<JSONObject?>(null) }
     var relationEditing by remember { mutableStateOf<JSONObject?>(null) }
     var editing by remember { mutableStateOf<JSONObject?>(null) }
@@ -69,6 +70,9 @@ internal fun GraphScreen(request: suspend (String) -> JSONObject, close: () -> U
         if (write != null) RelationEditor(relation, request, write, { relationEditing=null }, {
             relationEditing=null; edge=null; retry++
         })
+    }
+    if (showingHidden && focus != null && write != null) {
+        HiddenRelations(focus!!,request,write,{showingHidden=false;retry++})
     }
     val navigateBack: () -> Unit = { if (edge != null) edge = null else if (focus != null) focus = null else close() }
     BackHandler(onBack = navigateBack)
@@ -125,6 +129,7 @@ internal fun GraphScreen(request: suspend (String) -> JSONObject, close: () -> U
                             val current = nodes.first { it.getLong("id") == displayedFocus }
                             OutlinedButton(onClick = { editing = current }, modifier = Modifier.testTag("concept_edit")) { Text("纠正此概念") }
                             OutlinedButton(onClick = { merging = current }, modifier = Modifier.testTag("concept_merge")) { Text("合并此概念") }
+                            OutlinedButton(onClick={showingHidden=true},modifier=Modifier.testTag("hidden_relations")){Text("已隐藏关系")}
                         }
                         Row { Text("简化视图", Modifier.weight(1f)); Switch(simple, { simple = it }) }
                         if (!simple) StarCanvas(nodes, edges, displayedFocus!!, { focus = it })

@@ -338,3 +338,45 @@ class RelationEditorTest {
         ui.runOnIdle{assertEquals(2,writes)}
     }
 }
+
+class HiddenRelationsTest {
+    @get:Rule val ui=createComposeRule()
+    @Test fun pagesThenRestoresThroughRevisionedEditor() {
+        var restored=false
+        var writes=0
+        ui.setContent {
+            com.fragpicker.android.feature.graph.HiddenRelations(1,{path->
+                when {
+                    path.contains("/hidden") && restored -> JSONObject("""{"items":[{"originalSourceId":1,"originalTargetId":3,"originalKind":"RELATED_TO","sourceName":"API","targetName":"SQL","revision":1}],"next":null}""")
+                    path.contains("afterSource=1") -> JSONObject("""{"items":[{"originalSourceId":1,"originalTargetId":3,"originalKind":"RELATED_TO","sourceName":"API","targetName":"SQL","revision":1}],"next":null}""")
+                    path.contains("/hidden") -> JSONObject("""{"items":[{"originalSourceId":1,"originalTargetId":2,"originalKind":"RELATED_TO","sourceName":"API","targetName":"HTTP","revision":1}],"next":{"source":1,"target":2,"kind":"RELATED_TO"}}""")
+                    else -> JSONObject("""{"hidden":true,"correctedKind":null,"reversed":false,"revision":1}""")
+                }
+            },{method,path,body->
+                assertEquals("PUT",method);assertTrue(path.contains("source=1"));assertEquals(1,body.getLong("expectedRevision"))
+                assertFalse(body.getBoolean("hidden"));writes++;restored=true;JSONObject().put("revision",2)
+            },{})
+        }
+        ui.onNodeWithTag("hidden_more").performClick()
+        ui.onNodeWithText("API → SQL").assertExists()
+        ui.onAllNodesWithTag("hidden_manage")[0].performClick()
+        ui.onNodeWithTag("relation_hidden").assertIsOn().performClick()
+        ui.runOnIdle{assertEquals(0,writes)}
+        ui.onNodeWithTag("relation_save").performClick()
+        ui.onNodeWithText("API → HTTP").assertDoesNotExist()
+        ui.onNodeWithText("API → SQL").assertExists()
+        ui.runOnIdle{assertEquals(1,writes)}
+    }
+    @Test fun failedReadIsNotShownAsEmptyAndCanRetry() {
+        var calls=0
+        ui.setContent {
+            com.fragpicker.android.feature.graph.HiddenRelations(1,{
+                if(++calls==1)throw java.io.IOException("offline")
+                JSONObject("""{"items":[],"next":null}""")
+            },{_,_,_->error("unexpected write")},{})
+        }
+        ui.onNodeWithText("这个概念没有已隐藏的关系。").assertDoesNotExist()
+        ui.onNodeWithTag("hidden_retry").performClick()
+        ui.onNodeWithText("这个概念没有已隐藏的关系。").assertExists()
+    }
+}
