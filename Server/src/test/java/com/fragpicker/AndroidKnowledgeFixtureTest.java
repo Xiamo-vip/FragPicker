@@ -88,6 +88,18 @@ class AndroidKnowledgeFixtureTest {
         }
         digest(owner,fragment,"今天学习了导数与瞬时变化率，先理解极限，再练习求导。");
         digest(foreign,foreignFragment,"其他人的秘密每日总结");
+        if ("true".equals(System.getenv("ANDROID_GRAPH_FIXTURE"))) {
+            // Shared concept, different domain: the device must scope graph AND source evidence.
+            long technical = source(owner, "技术领域中的导数应用");
+            String technicalText = "导数用于技术独有概念的变化分析。";
+            jdbc.update("UPDATE fragment_knowledge SET summary=?, enriched_summary=?, bullet_points=JSON_ARRAY(?), categories=JSON_ARRAY('TECHNOLOGY'), keywords=JSON_ARRAY('导数','技术独有概念') WHERE fragment_id=? AND user_id=?",
+                    technicalText, technicalText, technicalText, technical, owner);
+            jdbc.update("UPDATE fragment_sentences SET content=? WHERE fragment_id=? AND user_id=?", technicalText, technical, owner);
+            jdbc.update("UPDATE fragment_key_points SET content=? WHERE fragment_id=? AND user_id=?", technicalText, technical, owner);
+            jdbc.update("UPDATE fragment_visual_frames SET ocr_text=? WHERE fragment_id=? AND user_id=?", technicalText, technical, owner);
+            assertThat(worker.runOnce()).isTrue();
+            assertThat(jdbc.queryForObject("SELECT status FROM fragments WHERE id=?", String.class, technical)).isEqualTo("READY");
+        }
         if ("1".equals(System.getenv("ANDROID_DISCOVERY_FIXTURE"))) {
             long second = source(owner, "另一位老师讲导数");
             jdbc.update("UPDATE fragment_stored_media SET sha256=REPEAT('d',64) WHERE fragment_id=? AND kind='VIDEO'", second);
