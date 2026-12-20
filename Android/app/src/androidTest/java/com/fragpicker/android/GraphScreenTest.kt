@@ -448,3 +448,38 @@ class ConceptMentionsTest {
         ui.onNodeWithText("暂时没有可用的原文片段",substring=true).assertExists()
     }
 }
+
+class GraphDomainTest {
+    @get:Rule val ui=createComposeRule()
+    @Test fun selectedDomainFlowsThroughConceptGraphAndSourceRequests() {
+        val paths=mutableListOf<String>()
+        var played:VideoDestination?=null
+        ui.setContent {
+            com.fragpicker.android.feature.graph.GraphScreen({path->
+                paths.add(path)
+                when {
+                    path.contains("/segments") -> JSONObject("""{"conceptId":7,"items":[{"fragmentId":9,"ordinal":0,"title":"开发课","sourceKind":"TRANSCRIPT","startMs":0,"endMs":1000,"text":"API说明"}],"next":null}""")
+                    path.startsWith("/api/v1/graph/") -> JSONObject("""{"nodes":[{"id":7,"name":"API","segments":1}],"edges":[],"truncated":false}""")
+                    path.contains("domain=TECHNOLOGY") -> JSONObject("""{"items":[{"id":7,"name":"API","segments":1}]}""")
+                    else -> JSONObject("""{"items":[]}""")
+                }
+            },{}, {played=it})
+        }
+        ui.onNodeWithTag("graph_domain").performClick()
+        ui.onNodeWithTag("graph_domain_TECHNOLOGY").performClick()
+        ui.onNodeWithTag("graph_node_7").performClick()
+        ui.onNodeWithTag("concept_mentions").performClick()
+        ui.onNodeWithTag("mention_play_9_0").performClick()
+        ui.runOnIdle {
+            assertTrue(paths.any{it.startsWith("/api/v1/concepts?") && it.contains("domain=TECHNOLOGY")})
+            assertTrue(paths.any{it.startsWith("/api/v1/graph/7?") && it.contains("domain=TECHNOLOGY")})
+            assertTrue(paths.contains("/api/v1/concepts/7/segments?domain=TECHNOLOGY"))
+            assertEquals(VideoDestination(9,0,1000,"API说明"),played)
+        }
+        ui.onNodeWithText("返回").performClick()
+        ui.onNodeWithTag("graph_domain").performClick()
+        ui.onNodeWithTag("graph_domain_ALL").performClick()
+        ui.onNodeWithTag("graph_node_7").assertDoesNotExist()
+        ui.runOnIdle{assertTrue(paths.last().startsWith("/api/v1/concepts?"));assertFalse(paths.last().contains("domain="))}
+    }
+}

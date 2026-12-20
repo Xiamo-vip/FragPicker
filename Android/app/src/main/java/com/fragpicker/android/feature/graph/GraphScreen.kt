@@ -32,6 +32,14 @@ import kotlin.math.*
 @Composable
 internal fun GraphScreen(request: suspend (String) -> JSONObject, close: () -> Unit, play: (VideoDestination) -> Unit,
     write: (suspend (String,String,JSONObject) -> JSONObject)? = null) {
+    var domain by rememberSaveable { mutableStateOf<String?>(null) }
+    var domainMenu by remember { mutableStateOf(false) }
+    suspend fun read(path:String):JSONObject {
+        val scoped=path.startsWith("/api/v1/concepts") ||
+            path.startsWith("/api/v1/graph/") && !path.startsWith("/api/v1/graph/preferences")
+        val suffix=domain?.takeIf{scoped}?.let{(if(path.contains('?'))"&" else "?")+"domain=$it"} ?: ""
+        return request(path+suffix)
+    }
     var showingHidden by remember { mutableStateOf(false) }
     var showingMentions by remember { mutableStateOf(false) }
     var merging by remember { mutableStateOf<JSONObject?>(null) }
@@ -42,10 +50,10 @@ internal fun GraphScreen(request: suspend (String) -> JSONObject, close: () -> U
     var focus by rememberSaveable { mutableStateOf<Long?>(null) }
     var edge by remember { mutableStateOf<JSONObject?>(null) }
     var retry by remember { mutableIntStateOf(0) }
-    var data by remember(focus, edge, submitted, retry) { mutableStateOf<JSONObject?>(null) }
-    var error by remember(focus, edge, submitted, retry) { mutableStateOf<String?>(null) }
+    var data by remember(domain, focus, edge, submitted, retry) { mutableStateOf<JSONObject?>(null) }
+    var error by remember(domain, focus, edge, submitted, retry) { mutableStateOf<String?>(null) }
     var simple by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(focus, edge, submitted, retry) {
+    LaunchedEffect(domain, focus, edge, submitted, retry) {
         data = null
         error = null
         try {
@@ -55,7 +63,7 @@ internal fun GraphScreen(request: suspend (String) -> JSONObject, close: () -> U
                 focus != null -> "/api/v1/graph/$focus?limit=30"
                 else -> "/api/v1/concepts?query=" + URLEncoder.encode(submitted, "UTF-8")
             }
-            data = request(path)
+            data = read(path)
         } catch (cancelled: CancellationException) { throw cancelled }
         catch (failure: Exception) { error = failureMessage(failure) }
     }
@@ -63,24 +71,24 @@ internal fun GraphScreen(request: suspend (String) -> JSONObject, close: () -> U
         if (write != null) ConceptEditor(node, write, { editing = null }, { editing = null; retry++ })
     }
     merging?.let { source ->
-        if (write != null) ConceptMergeDialog(source, request, write, { merging=null }, { target ->
+        if (write != null) ConceptMergeDialog(source, {path->read(path)}, write, { merging=null }, { target ->
             merging=null; focus=target; edge=null; retry++
         })
     }
     relationEditing?.let { relation ->
-        if (write != null) RelationEditor(relation, request, write, { relationEditing=null }, {
+        if (write != null) RelationEditor(relation, {path->read(path)}, write, { relationEditing=null }, {
             relationEditing=null; edge=null; retry++
         })
     }
     if (showingHidden && focus != null && write != null) {
-        HiddenRelations(focus!!,request,write,{showingHidden=false;retry++})
+        HiddenRelations(focus!!,{path->read(path)},write,{showingHidden=false;retry++})
     }
     if (showingMentions && focus != null) {
-        ConceptMentions(focus!!,request,{showingMentions=false},{target->showingMentions=false;play(target)})
+        ConceptMentions(focus!!,{path->read(path)},{showingMentions=false},{target->showingMentions=false;play(target)})
     }
     val navigateBack: () -> Unit = { if (edge != null) edge = null else if (focus != null) focus = null else close() }
     BackHandler(onBack = navigateBack)
-    val listState = key(focus, edge, submitted, retry) { rememberLazyListState() }
+    val listState = key(domain, focus, edge, submitted, retry) { rememberLazyListState() }
     val displayedFocus = focus
     val displayedEdge = edge
     Scaffold(topBar = { TopAppBar(title = { Text("知识星图") }, navigationIcon = {
@@ -89,6 +97,18 @@ internal fun GraphScreen(request: suspend (String) -> JSONObject, close: () -> U
         LazyColumn(Modifier.fillMaxSize().padding(padding).padding(bottom = LocalNavigationInset.current).testTag("graph_list"), state = listState,
             contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (displayedFocus == null) item {
+                Box {
+                    TextButton(onClick={domainMenu=true},modifier=Modifier.testTag("graph_domain")) {
+                        Text("领域 · "+(domain?.let{categoryLabel(it)} ?: "全部"))
+                    }
+                    DropdownMenu(expanded=domainMenu,onDismissRequest={domainMenu=false}) {
+                        listOf<String?>(null,"LEARNING","TECHNOLOGY","LIFESTYLE","HEALTH","FINANCE","ART","ENTERTAINMENT","OTHER").forEach{code->
+                            DropdownMenuItem(text={Text(code?.let{categoryLabel(it)} ?: "全部")},
+                                onClick={domainMenu=false;domain=code},
+                                modifier=Modifier.testTag("graph_domain_${code ?: "ALL"}"))
+                        }
+                    }
+                }
                 OutlinedTextField(query, { query = it.take(128) }, label = { Text("搜索知识点") },
                     modifier = Modifier.fillMaxWidth().testTag("graph_query"), singleLine = true)
                 Button(onClick = { submitted = query; retry++ }, modifier = Modifier.testTag("graph_search")) { Text("查找") }
