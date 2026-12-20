@@ -409,3 +409,33 @@ class HiddenRelationsTest {
         ui.onNodeWithText("这个概念没有已隐藏的关系。").assertExists()
     }
 }
+
+class ConceptMentionsTest {
+    @get:Rule val ui=createComposeRule()
+    @Test fun pagesTimedTextAndOcrAndRoutesBothVideos() {
+        val played=mutableListOf<VideoDestination>()
+        ui.setContent {
+            com.fragpicker.android.feature.graph.ConceptMentions(3,{path->
+                if(path.contains("afterFragment=9&afterOrdinal=0"))
+                    JSONObject("""{"conceptId":3,"items":[{"fragmentId":10,"ordinal":1,"title":"画面课","sourceKind":"OCR","startMs":2000,"endMs":2000,"text":"API界面"}],"next":null}""")
+                else JSONObject("""{"conceptId":3,"items":[{"fragmentId":9,"ordinal":0,"title":"讲解课","sourceKind":"TRANSCRIPT","startMs":0,"endMs":1200,"text":"API原文"}],"next":{"fragmentId":9,"ordinal":0}}""")
+            },{}, {played.add(it)})
+        }
+        ui.onNodeWithTag("mention_play_9_0").performClick()
+        ui.onNodeWithTag("mentions_more").performClick()
+        ui.onNodeWithTag("mentions_list").performScrollToNode(hasTestTag("mention_play_10_1"))
+        ui.onNodeWithTag("mention_play_10_1").performClick()
+        ui.runOnIdle{assertEquals(listOf(VideoDestination(9,0,1200,"API原文"),VideoDestination(10,2000,null,"API界面")),played)}
+    }
+    @Test fun rejectsWrongConceptAndRetriesWithoutShowingFalseEmpty() {
+        var reads=0
+        ui.setContent{
+            com.fragpicker.android.feature.graph.ConceptMentions(3,{
+                JSONObject().put("conceptId",if(++reads==1)4 else 3).put("items",org.json.JSONArray()).put("next",JSONObject.NULL)
+            },{}, {})
+        }
+        ui.onNodeWithText("暂时没有可用的原文片段",substring=true).assertDoesNotExist()
+        ui.onNodeWithTag("mentions_retry").performClick()
+        ui.onNodeWithText("暂时没有可用的原文片段",substring=true).assertExists()
+    }
+}

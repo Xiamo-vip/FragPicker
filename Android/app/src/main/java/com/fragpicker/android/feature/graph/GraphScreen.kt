@@ -33,6 +33,7 @@ import kotlin.math.*
 internal fun GraphScreen(request: suspend (String) -> JSONObject, close: () -> Unit, play: (VideoDestination) -> Unit,
     write: (suspend (String,String,JSONObject) -> JSONObject)? = null) {
     var showingHidden by remember { mutableStateOf(false) }
+    var showingMentions by remember { mutableStateOf(false) }
     var merging by remember { mutableStateOf<JSONObject?>(null) }
     var relationEditing by remember { mutableStateOf<JSONObject?>(null) }
     var editing by remember { mutableStateOf<JSONObject?>(null) }
@@ -73,6 +74,9 @@ internal fun GraphScreen(request: suspend (String) -> JSONObject, close: () -> U
     }
     if (showingHidden && focus != null && write != null) {
         HiddenRelations(focus!!,request,write,{showingHidden=false;retry++})
+    }
+    if (showingMentions && focus != null) {
+        ConceptMentions(focus!!,request,{showingMentions=false},{target->showingMentions=false;play(target)})
     }
     val navigateBack: () -> Unit = { if (edge != null) edge = null else if (focus != null) focus = null else close() }
     BackHandler(onBack = navigateBack)
@@ -125,6 +129,7 @@ internal fun GraphScreen(request: suspend (String) -> JSONObject, close: () -> U
                     val nodes = page.getJSONArray("nodes").objects()
                     val edges = page.getJSONArray("edges").objects()
                     item {
+                        OutlinedButton(onClick={showingMentions=true},modifier=Modifier.testTag("concept_mentions")){Text("关联片段")}
                         if (write != null) {
                             val current = nodes.first { it.getLong("id") == displayedFocus }
                             OutlinedButton(onClick = { editing = current }, modifier = Modifier.testTag("concept_edit")) { Text("纠正此概念") }
