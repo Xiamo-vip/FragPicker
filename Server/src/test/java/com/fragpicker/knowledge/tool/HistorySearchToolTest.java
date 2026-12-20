@@ -18,12 +18,15 @@ class HistorySearchToolTest {
     private final ObjectMapper json = new ObjectMapper().findAndRegisterModules();
     private SearchService search;
     private HistoryToolFactory factory;
+    private final com.fragpicker.knowledge.graph.GraphReadService graph=mock(com.fragpicker.knowledge.graph.GraphReadService.class);
     private final com.fragpicker.knowledge.similarity.SimilarKnowledgeReader reader =
             mock(com.fragpicker.knowledge.similarity.SimilarKnowledgeReader.class);
     private com.fragpicker.digest.DigestReadService digests;
-    @BeforeEach void setup() { search = mock(SearchService.class); digests=mock(com.fragpicker.digest.DigestReadService.class); factory = new HistoryToolFactory(search, json, digests, reader); when(search.search(anyLong(), any())).thenReturn(new SearchResponse(List.of(), 0)); }
+    @BeforeEach void setup() { search = mock(SearchService.class); digests=mock(com.fragpicker.digest.DigestReadService.class); factory = new HistoryToolFactory(search, json, digests, reader, graph); when(search.search(anyLong(), any())).thenReturn(new SearchResponse(List.of(), 0)); }
     @Test void registersOnlyReadOnlyArgumentsAndBindsOwnerOutsideModelSchema() {
-        var tool = factory.bind(new CurrentUser(9L)); var specs = tool.specifications(); assertThat(specs).hasSize(4);
+        var tool = factory.bind(new CurrentUser(9L)); var specs = tool.specifications(); assertThat(specs).hasSize(5);
+        var graphSpec=specs.stream().filter(s->s.name().equals("findRelatedConcepts")).findFirst().orElseThrow();
+        assertThat(graphSpec.parameters().properties().keySet()).containsExactlyInAnyOrder("query","conceptId");
         var similar = specs.stream().filter(s -> s.name().equals("findSimilarKnowledge")).findFirst().orElseThrow();
         assertThat(similar.parameters().properties().keySet()).containsExactlyInAnyOrder("fragmentId", "referenceId");
         assertThat(similar.parameters().required()).containsExactly("fragmentId");
@@ -59,6 +62,20 @@ class HistorySearchToolTest {
         for (int i = 0; i < 3; i++) tool.execute(call("{\"query\":\"导数\"}"));
         assertThat(tool.findSimilarKnowledge(2, null)).contains("TOOL_LIMIT_REACHED");
         verifyNoInteractions(reader);
+    }
+
+    @Test void graphToolRejectsOwnerInjectionCoercionsAmbiguityAndOversizedQueries() {
+        for(String args:List.of("{}", "{\"query\":\"API\",\"userId\":1}", "{\"conceptId\":\"2\"}",
+                "{\"conceptId\":0}","{\"conceptId\":1.5}","{\"conceptId\":9223372036854775808}",
+                "{\"query\":\"API\",\"conceptId\":2}", "{\"query\":\"API\",\"query\":\"HTTP\"}")) {
+            var tool=factory.bind(new CurrentUser(9L));
+            assertThat(tool.execute(ToolExecutionRequest.builder().name("findRelatedConcepts").arguments(args).build()))
+                    .contains("INVALID_TOOL_ARGUMENTS");
+            assertThat(tool.calls()).isOne();
+            assertThat(tool.cards()).isEmpty();
+        }
+        assertThat(factory.bind(new CurrentUser(9L)).findRelatedConcepts("x".repeat(129),null)).contains("INVALID_TOOL_ARGUMENTS");
+        verifyNoInteractions(graph);
     }
 
     @Test void rejectsModelSelectedOwnerForTimedSearch() {

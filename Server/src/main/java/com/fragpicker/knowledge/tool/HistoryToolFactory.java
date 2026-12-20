@@ -10,11 +10,13 @@ import org.springframework.stereotype.Service;
 @Service
 @Profile("database")
 public class HistoryToolFactory {
+    private final com.fragpicker.knowledge.graph.GraphReadService graph;
     private final SimilarKnowledgeReader similar;
     private final SearchService search;
     private final ObjectMapper json;
     private final com.fragpicker.digest.DigestReadService digests;
-    public HistoryToolFactory(SearchService search, ObjectMapper json, com.fragpicker.digest.DigestReadService digests, SimilarKnowledgeReader similar) {
+    public HistoryToolFactory(SearchService search, ObjectMapper json, com.fragpicker.digest.DigestReadService digests, SimilarKnowledgeReader similar, com.fragpicker.knowledge.graph.GraphReadService graph) {
+        this.graph=graph;
         this.similar = similar;
         this.search = search;
         this.json = json;
@@ -23,6 +25,6 @@ public class HistoryToolFactory {
     /** Bind once per authenticated conversation turn. Never share an instance between users/turns. */
     public HistorySearchTool bind(CurrentUser user) {
         if (user == null || user.id() == null || user.id() < 1) throw new IllegalArgumentException("Missing authenticated tool owner");
-        return new HistorySearchTool(user.id(), search, json, digests, similar);
+        return new HistorySearchTool(user.id(), search, json, digests, similar, graph);
     }
 }

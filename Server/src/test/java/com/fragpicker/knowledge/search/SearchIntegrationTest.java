@@ -897,6 +897,31 @@ class SearchIntegrationTest {
         assertThat(graphGet(owner,path).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
     }
 
+    @Test void relatedConceptToolReadsOwnedGraphAndRespectsHiddenEdgesWithoutWriting() throws Exception {
+        var owner=login();var foreign=login();
+        var video=pending(owner,"工具","课程","甲","TECHNOLOGY");ready(video,1,"API HTTP");
+        var secret=pending(foreign,"私有","秘密","乙","TECHNOLOGY");ready(secret,1,"API HTTP");
+        var tool=tools.bind(new com.fragpicker.auth.CurrentUser(owner.id()));
+        var listing=json.readTree(tool.findRelatedConcepts("API",null));
+        assertThat(listing.path("scope").asText()).isEqualTo("OWNED_LOCAL_GRAPH");
+        long id=listing.at("/data/items/0/id").asLong();
+        assertThat(id).isPositive();
+        var local=json.readTree(tool.findRelatedConcepts(null,id));
+        assertThat(local.at("/data/edges")).hasSize(1);
+        var edge=local.at("/data/edges/0");
+        String preference="/api/v1/graph/preferences?source="+edge.path("originalSourceId").asLong()
+            +"&target="+edge.path("originalTargetId").asLong()+"&kind="+edge.path("originalKind").asText();
+        assertThat(relationEdit(owner,preference,0,true,null,false).getStatusCode()).isEqualTo(HttpStatus.OK);
+        var hidden=json.readTree(tool.findRelatedConcepts(null,id));
+        assertThat(hidden.at("/data/edges")).isEmpty();
+        assertThat(tool.findRelatedConcepts("API",null)).contains("TOOL_LIMIT_REACHED");
+        assertThat(tool.cards()).isEmpty();
+        var outsider=tools.bind(new com.fragpicker.auth.CurrentUser(foreign.id()));
+        assertThat(outsider.findRelatedConcepts(null,id)).contains("CONCEPT_NOT_FOUND");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM concept_relation_preferences WHERE user_id=?",Integer.class,owner.id())).isOne();
+        assertThat(listing.toString()).doesNotContain("embedding","sha256","私有","秘密","media?");
+    }
+
     private SubmissionResponse pending(Account owner, String summary, String title, String author, String category) {
         var item = submissions.submit(owner.id(), UUID.randomUUID().toString(), new SubmissionRequest("https://b23.tv/" + UUID.randomUUID() + "/", null));
         jdbc.update("UPDATE ingestion_jobs SET stage = 'INDEX_PENDING' WHERE id = ?", item.jobId()); jdbc.update("UPDATE fragments SET status = 'INDEX_PENDING' WHERE id = ?", item.fragmentId());

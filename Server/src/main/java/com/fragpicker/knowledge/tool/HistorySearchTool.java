@@ -12,19 +12,22 @@ import java.util.*;
 
 /** Read-only tool; the model cannot select a user, table, SQL, URL, or media object. */
 public class HistorySearchTool {
+    public static final String GRAPH_NAME = "findRelatedConcepts";
     public static final String SIMILAR_NAME = "findSimilarKnowledge";
     public static final String NAME = "findSavedKnowledge";
     public static final String SEGMENTS_NAME = "findKnowledgeSegments";
     public static final String DIGEST_NAME = "getDailyDigest";
     private static final Set<String> FIELDS = Set.of("query", "fromDate", "toDate", "category", "author", "keyword");
     private final long owner;
+    private final com.fragpicker.knowledge.graph.GraphReadService graph;
     private final SimilarKnowledgeReader similar;
     private final SearchService search;
     private final ObjectMapper json;
     private final com.fragpicker.digest.DigestReadService digests;
     private final Map<String, SearchResponse.Hit> citations = new LinkedHashMap<>();
     private int calls;
-    HistorySearchTool(long owner, SearchService search, ObjectMapper json, com.fragpicker.digest.DigestReadService digests, SimilarKnowledgeReader similar) {
+    HistorySearchTool(long owner, SearchService search, ObjectMapper json, com.fragpicker.digest.DigestReadService digests, SimilarKnowledgeReader similar, com.fragpicker.knowledge.graph.GraphReadService graph) {
+        this.graph=graph;
         this.similar = similar;
         this.owner = owner; this.search = search;
         this.digests=digests;
@@ -33,11 +36,18 @@ public class HistorySearchTool {
     public List<ToolSpecification> specifications() { return ToolSpecifications.toolSpecificationsFrom(this); }
     /** Execute only registered names with strict arguments; never reflect over provider-authored names. */
     public synchronized String execute(ToolExecutionRequest request) {
-        if (request == null || (!SIMILAR_NAME.equals(request.name()) && !NAME.equals(request.name()) && !SEGMENTS_NAME.equals(request.name()) && !DIGEST_NAME.equals(request.name()))) return rejected("UNKNOWN_TOOL");
+        if (request == null || (!GRAPH_NAME.equals(request.name()) && !SIMILAR_NAME.equals(request.name()) && !NAME.equals(request.name()) && !SEGMENTS_NAME.equals(request.name()) && !DIGEST_NAME.equals(request.name()))) return rejected("UNKNOWN_TOOL");
         if (request.arguments() == null || request.arguments().length() > 16384) return rejected("INVALID_TOOL_ARGUMENTS");
         try {
             var arguments = json.readTree(request.arguments());
             if (!arguments.isObject()) return rejected("INVALID_TOOL_ARGUMENTS");
+            if (GRAPH_NAME.equals(request.name())) {
+                var names=arguments.fieldNames();
+                while(names.hasNext()) if(!Set.of("query","conceptId").contains(names.next()))
+                    return rejected("INVALID_TOOL_ARGUMENTS");
+                return findRelatedConcepts(text(arguments,"query"),
+                    arguments.hasNonNull("conceptId") ? positiveId(arguments.get("conceptId")) : null);
+            }
             if (SIMILAR_NAME.equals(request.name())) {
                 var names = arguments.fieldNames();
                 while (names.hasNext()) if (!Set.of("fragmentId", "referenceId").contains(names.next()))
@@ -134,6 +144,26 @@ public class HistorySearchTool {
 
     private record TimedQuote(String citation, String kind, Long startMs, Long endMs, String text) {
         @Override public String toString() { return "TimedQuote[REDACTED]"; }
+    }
+
+    @Tool("只读查询当前用户知识概念与局部关系。query和conceptId恰好提供一个：先按名称搜索，再用返回ID展开最多8条关系。关系尊重用户隐藏和纠正设置；同段出现不代表观点一致。返回无citation，需要原文时继续调用findKnowledgeSegments，不根据节点ID伪造引用。")
+    public synchronized String findRelatedConcepts(
+            @P(value="概念名称文字，1～128字；指定conceptId时省略",required=false) String query,
+            @P(value="本轮查询返回或用户明确指定的概念ID；名称查询时省略",required=false) Long conceptId) {
+        if(++calls>3) return error("TOOL_LIMIT_REACHED");
+        if((query==null)==(conceptId==null) || conceptId!=null && conceptId<=0)
+            return error("INVALID_TOOL_ARGUMENTS");
+        try {
+            Object data;
+            if(conceptId!=null) data=graph.local(owner,conceptId,8);
+            else {
+                if(query.isBlank() || query.codePointCount(0,query.length())>128 || query.codePoints().anyMatch(Character::isISOControl))
+                    return error("INVALID_TOOL_ARGUMENTS");
+                data=graph.search(owner,query,0,5);
+            }
+            return json.writeValueAsString(Map.of("status","OK","scope","OWNED_LOCAL_GRAPH","data",data));
+        } catch(ApiException known){return error(known.code());}
+        catch(Exception unavailable){return error("TOOL_UNAVAILABLE");}
     }
 
     private String retrieve(boolean timed, String query, String fromDate, String toDate, String category,

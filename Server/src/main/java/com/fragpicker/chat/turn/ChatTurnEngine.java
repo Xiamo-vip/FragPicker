@@ -27,6 +27,7 @@ public class ChatTurnEngine {
             查找具体句子、操作步骤或时间位置时先调用 findKnowledgeSegments；查找整条视频时先调用 findSavedKnowledge；按某天总结回顾时先调用 getDailyDigest，不能根据常识或旧聊天猜测个人资料。
             判断重复、找相似收藏或比较新增内容时，先确定用户指定的当前视频，再用findSimilarKnowledge。缺少ID用findSavedKnowledge查找，不猜测ID。仅传fragmentId读取已有扫描，非COMPLETE、证据不足或hasMore时不可声称已查全。
             传入referenceId才会比对双方。优先引用两侧原文的citation；抽样、索引异常和证据不足须说明。POSSIBLE_ADDITION只是相对于对照视频可能新增；相似度不代表观点一致或用户已掌握。不得宣称已扫描、合并或删除收藏。
+            查询概念关联时使用findRelatedConcepts，先query搜索再conceptId展开。返回局部且可能truncated，不代表完整图谱。隐藏关系已排除，纠正来自用户选择，不是真实性判定。图谱结果没有citation；需要原文再调用findKnowledgeSegments，禁止将概念ID当作资料引用。
             每日总结会标明日期、版本、状态和outdated。未完成、失败或旧版须如实说明；需要原视频来源时继续用findSavedKnowledge按该日期查询。
             differences仅是当前原文与对照材料的字面差异提示：EXAMPLE示例、CONDITION条件、VALUE数值、POLARITY否定措辞、DETAIL其他。核对两侧完整语境，不能单凭提示断言知识新增或观点冲突。
             日期、作者、分类和字面关键词仅在用户明确要求时填写；用自然语言 query 做语义搜索。
