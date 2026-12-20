@@ -16,6 +16,12 @@ public class GraphController {
     public ResponseEntity<GraphReadService.Page> concepts(@AuthenticationPrincipal CurrentUser user,
             @RequestParam(defaultValue="") String query,@RequestParam(defaultValue="0") long after,
             @RequestParam(defaultValue="20") int limit) { return ok(service.search(user.id(),query,after,limit)); }
+    @GetMapping("/concepts/{id}/segments")
+    public ResponseEntity<GraphReadService.Mentions> mentions(@AuthenticationPrincipal CurrentUser user,@PathVariable long id,
+            @RequestParam(defaultValue="0") long afterFragment,@RequestParam(defaultValue="-1") int afterOrdinal,
+            @RequestParam(defaultValue="20") int limit) {
+        return ok(service.mentions(user.id(),id,afterFragment,afterOrdinal,limit));
+    }
     @GetMapping("/graph/{id}")
     public ResponseEntity<GraphReadService.Local> local(@AuthenticationPrincipal CurrentUser user,
             @PathVariable long id,@RequestParam(defaultValue="30") int limit) { return ok(service.local(user.id(),id,limit)); }

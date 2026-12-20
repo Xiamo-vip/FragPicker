@@ -33,6 +33,18 @@ public class GraphReadService {
         var items=rows.stream().limit(limit).toList();
         return new Page(items,rows.size()>limit ? items.getLast().id() : null);
     }
+    public record MentionCursor(long fragmentId,int ordinal) {}
+    public record Mentions(long conceptId,java.util.List<GraphMapper.Mention> items,MentionCursor next) {}
+    public Mentions mentions(long owner,long id,long afterFragment,int afterOrdinal,int limit) {
+        valid(owner,limit);
+        if(afterFragment<0 || (afterFragment==0 ? afterOrdinal!=-1 : afterOrdinal<0)) throw invalid();
+        node(owner,id);
+        var rows=data.mentions(owner,id,afterFragment,afterOrdinal,limit+1);
+        var items=rows.stream().limit(limit).toList();
+        var last=items.isEmpty() ? null : items.getLast();
+        return new Mentions(id,items,rows.size()>limit ? new MentionCursor(last.fragmentId(),last.ordinal()) : null);
+    }
+
     public Local local(long owner,long id,int limit) {
         valid(owner,limit);
         var focus=node(owner,id);

@@ -10,6 +10,26 @@ public interface GraphMapper {
     record Evidence(long fragmentId, int ordinal, String sourceKind, long startMs, long endMs, String text) {
         @Override public String toString() { return "GraphEvidence[redacted]"; }
     }
+    record Mention(long fragmentId,int ordinal,String title,String sourceKind,long startMs,long endMs,String text,String origin) {
+        @Override public String toString(){return "ConceptMention[redacted]";}
+    }
+    @Select("""
+        SELECT s.fragment_id,c.ordinal,COALESCE(NULLIF(k.display_title,''),m.title,'未命名视频') AS title,
+            c.source_kind,c.start_ms,c.end_ms,c.content AS text,s.origin
+        FROM segment_concepts s
+        JOIN fragment_index_chunks c ON c.user_id=s.user_id AND c.fragment_id=s.fragment_id AND c.ordinal=s.chunk_ordinal
+        JOIN fragments f ON f.user_id=s.user_id AND f.id=s.fragment_id AND f.status='READY'
+        LEFT JOIN fragment_knowledge k ON k.user_id=s.user_id AND k.fragment_id=s.fragment_id
+        LEFT JOIN fragment_video_metadata m ON m.user_id=s.user_id AND m.fragment_id=s.fragment_id
+        WHERE s.user_id=#{owner} AND s.concept_id=#{id}
+          AND (c.source_kind='TRANSCRIPT' OR c.source_kind='OCR')
+          AND (s.fragment_id>#{afterFragment} OR (s.fragment_id=#{afterFragment} AND s.chunk_ordinal>#{afterOrdinal}))
+        ORDER BY s.fragment_id,s.chunk_ordinal LIMIT #{limit}
+        """)
+    @Options(timeout=3)
+    List<Mention> mentions(@Param("owner") long owner,@Param("id") long id,@Param("afterFragment") long afterFragment,
+        @Param("afterOrdinal") int afterOrdinal,@Param("limit") int limit);
+
     String EFFECTIVE = """
         SELECT r.*,
           CASE WHEN COALESCE(p.corrected_kind,r.relation_kind) IN ('RELATED_TO','CONTRASTS') THEN LEAST(r.source_id,r.target_id)

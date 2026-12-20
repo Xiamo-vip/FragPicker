@@ -604,6 +604,13 @@ class SearchIntegrationTest {
                 new IndexedChunk(new TextChunk("OCR", 0, 2000L, 2000L, "《数据结构》与API"), vector)))).isTrue();
         String names = "SELECT display_name FROM knowledge_concepts WHERE user_id=?";
         assertThat(jdbc.queryForList(names, String.class, owner.id())).containsExactlyInAnyOrder("数据结构", "API");
+        long concept=graphGet(owner,"/api/v1/concepts?query=api").getBody().at("/items/0/id").asLong();
+        var proof=graphGet(owner,"/api/v1/concepts/"+concept+"/segments").getBody().at("/items/0");
+        assertThat(proof.path("sourceKind").asText()).isEqualTo("OCR");
+        assertThat(proof.path("startMs").asLong()).isEqualTo(2000);
+        assertThat(proof.path("endMs").asLong()).isEqualTo(2000);
+        assertThat(proof.path("text").asText()).isEqualTo("《数据结构》与API");
+        assertThat(proof.path("origin").asText()).isEqualTo("LOCAL");
         assertThat(jdbc.queryForObject("SELECT chunk_ordinal FROM concept_relations WHERE user_id=?", Integer.class, owner.id())).isOne();
         jdbc.update("UPDATE ingestion_jobs SET stage='INDEX_PENDING',next_attempt_at=NOW() WHERE id=?", item.jobId());
         jdbc.update("UPDATE fragments SET status='INDEX_PENDING' WHERE id=?", item.fragmentId());
@@ -852,6 +859,42 @@ class SearchIntegrationTest {
             assertThat(graphGet(owner,bad).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         graphDeletes.delete(owner.id(),video.fragmentId());
         assertThat(graphGet(owner,hidden).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+    }
+
+    @Test void conceptMentionsPageOwnedTimedOriginalsIncludingNodesWithoutRelations() {
+        var owner=login();var other=login();
+        var first=pending(owner,"工具","第一课","甲","TECHNOLOGY");ready(first,2,"API");
+        var second=pending(owner,"工具","第二课","乙","TECHNOLOGY");ready(second,1,"API");
+        var foreign=pending(other,"私有","秘密课","丙","TECHNOLOGY");ready(foreign,1,"API");
+        long id=graphGet(owner,"/api/v1/concepts?query=api").getBody().at("/items/0/id").asLong();
+        assertThat(graphGet(owner,"/api/v1/graph/"+id).getBody().path("edges")).isEmpty();
+        String path="/api/v1/concepts/"+id+"/segments?limit=1";
+        var page=graphGet(owner,path);
+        assertThat(page.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(page.getHeaders().getCacheControl()).isEqualTo("no-store");
+        var row=page.getBody().at("/items/0");
+        assertThat(row.path("fragmentId").asLong()).isEqualTo(first.fragmentId());
+        assertThat(row.path("ordinal").asInt()).isZero();
+        assertThat(row.path("title").asText()).isEqualTo("第一课");
+        assertThat(row.path("text").asText()).isEqualTo("API");
+        assertThat(row.path("sourceKind").asText()).isEqualTo("TRANSCRIPT");
+        assertThat(row.path("startMs").asLong()).isEqualTo(1000);
+        assertThat(row.path("endMs").asLong()).isEqualTo(2000);
+        var cursor=page.getBody().path("next");
+        var next=graphGet(owner,path+"&afterFragment="+cursor.path("fragmentId").asLong()+"&afterOrdinal="+cursor.path("ordinal").asInt()).getBody();
+        assertThat(next.at("/items/0/ordinal").asInt()).isEqualTo(1);
+        cursor=next.path("next");
+        var last=graphGet(owner,path+"&afterFragment="+cursor.path("fragmentId").asLong()+"&afterOrdinal="+cursor.path("ordinal").asInt()).getBody();
+        assertThat(last.at("/items/0/fragmentId").asLong()).isEqualTo(second.fragmentId());
+        assertThat(last.path("next").isNull()).isTrue();
+        assertThat(graphGet(other,path).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        for(String bad:List.of(path+"&afterFragment=-1",path+"&afterOrdinal=0",path+"&afterFragment="+first.fragmentId(),
+                "/api/v1/concepts/"+id+"/segments?limit=51"))
+            assertThat(graphGet(owner,bad).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        graphDeletes.delete(owner.id(),first.fragmentId());
+        assertThat(graphGet(owner,path).getBody().at("/items/0/fragmentId").asLong()).isEqualTo(second.fragmentId());
+        graphDeletes.delete(owner.id(),second.fragmentId());
+        assertThat(graphGet(owner,path).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
     }
 
     private SubmissionResponse pending(Account owner, String summary, String title, String author, String category) {
