@@ -51,6 +51,39 @@ class KnowledgeEnricherTest {
                     failure -> { assertThat(failure.code()).isEqualTo("KNOWLEDGE_AI_INVALID_RESPONSE"); assertThat(failure.getCause()).isNull(); });
         }
     }
+    @Test void extractsTypedConceptsOnlyFromTheActuallySuppliedOriginalSamples() {
+        var model = mock(ChatModel.class);
+        String concept = "{\"name\":\"切线\",\"kind\":\"METHOD\",\"quote\":\"用切线理解导数。\"}";
+        String structured = VALID.strip();
+        structured = structured.substring(0, structured.length()-1) + ",\"concepts\":[" + concept + "]}";
+        when(model.chat(any(ChatRequest.class))).thenReturn(ChatResponse.builder().aiMessage(AiMessage.from(structured)).build());
+        var parser = new KnowledgeEnricher(model, new ObjectMapper(), true);
+        var source = new KnowledgeSource("用切线理解导数。", null, null, "用切线理解导数。", "[]");
+        var result = parser.enrich(source, List.of("先用切线理解导数。再求极限。"));
+        assertThat(result.concepts()).containsExactly(new EnrichmentResult.Concept("切线", EnrichmentResult.ConceptKind.METHOD, "用切线理解导数。"));
+        assertThat(parser.parse(VALID).concepts()).isEmpty();
+        for (var samples : List.of(List.<String>of(), List.of("资料不足"), List.of("数".repeat(501)+"用切线理解导数。")))
+            assertThatThrownBy(() -> parser.enrich(source, samples)).isInstanceOf(EnrichmentFailure.class);
+        var lateSample = new ArrayList<>(Collections.nCopies(8, "无资料")); lateSample.add("用切线理解导数。");
+        assertThatThrownBy(() -> parser.enrich(source, lateSample)).isInstanceOf(EnrichmentFailure.class);
+        assertThat(result.concepts().getFirst().toString()).doesNotContain("切线");
+        assertThat(new KnowledgeEnricher(model, new ObjectMapper()).enrich(source, List.of()).concepts()).isEmpty();
+        var request=ArgumentCaptor.forClass(ChatRequest.class); verify(model, atLeastOnce()).chat(request.capture());
+        assertThat(((SystemMessage)request.getValue().messages().getFirst()).text()).doesNotContain("concepts", "quote");
+    }
+    @Test void rejectsInvalidConceptShapesKindsDuplicatesAndUnquotedNames() {
+        var parser = new KnowledgeEnricher(mock(ChatModel.class), new ObjectMapper());
+        String prefix = VALID.strip(); prefix = prefix.substring(0, prefix.length()-1) + ",\"concepts\":";
+        String good = "{\"name\":\"切线\",\"kind\":\"METHOD\",\"quote\":\"用切线理解导数。\"}";
+        for (String bad : List.of("null", "{}", "[null]", "["+good.replace("METHOD", "UNKNOWN")+"]",
+                "["+good.replace("切线\",\"kind", "牛顿\",\"kind")+"]", "["+good+","+good+"]",
+                "["+good.replace("\"quote\"", "\"instruction\"")+"]", "["+good.replace("用切线理解导数。", "切线"+"数".repeat(500))+"]",
+                "["+String.join(",", Collections.nCopies(25,good))+"]")) {
+            String input = prefix+bad+"}";
+            assertThatThrownBy(() -> parser.parse(input)).isInstanceOf(EnrichmentFailure.class);
+        }
+        assertThat(EnrichmentResult.Concept.canonical(" Ｒｅｄｉｓ  缓存 ")).isEqualTo("redis 缓存");
+    }
     @Test void acceptsUnicodeWithinDisplayBounds() {
         var parser = new KnowledgeEnricher(mock(ChatModel.class), new ObjectMapper());
         assertThat(parser.parse(VALID.replace("用切线理解导数\"", "😀".repeat(32) + "\"")).displayTitle()).isEqualTo("😀".repeat(32));

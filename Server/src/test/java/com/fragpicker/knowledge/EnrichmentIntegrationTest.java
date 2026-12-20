@@ -36,6 +36,7 @@ class EnrichmentIntegrationTest {
     @Autowired SubmissionService submissions;
     @Autowired KnowledgeResultMapper knowledge;
     @Autowired PlatformTransactionManager transactions;
+    @Autowired com.fragpicker.knowledge.index.IndexStore indexes;
     private final List<Long> owned = new ArrayList<>();
     private ChatModel model;
     @DynamicPropertySource static void database(DynamicPropertyRegistry registry) {
@@ -69,6 +70,57 @@ class EnrichmentIntegrationTest {
         assertThat(jdbc.queryForObject("SELECT enriched_summary FROM fragment_knowledge WHERE fragment_id = ?", String.class, item.fragmentId())).contains("导数");
         assertThat(jdbc.queryForObject("SELECT start_ms FROM fragment_sentences WHERE fragment_id = ?", Long.class, item.fragmentId())).isEqualTo(1000);
         assertThat(worker(model).runOnce()).isFalse(); verify(model, times(1)).chat(any(ChatRequest.class));
+    }
+    @Test void typedConceptsCommitWithEnrichmentAndProjectOnlyOntoQuotedOwnedTranscript() {
+        var item = pending();
+        String original = "牛顿用差商法研究变化率。";
+        jdbc.update("UPDATE fragment_sentences SET content=? WHERE fragment_id=?", original, item.fragmentId());
+        when(model.chat(any(ChatRequest.class))).thenReturn(ChatResponse.builder().aiMessage(AiMessage.from("""
+            {"summary":"研究变化率。","points":["用差商法。"],"categories":["LEARNING"],"displayTitle":"研究变化率","introduction":"理解差商方法。",
+             "concepts":[{"name":"牛顿","kind":"PERSON","quote":"牛顿用差商法研究变化率。"},
+                         {"name":"差商法","kind":"METHOD","quote":"牛顿用差商法研究变化率。"}]}
+            """)).build());
+        assertThat(worker(model).runOnce()).isTrue();
+        assertThat(stage(item)).isEqualTo("INDEX_PENDING");
+        assertThat(jdbc.queryForObject("SELECT concept_candidates FROM fragment_knowledge WHERE fragment_id=?", String.class, item.fragmentId())).contains("PERSON", "差商法");
+        var lease = indexes.claim().orElseThrow();
+        float[] unit = new float[512]; unit[0]=1;
+        var chunks = indexes.chunks(lease).stream().map(c -> new com.fragpicker.knowledge.index.IndexedChunk(c,
+                com.fragpicker.knowledge.index.VectorCodec.encode(unit))).toList();
+        assertThat(indexes.complete(lease, chunks)).isTrue();
+        assertThat(jdbc.queryForList("SELECT display_name FROM knowledge_concepts WHERE user_id=? ORDER BY display_name", String.class, lease.userId()))
+                .containsExactlyInAnyOrder("牛顿", "差商法", "变化率");
+        assertThat(jdbc.queryForObject("SELECT kind FROM knowledge_concepts WHERE user_id=? AND display_name='牛顿'", String.class, lease.userId())).isEqualTo("PERSON");
+        assertThat(jdbc.queryForObject("SELECT kind FROM knowledge_concepts WHERE user_id=? AND display_name='差商法'", String.class, lease.userId())).isEqualTo("METHOD");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM segment_concepts WHERE user_id=? AND fragment_id=? AND origin='MODEL'", Integer.class, lease.userId(), item.fragmentId())).isEqualTo(2);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM concept_relations WHERE user_id=? AND fragment_id=? AND relation_kind='RELATED_TO'", Integer.class, lease.userId(), item.fragmentId())).isEqualTo(3); // Three evidenced nodes: two typed plus the retained 变化率 keyword.
+        assertThat(jdbc.queryForObject("SELECT start_ms FROM fragment_index_chunks c JOIN segment_concepts s ON c.fragment_id=s.fragment_id AND c.ordinal=s.chunk_ordinal WHERE s.user_id=? AND s.origin='MODEL' LIMIT 1", Long.class, lease.userId())).isEqualTo(1000);
+        assertThat(indexes.complete(lease, chunks)).isFalse();
+    }
+    @Test void refusesInventedConceptEvidenceWithoutCommittingPartialEnrichment() {
+        var item=pending();
+        when(model.chat(any(ChatRequest.class))).thenReturn(ChatResponse.builder().aiMessage(AiMessage.from("""
+            {"summary":"学习导数。","points":["理解变化率。"],"categories":["LEARNING"],"displayTitle":"学习导数","introduction":"理解变化率。",
+             "concepts":[{"name":"牛顿","kind":"PERSON","quote":"牛顿发明导数。"}]}
+            """)).build());
+        assertThat(worker(model).runOnce()).isTrue();
+        assertThat(stage(item)).isEqualTo("KNOWLEDGE_PENDING");
+        assertThat(error(item)).isEqualTo("KNOWLEDGE_AI_INVALID_RESPONSE");
+        assertThat(jdbc.queryForObject("SELECT concept_candidates FROM fragment_knowledge WHERE fragment_id=?", String.class, item.fragmentId())).isNull();
+        var lease=store.claim(); // Retry is not due: no accidental second model call.
+        assertThat(lease).isEmpty();
+        verify(model,times(1)).chat(any(ChatRequest.class));
+    }
+    @Test void storeRejectsUnownedQuotesAndRollsBackWithoutConsumingTheLease() {
+        var item=pending(); var lease=store.claim().orElseThrow();
+        var invalid=new EnrichmentResult("摘要",List.of("要点"),List.of(EnrichmentResult.Category.LEARNING),null,null,
+            List.of(new EnrichmentResult.Concept("牛顿",EnrichmentResult.ConceptKind.PERSON,"牛顿的资料来自其他视频。")));
+        assertThatThrownBy(()->store.complete(lease,invalid,"fixture-model")).isInstanceOf(IllegalArgumentException.class);
+        assertThat(jdbc.queryForObject("SELECT enriched_summary FROM fragment_knowledge WHERE fragment_id=?",String.class,item.fragmentId())).isNull();
+        assertThat(jdbc.queryForObject("SELECT concept_candidates FROM fragment_knowledge WHERE fragment_id=?",String.class,item.fragmentId())).isNull();
+        assertThat(stage(item)).isEqualTo("KNOWLEDGE_ENRICHING");
+        assertThat(store.complete(lease,new EnrichmentResult("摘要",List.of("要点"),List.of(EnrichmentResult.Category.LEARNING)),"fixture-model")).isTrue();
+        assertThat(stage(item)).isEqualTo("INDEX_PENDING");
     }
     @Test void boundsProviderAndMalformedOutputFailuresWithoutDiscardingRawKnowledge() {
         var item = pending(); when(model.chat(any(ChatRequest.class))).thenReturn(ChatResponse.builder().aiMessage(AiMessage.from("invalid output")).build());
@@ -126,7 +178,7 @@ class EnrichmentIntegrationTest {
                     System.out.println("Real DeepSeek knowledge enrichment: summary, points, category and model identity committed to MySQL.");
                 });
     }
-    private EnrichmentWorker worker(ChatModel model) { return new EnrichmentWorker(store, new KnowledgeEnricher(model, new ObjectMapper()), "test-model"); }
+    private EnrichmentWorker worker(ChatModel model) { return new EnrichmentWorker(store, new KnowledgeEnricher(model, new ObjectMapper(), true), "test-model"); }
     private SubmissionResponse pending() {
         String name = "enrich_" + UUID.randomUUID().toString().replace("-", "").substring(0, 16); var user = new UserAccount();
         user.setUsername(name); user.setUsernameNormalized(name); user.setPasswordHash("test-placeholder"); users.insert(user); owned.add(user.getId());

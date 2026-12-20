@@ -37,8 +37,11 @@ public class EnrichmentStore {
     public boolean complete(EnrichmentLease lease, EnrichmentResult result, String model) {
         if (jobs.lockValid(lease) == null) return false;
         if (model == null || model.isBlank() || model.length() > 128) throw new IllegalArgumentException("Invalid enrichment model ID");
+        var evidence = samples(lease).stream().map(EnrichmentResult.Concept::canonical).toList();
+        if (result.concepts().stream().anyMatch(c -> evidence.stream().noneMatch(s -> s.contains(EnrichmentResult.Concept.canonical(c.quote())))))
+            throw new IllegalArgumentException("Concept evidence is not owned source text");
         try {
-            if (jobs.save(lease, result, json.writeValueAsString(result.points()), json.writeValueAsString(result.categories()), model) != 1) throw new IllegalStateException("Missing knowledge to enrich");
+            if (jobs.save(lease, result, json.writeValueAsString(result.points()), json.writeValueAsString(result.categories()), model, json.writeValueAsString(result.concepts())) != 1) throw new IllegalStateException("Missing knowledge to enrich");
         } catch (com.fasterxml.jackson.core.JsonProcessingException invalid) { throw new IllegalStateException("Cannot encode enrichment"); }
         finish(lease.jobId(), lease.fragmentId(), lease.userId(), "INDEX_PENDING", null, 0); return true;
     }

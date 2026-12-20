@@ -27,10 +27,37 @@ class EnrichmentConfigurationTest {
                     });
         }
     }
+    @Test void structuredExtractionRequiresExplicitOptInAndUsesOnlyTheExistingModelCall() {
+        for (boolean optIn : new boolean[]{false,true}) {
+            var store=mock(EnrichmentStore.class); var model=mock(ChatModel.class);
+            var lease=new EnrichmentLease(1,2,3,1,"fixture-owner",1);
+            when(store.claim()).thenReturn(java.util.Optional.of(lease));
+            when(store.source(lease)).thenReturn(new KnowledgeSource("导数",null,null,"导数", "[]"));
+            when(store.samples(lease)).thenReturn(java.util.List.of("切线帮助理解导数。"));
+            when(model.chat(org.mockito.ArgumentMatchers.any(dev.langchain4j.model.chat.request.ChatRequest.class)))
+                .thenReturn(dev.langchain4j.model.chat.response.ChatResponse.builder().aiMessage(dev.langchain4j.data.message.AiMessage.from("""
+                    {"summary":"理解导数。","points":["看切线。"],"categories":["LEARNING"],"displayTitle":"理解导数","introduction":"用切线理解导数。",
+                     "concepts":[{"name":"切线","kind":"CONCEPT","quote":"切线帮助理解导数。"}]}
+                    """)).build());
+            var runner=new ApplicationContextRunner().withUserConfiguration(EnrichmentConfiguration.class)
+                .withPropertyValues("spring.profiles.active=database","fragpicker.knowledge.enrichment.enabled=true","fragpicker.knowledge.enrichment.poll-delay=30s")
+                .withBean(EnrichmentStore.class,()->store).withBean(ChatModel.class,()->model)
+                .withBean(ObjectMapper.class,ObjectMapper::new).withBean(EnrichmentProperties.class,()->worker(Duration.ofMinutes(5)))
+                .withBean(ChatModelProperties.class,()->chat(true));
+            if(optIn)runner=runner.withPropertyValues("fragpicker.knowledge.concepts.extract-with-enrichment=true");
+            runner.run(ctx->{
+                assertThat(ctx).hasNotFailed(); assertThat(ctx.getBean(EnrichmentWorker.class).runOnce()).isTrue();
+                var result=org.mockito.ArgumentCaptor.forClass(EnrichmentResult.class);
+                verify(store).complete(org.mockito.ArgumentMatchers.eq(lease),result.capture(),org.mockito.ArgumentMatchers.eq("test-model"));
+                assertThat(result.getValue().concepts()).hasSize(optIn?1:0);
+                verify(model,times(1)).chat(org.mockito.ArgumentMatchers.any(dev.langchain4j.model.chat.request.ChatRequest.class));
+            });
+        }
+    }
     @Test void validatesWorkerBoundsDependenciesAndTimeoutBudget() {
         assertThatThrownBy(() -> new EnrichmentProperties(true, Duration.ZERO, Duration.ofMinutes(5), 3, Duration.ofSeconds(10)).validate()).hasMessageContaining("POLL_DELAY");
         var config = new EnrichmentConfiguration();
-        assertThatThrownBy(() -> config.enrichmentWorker(mock(EnrichmentStore.class), mock(ChatModel.class), new ObjectMapper(), worker(Duration.ofMinutes(5)), chat(false))).hasMessageContaining("requires");
-        assertThatThrownBy(() -> config.enrichmentWorker(mock(EnrichmentStore.class), mock(ChatModel.class), new ObjectMapper(), worker(Duration.ofMinutes(1)), chat(true))).hasMessageContaining("LEASE_DURATION");
+        assertThatThrownBy(() -> config.enrichmentWorker(mock(EnrichmentStore.class), mock(ChatModel.class), new ObjectMapper(), worker(Duration.ofMinutes(5)), chat(false), false)).hasMessageContaining("requires");
+        assertThatThrownBy(() -> config.enrichmentWorker(mock(EnrichmentStore.class), mock(ChatModel.class), new ObjectMapper(), worker(Duration.ofMinutes(1)), chat(true), false)).hasMessageContaining("LEASE_DURATION");
     }
 }

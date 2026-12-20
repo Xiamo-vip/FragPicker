@@ -58,6 +58,7 @@ fragpicker:
   knowledge:
     concepts:
       on-first-index: ${CONCEPTS_ON_FIRST_INDEX:true}
+      extract-with-enrichment: ${CONCEPTS_EXTRACT_WITH_ENRICHMENT:false}
     discovery:
       enabled: ${DISCOVERY_WORKER_ENABLED:true}
       on-first-index: ${DISCOVERY_ON_FIRST_INDEX:true}

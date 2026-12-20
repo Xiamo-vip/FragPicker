@@ -11,6 +11,9 @@ public interface ConceptMapper {
     @Select("SELECT keywords FROM fragment_knowledge WHERE user_id=#{owner} AND fragment_id=#{video}")
     String keywords(@Param("owner") long owner, @Param("video") long video);
 
+    @Select("SELECT concept_candidates FROM fragment_knowledge WHERE user_id=#{owner} AND fragment_id=#{video}")
+    String candidates(@Param("owner") long owner, @Param("video") long video);
+
     @Select("SELECT DISTINCT concept_id FROM segment_concepts WHERE user_id=#{owner} AND fragment_id=#{video}")
     List<Long> attached(@Param("owner") long owner, @Param("video") long video);
 

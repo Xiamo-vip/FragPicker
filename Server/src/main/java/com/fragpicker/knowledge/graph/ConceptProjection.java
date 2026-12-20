@@ -2,6 +2,7 @@ package com.fragpicker.knowledge.graph;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fragpicker.knowledge.index.IndexedChunk;
+import com.fragpicker.knowledge.EnrichmentResult;
 import java.text.Normalizer;
 import java.util.*;
 import java.util.regex.Pattern;
@@ -37,7 +38,7 @@ public class ConceptProjection {
         if (!previous.isEmpty()) data.prune(owner, previous);
     }
 
-    private record Candidate(String label, String kind, String origin, Pattern literal) {
+    private record Candidate(String label, String kind, String origin, Pattern literal, String quote) {
         @Override public String toString() { return "Candidate[redacted]"; }
     }
 
@@ -46,17 +47,41 @@ public class ConceptProjection {
     }
 
     private void add(Map<String, Candidate> candidates, String text, String kind, String origin) {
+        add(candidates, text, kind, origin, null);
+    }
+
+    private void add(Map<String, Candidate> candidates, String text, String kind, String origin, String quote) {
         String label = normalize(text);
         String key = label.toLowerCase(Locale.ROOT);
         if (key.length() > 128 || key.codePoints().count() < 2 || key.codePoints().noneMatch(Character::isLetter)
                 || key.codePoints().anyMatch(Character::isISOControl) || candidates.containsKey(key)) return;
         String prefix = key.matches("^[a-z0-9_].*") ? "(?<![a-z0-9_])" : "";
         String suffix = key.matches(".*[a-z0-9_]$") ? "(?![a-z0-9_])" : "";
-        candidates.put(key, new Candidate(label, kind, origin, Pattern.compile(prefix + Pattern.quote(key) + suffix)));
+        candidates.put(key, new Candidate(label, kind, origin, Pattern.compile(prefix + Pattern.quote(key) + suffix), quote));
     }
 
     private Map<String, Candidate> candidates(long owner, long video, List<IndexedChunk> chunks) {
         Map<String, Candidate> result = new LinkedHashMap<>();
+        String structured = data.candidates(owner, video);
+        if (structured != null) {
+            try {
+                var entries = json.readTree(structured);
+                if (entries.isArray() && entries.size() <= MAX_NODES) for (var entry : entries) {
+                    try {
+                        if (!entry.isObject() || entry.size() != 3) continue;
+                        var concept = json.treeToValue(entry, EnrichmentResult.Concept.class);
+                        String quote = EnrichmentResult.Concept.canonical(concept.quote());
+                        if (chunks.stream().anyMatch(c -> direct(c.text().kind())
+                                && EnrichmentResult.Concept.canonical(c.text().content()).contains(quote)))
+                            add(result, concept.name(), concept.kind().name(), "MODEL", quote);
+                    } catch (IllegalArgumentException | com.fasterxml.jackson.core.JsonProcessingException invalid) {
+                        // Bad optional candidates cannot erase usable transcript/OCR or legacy keywords.
+                    }
+                }
+            } catch (com.fasterxml.jackson.core.JsonProcessingException invalid) {
+                // Historic/absent structure falls back to local literal extraction.
+            }
+        }
         String keywords = data.keywords(owner, video);
         if (keywords != null) {
             try {
@@ -98,7 +123,8 @@ public class ConceptProjection {
                 var candidate = entry.getValue();
                 String key = entry.getKey();
                 if (resolved.size() >= MAX_NODES && !resolved.containsKey(key)) continue;
-                if (!candidate.literal().matcher(text).find()) continue;
+                if (!candidate.literal().matcher(text).find()
+                        || candidate.quote() != null && !text.contains(candidate.quote())) continue;
                 long id = resolved.computeIfAbsent(key, name -> {
                     Long existing = data.resolve(owner, name);
                     if (existing != null) return existing;

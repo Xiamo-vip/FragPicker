@@ -592,6 +592,40 @@ class SearchIntegrationTest {
         assertThat(jdbc.queryForObject(edges, Integer.class, other.id())).isOne();
     }
 
+    @Test void structuredConceptCandidatesNeedAnExactDirectQuoteAndPreserveManualKindsOnReindex() throws Exception {
+        var owner=login(); var other=login();
+        var item=pending(owner,"牛顿摘要","方法课程","甲","LEARNING");
+        String candidates = """
+            [{"name":"牛顿","kind":"PERSON","quote":"牛顿演示差商法。"},
+             {"name":"差商法","kind":"METHOD","quote":"牛顿演示差商法。"},
+             {"name":"虚构人物","kind":"PERSON","quote":"虚构人物只在摘要。"},null,
+             {"name":"错误类型","kind":"UNKNOWN","quote":"错误类型"}]
+            """;
+        jdbc.update("UPDATE fragment_knowledge SET concept_candidates=? WHERE fragment_id=?",candidates,item.fragmentId());
+        var lease=indexes.claim().orElseThrow(); float[] unit=new float[512];unit[0]=1;var vector=VectorCodec.encode(unit);
+        assertThat(indexes.complete(lease,List.of(
+            new IndexedChunk(new TextChunk("SUMMARY",null,null,null,"虚构人物只在摘要。"),vector),
+            new IndexedChunk(new TextChunk("TRANSCRIPT",0,1000L,2000L,"牛顿演示差商法。"),vector),
+            new IndexedChunk(new TextChunk("OCR",0,3000L,3000L,"牛顿在另一画面。"),vector)))).isTrue();
+        var list=graphGet(owner,"/api/v1/concepts").getBody().path("items");
+        assertThat(list).hasSize(2);
+        assertThat(graphGet(other,"/api/v1/concepts").getBody().path("items")).isEmpty();
+        long person=graphGet(owner,"/api/v1/concepts?query=牛顿").getBody().at("/items/0/id").asLong();
+        assertThat(graphGet(owner,"/api/v1/concepts?query=牛顿").getBody().at("/items/0/kind").asText()).isEqualTo("PERSON");
+        var mentions=graphGet(owner,"/api/v1/concepts/"+person+"/segments").getBody().path("items");
+        assertThat(mentions).hasSize(1);
+        assertThat(mentions.get(0).path("origin").asText()).isEqualTo("MODEL");
+        assertThat(mentions.get(0).path("startMs").asLong()).isEqualTo(1000);
+        assertThat(graphGet(other,"/api/v1/concepts/"+person+"/segments").getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        jdbc.update("UPDATE knowledge_concepts SET kind='TERM' WHERE user_id=? AND id=?",owner.id(),person);
+        jdbc.update("UPDATE ingestion_jobs SET stage='INDEX_PENDING',next_attempt_at=NOW() WHERE id=?",item.jobId());
+        jdbc.update("UPDATE fragments SET status='INDEX_PENDING' WHERE id=?",item.fragmentId());
+        ready(item,1,"牛顿演示差商法。");
+        assertThat(graphGet(owner,"/api/v1/concepts?query=牛顿").getBody().at("/items/0/kind").asText()).isEqualTo("TERM");
+        assertThat(graphGet(owner,"/api/v1/concepts").getBody().path("items")).hasSize(2);
+        graphDeletes.delete(owner.id(),item.fragmentId());
+        assertThat(graphGet(owner,"/api/v1/concepts").getBody().path("items")).isEmpty();
+    }
     @Test void reindexReplacesOcrEvidenceButNeverTreatsSummaryAsProof() {
         var owner = login();
         var item = pending(owner, "SQL", "课程", "甲", "TECHNOLOGY");
