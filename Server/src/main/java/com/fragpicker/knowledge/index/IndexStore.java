@@ -55,8 +55,6 @@ public class IndexStore {
         var visual = jobs.visualSources(lease);
         for (var source : visual) chunker.append(source, result, properties.maxChunks());
         for (var source : jobs.metadata(lease)) {
-            // The local preview repeats OCR text. Keep retrieval tied to the actual frame instead.
-            if (!visual.isEmpty() && "AI_SUMMARY".equals(source.kind())) continue;
             chunker.append(source, result, properties.maxChunks());
         }
         for (boolean sentences : List.of(true, false)) {

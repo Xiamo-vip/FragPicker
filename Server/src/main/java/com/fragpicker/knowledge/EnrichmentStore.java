@@ -32,12 +32,24 @@ public class EnrichmentStore {
     public KnowledgeSource source(EnrichmentLease lease) {
         var source = jobs.source(lease); if (source == null) throw new IllegalStateException("Missing normalized knowledge"); return source;
     }
-    public List<String> samples(EnrichmentLease lease) { return jobs.samples(lease); }
+    public List<KnowledgeSample> evidence(EnrichmentLease lease) { return jobs.evidence(lease); }
+    public List<String> samples(EnrichmentLease lease) { return evidence(lease).stream().map(KnowledgeSample::text).toList(); }
     @Transactional
     public boolean complete(EnrichmentLease lease, EnrichmentResult result, String model) {
+        return complete(lease,result,model,result.concepts().isEmpty() ? List.of() : evidence(lease));
+    }
+    @Transactional
+    public boolean complete(EnrichmentLease lease, EnrichmentResult result, String model, List<KnowledgeSample> supplied) {
         if (jobs.lockValid(lease) == null) return false;
         if (model == null || model.isBlank() || model.length() > 128) throw new IllegalArgumentException("Invalid enrichment model ID");
-        var evidence = samples(lease).stream().map(EnrichmentResult.Concept::canonical).toList();
+        if (supplied == null || supplied.size() > 8 || supplied.stream().anyMatch(Objects::isNull))
+            throw new IllegalArgumentException("Invalid evidence snapshot");
+        if (!result.concepts().isEmpty()) for (var sample : supplied) {
+            // Validate the exact snapshot, not a new sampling plan: late OCR may change the slot budget.
+            if (!sample.equals(jobs.original(lease,sample.sourceKind(),sample.sourceOrdinal())))
+                throw new IllegalArgumentException("Concept evidence changed or is not owned");
+        }
+        var evidence = supplied.stream().map(s -> EnrichmentResult.Concept.canonical(s.text())).toList();
         if (result.concepts().stream().anyMatch(c -> evidence.stream().noneMatch(s -> s.contains(EnrichmentResult.Concept.canonical(c.quote())))))
             throw new IllegalArgumentException("Concept evidence is not owned source text");
         try {

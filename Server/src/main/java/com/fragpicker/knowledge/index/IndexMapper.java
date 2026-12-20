@@ -34,10 +34,10 @@ public interface IndexMapper {
     @Select("""
         SELECT 'OCR' AS kind, CAST(p.at_ms AS SIGNED) AS source_ordinal,
             p.at_ms AS start_ms,p.at_ms AS end_ms,p.ocr_text AS content
-        FROM fragment_visual_frames p JOIN fragment_knowledge k
-            ON k.fragment_id=p.fragment_id AND k.user_id=p.user_id
+        FROM fragment_visual_frames p JOIN visual_jobs v
+            ON v.fragment_id=p.fragment_id AND v.user_id=p.user_id
         WHERE p.fragment_id=#{fragmentId} AND p.user_id=#{userId} AND p.ocr_status='OK'
-          AND k.enrichment_model='local-ocr-extract-v1'
+          AND v.status IN ('READY','PARTIAL') AND p.ocr_text REGEXP '[[:alnum:]]'
         ORDER BY p.at_ms LIMIT 60
         """)
     List<IndexSource> visualSources(IndexLease lease);
@@ -71,7 +71,7 @@ public interface IndexMapper {
             UNION ALL SELECT 'AUTHOR', NULL, NULL, NULL, author_name FROM fragment_video_metadata WHERE fragment_id = #{fragmentId} AND user_id = #{userId}
             UNION ALL SELECT 'NOTE', NULL, NULL, NULL, note FROM fragments WHERE id = #{fragmentId} AND user_id = #{userId}
             UNION ALL SELECT 'SUMMARY', NULL, NULL, NULL, summary FROM fragment_knowledge WHERE fragment_id = #{fragmentId} AND user_id = #{userId}
-            UNION ALL SELECT 'AI_SUMMARY', NULL, NULL, NULL, enriched_summary FROM fragment_knowledge WHERE fragment_id = #{fragmentId} AND user_id = #{userId}
+            UNION ALL SELECT 'AI_SUMMARY', NULL, NULL, NULL, CASE WHEN enrichment_model='local-ocr-extract-v1' THEN NULL ELSE enriched_summary END FROM fragment_knowledge WHERE fragment_id = #{fragmentId} AND user_id = #{userId}
             UNION ALL SELECT 'KEYWORDS', NULL, NULL, NULL, CASE WHEN JSON_LENGTH(keywords) > 0 THEN CAST(keywords AS CHAR) END FROM fragment_knowledge WHERE fragment_id = #{fragmentId} AND user_id = #{userId}
             UNION ALL SELECT 'POINTS', NULL, NULL, NULL, CASE WHEN JSON_LENGTH(bullet_points) > 0 THEN CAST(bullet_points AS CHAR) END FROM fragment_knowledge WHERE fragment_id = #{fragmentId} AND user_id = #{userId}
             """)

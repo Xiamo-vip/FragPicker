@@ -24,7 +24,7 @@ public class KnowledgeEnricher {
     private static final String CONCEPT_INSTRUCTIONS = """
             concepts 为0～24项，可提取核心概念CONCEPT、术语TERM、人物PERSON、作品WORK、案例EXAMPLE、方法METHOD、步骤STEP。
             每项只有name、kind、quote三个字段。name为2～128字符，必须实际出现在quote中，不编造别名或人物。
-            quote必须逐字摘自transcriptSamples中同一条原文样本，最长500字符；摘要、备注及你的推断不作为概念依据。
+            quote必须逐字摘自sourceSamples中同一条原文样本的text字段（旧输入则为transcriptSamples字符串），最长500字符；摘要、备注及你的推断不作为概念依据。
             没有可引用的原文则concepts输出空数组。不根据同段出现推断前置、支持、冲突等关系。
             """;
     private final boolean extractConcepts;
@@ -39,13 +39,21 @@ public class KnowledgeEnricher {
         this.json = json.copy().enable(JsonParser.Feature.STRICT_DUPLICATE_DETECTION).enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
     }
     public EnrichmentResult enrich(KnowledgeSource source, List<String> samples) {
+        var selected=samples.stream().limit(8).map(text -> bounded(text,500)).toList();
+        return generate(source,"transcriptSamples",selected,selected);
+    }
+    public EnrichmentResult enrichEvidence(KnowledgeSource source, List<KnowledgeSample> samples) {
+        var selected=samples.stream().limit(8).toList();
+        return generate(source,"sourceSamples",selected,selected.stream().map(KnowledgeSample::text).toList());
+    }
+    private EnrichmentResult generate(KnowledgeSource source,String sampleField,Object samples,List<String> texts) {
         String input;
         try {
             var fields = new LinkedHashMap<String, Object>();
             fields.put("title", bounded(source.title(), 500)); fields.put("author", bounded(source.author(), 100));
             fields.put("note", bounded(source.note(), 1000)); fields.put("fullSummary", bounded(source.summary(), 4000));
             fields.put("keywords", bounded(source.keywords(), 1000));
-            fields.put("transcriptSamples", samples.stream().limit(8).map(text -> bounded(text, 500)).toList());
+            fields.put(sampleField,samples);
             input = json.writeValueAsString(fields);
         } catch (Exception invalid) { throw new EnrichmentFailure("KNOWLEDGE_INPUT_INVALID", false); }
         String output;
@@ -55,7 +63,7 @@ public class KnowledgeEnricher {
         } catch (RuntimeException failure) { throw new EnrichmentFailure("KNOWLEDGE_AI_UNAVAILABLE", true); }
         var result = parse(output);
         if (!extractConcepts) return new EnrichmentResult(result.summary(), result.points(), result.categories(), result.displayTitle(), result.introduction());
-        var supplied = samples.stream().limit(8).map(text -> EnrichmentResult.Concept.canonical(bounded(text, 500))).toList();
+        var supplied = texts.stream().map(EnrichmentResult.Concept::canonical).toList();
         if (result.concepts().stream().anyMatch(c -> supplied.stream().noneMatch(s -> s.contains(EnrichmentResult.Concept.canonical(c.quote())))))
             throw new EnrichmentFailure("KNOWLEDGE_AI_INVALID_RESPONSE", true);
         return result;

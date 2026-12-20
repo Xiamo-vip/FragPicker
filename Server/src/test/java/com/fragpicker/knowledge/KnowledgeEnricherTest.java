@@ -71,6 +71,29 @@ class KnowledgeEnricherTest {
         var request=ArgumentCaptor.forClass(ChatRequest.class); verify(model, atLeastOnce()).chat(request.capture());
         assertThat(((SystemMessage)request.getValue().messages().getFirst()).text()).doesNotContain("concepts", "quote");
     }
+    @Test void sendsDirectEvidenceTypeAndTimeWithoutTreatingMetadataAsQuotableText() throws Exception {
+        var model=mock(ChatModel.class);
+        String structured=VALID.strip();structured=structured.substring(0,structured.length()-1)+"""
+            ,"concepts":[{"name":"切线","kind":"METHOD","quote":"用切线理解导数。"}]}
+            """;
+        when(model.chat(any(ChatRequest.class))).thenReturn(ChatResponse.builder().aiMessage(AiMessage.from(structured)).build());
+        var parser=new KnowledgeEnricher(model,new ObjectMapper(),true);
+        var evidence=List.of(new KnowledgeSample("OCR",9000,9000,9000,"用切线理解导数。"));
+        var result=parser.enrichEvidence(new KnowledgeSource("标题",null,null,"摘要", "[]"),evidence);
+        assertThat(result.concepts()).hasSize(1);
+        var request=ArgumentCaptor.forClass(ChatRequest.class);verify(model).chat(request.capture());
+        var input=new ObjectMapper().readTree(((UserMessage)request.getValue().messages().get(1)).singleText());
+        assertThat(input.has("transcriptSamples")).isFalse();assertThat(input.path("sourceSamples")).hasSize(1);
+        assertThat(input.at("/sourceSamples/0/sourceKind").asText()).isEqualTo("OCR");
+        assertThat(input.at("/sourceSamples/0/startMs").asLong()).isEqualTo(9000);
+        assertThat(input.at("/sourceSamples/0/endMs").asLong()).isEqualTo(9000);
+        assertThat(input.at("/sourceSamples/0/text").asText()).isEqualTo("用切线理解导数。");
+        assertThat(evidence.getFirst().toString()).doesNotContain("切线");
+        when(model.chat(any(ChatRequest.class))).thenReturn(ChatResponse.builder().aiMessage(AiMessage.from(structured.replace("用切线理解导数。\"}]", "OCR切线\"}]"))).build());
+        assertThatThrownBy(()->parser.enrichEvidence(new KnowledgeSource("切线",null,null,"摘要", "[]"),evidence)).isInstanceOf(EnrichmentFailure.class);
+        assertThatThrownBy(()->new KnowledgeSample("OCR",1,1000,2000,"内容")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(()->new KnowledgeSample("AI_SUMMARY",1,0,1,"内容")).isInstanceOf(IllegalArgumentException.class);
+    }
     @Test void rejectsInvalidConceptShapesKindsDuplicatesAndUnquotedNames() {
         var parser = new KnowledgeEnricher(mock(ChatModel.class), new ObjectMapper());
         String prefix = VALID.strip(); prefix = prefix.substring(0, prefix.length()-1) + ",\"concepts\":";

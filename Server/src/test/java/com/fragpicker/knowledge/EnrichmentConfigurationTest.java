@@ -33,7 +33,7 @@ class EnrichmentConfigurationTest {
             var lease=new EnrichmentLease(1,2,3,1,"fixture-owner",1);
             when(store.claim()).thenReturn(java.util.Optional.of(lease));
             when(store.source(lease)).thenReturn(new KnowledgeSource("导数",null,null,"导数", "[]"));
-            when(store.samples(lease)).thenReturn(java.util.List.of("切线帮助理解导数。"));
+            when(store.evidence(lease)).thenReturn(java.util.List.of(new KnowledgeSample("TRANSCRIPT",0,0,1000,"切线帮助理解导数。")));
             when(model.chat(org.mockito.ArgumentMatchers.any(dev.langchain4j.model.chat.request.ChatRequest.class)))
                 .thenReturn(dev.langchain4j.model.chat.response.ChatResponse.builder().aiMessage(dev.langchain4j.data.message.AiMessage.from("""
                     {"summary":"理解导数。","points":["看切线。"],"categories":["LEARNING"],"displayTitle":"理解导数","introduction":"用切线理解导数。",
@@ -48,7 +48,7 @@ class EnrichmentConfigurationTest {
             runner.run(ctx->{
                 assertThat(ctx).hasNotFailed(); assertThat(ctx.getBean(EnrichmentWorker.class).runOnce()).isTrue();
                 var result=org.mockito.ArgumentCaptor.forClass(EnrichmentResult.class);
-                verify(store).complete(org.mockito.ArgumentMatchers.eq(lease),result.capture(),org.mockito.ArgumentMatchers.eq("test-model"));
+                verify(store).complete(org.mockito.ArgumentMatchers.eq(lease),result.capture(),org.mockito.ArgumentMatchers.eq("test-model"),org.mockito.ArgumentMatchers.anyList());
                 assertThat(result.getValue().concepts()).hasSize(optIn?1:0);
                 verify(model,times(1)).chat(org.mockito.ArgumentMatchers.any(dev.langchain4j.model.chat.request.ChatRequest.class));
             });

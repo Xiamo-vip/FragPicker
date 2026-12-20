@@ -72,6 +72,21 @@ class IndexIntegrationTest {
         assertThat(jdbc.queryForList("SELECT fragment_id FROM fragment_index_chunks WHERE user_id = ?", Long.class, user(math))).containsOnly(math.fragmentId());
         System.out.printf("Real ONNX + MySQL index: derivative=%.4f, cooking=%.4f; owner scope and model metadata verified.%n", mathScore, cookingScore);
     }
+    @Test void normalSpeechIndexesCompletedOcrWithoutDroppingAiSummaryAndRebuildRemovesUnavailableFrames() {
+        var item=pending("语音摘要保留");long owner=user(item);
+        knowledge.insertSentence(item.fragmentId(),owner,0,new TingwuResult.Sentence("0","0",0,0,1000,"语音正文"));
+        jdbc.update("INSERT INTO visual_jobs(fragment_id,user_id,source_sha256,status,due_at,created_at,updated_at) VALUES(?,?,REPEAT('a',64),'PARTIAL',NOW(),NOW(),NOW())",item.fragmentId(),owner);
+        jdbc.update("INSERT INTO fragment_visual_frames(fragment_id,user_id,at_ms,dhash,bucket,object_key,sha256,size_bytes,ocr_status,ocr_text,ocr_evidence) VALUES(?,?,9000,REPEAT('a',64),'test-private','fixture',REPEAT('b',64),64,'OK','HTTP画面依据',JSON_OBJECT())",item.fragmentId(),owner);
+        assertThat(new IndexWorker(store,embeddings).runOnce()).isTrue();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM fragment_index_chunks WHERE fragment_id=? AND source_kind='OCR' AND start_ms=9000 AND end_ms=9000",Integer.class,item.fragmentId())).isOne();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM fragment_index_chunks WHERE fragment_id=? AND source_kind='AI_SUMMARY' AND content='语音摘要保留'",Integer.class,item.fragmentId())).isOne();
+        jdbc.update("UPDATE visual_jobs SET status='QUEUED' WHERE fragment_id=?",item.fragmentId());
+        jdbc.update("UPDATE ingestion_jobs SET stage='INDEX_PENDING',next_attempt_at=NOW() WHERE id=?",item.jobId());
+        jdbc.update("UPDATE fragments SET status='INDEX_PENDING' WHERE id=?",item.fragmentId());
+        assertThat(new IndexWorker(store,embeddings).runOnce()).isTrue();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM fragment_index_chunks WHERE fragment_id=? AND source_kind='OCR'",Integer.class,item.fragmentId())).isZero();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM knowledge_concepts WHERE user_id=?",Integer.class,owner)).isZero();
+    }
     @Test void indexesAllTranscriptPagesAndPreservesTailAndSentenceAttribution() {
         var item = pending("摘要"); long user = user(item);
         for (int i = 0; i < 130; i++) knowledge.insertSentence(item.fragmentId(), user, i,

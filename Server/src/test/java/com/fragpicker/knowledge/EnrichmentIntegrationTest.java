@@ -122,6 +122,92 @@ class EnrichmentIntegrationTest {
         assertThat(store.complete(lease,new EnrichmentResult("摘要",List.of("要点"),List.of(EnrichmentResult.Category.LEARNING)),"fixture-model")).isTrue();
         assertThat(stage(item)).isEqualTo("INDEX_PENDING");
     }
+    @Test void samplesBothModalitiesAcrossTheWholeOrderedVideoWithAFixedBudget() {
+        var item=pending(); long owner=owner(item); addSentences(item,130);
+        for(int i=0;i<60;i++)frame(item,i*2000L,"场景"+i+"知识😀".repeat(300));
+        var lease=new EnrichmentLease(item.jobId(),item.fragmentId(),owner,0,"unused",0);
+        var samples=store.evidence(lease);
+        assertThat(samples).hasSize(8);
+        assertThat(samples.stream().filter(s->s.sourceKind().equals("TRANSCRIPT")).map(KnowledgeSample::sourceOrdinal).toList())
+            .containsExactly(0L,43L,86L,129L);
+        assertThat(samples.stream().filter(s->s.sourceKind().equals("OCR")).map(KnowledgeSample::sourceOrdinal).toList())
+            .containsExactly(0L,38000L,78000L,118000L);
+        assertThat(samples).allSatisfy(s->assertThat(s.text().codePointCount(0,s.text().length())).isLessThanOrEqualTo(500));
+        assertThat(samples.getLast().endMs()).isEqualTo(130000);
+        var stranger=pending();
+        var wrong=new EnrichmentLease(item.jobId(),item.fragmentId(),owner(stranger),0,"unused",0);
+        assertThat(store.evidence(wrong)).isEmpty();
+        jdbc.update("UPDATE visual_jobs SET status='QUEUED' WHERE fragment_id=?",item.fragmentId());
+        assertThat(store.evidence(lease)).hasSize(8).allSatisfy(s->assertThat(s.sourceKind()).isEqualTo("TRANSCRIPT"));
+        jdbc.update("UPDATE visual_jobs SET status='PARTIAL' WHERE fragment_id=?",item.fragmentId());
+        assertThat(store.evidence(lease).stream().filter(s->s.sourceKind().equals("OCR")).count()).isEqualTo(4);
+    }
+    @Test void lateOcrDoesNotInvalidateASuppliedSpeechSnapshotOrCauseAnotherModelCall() {
+        var item=pending(); addSentences(item,9);
+        var identity=new EnrichmentLease(item.jobId(),item.fragmentId(),owner(item),0,"unused",0);
+        assertThat(store.evidence(identity).stream().map(KnowledgeSample::sourceOrdinal).toList()).contains(1L);
+        when(model.chat(any(ChatRequest.class))).thenAnswer(call->{
+            for(int i=0;i<4;i++)frame(item,i*2000L,"后到画面"+i);
+            return ChatResponse.builder().aiMessage(AiMessage.from("""
+                {"summary":"学习知识。","points":["核对原文。"],"categories":["LEARNING"],"displayTitle":"学习知识","introduction":"核对原文。",
+                 "concepts":[{"name":"知识","kind":"CONCEPT","quote":"第1段知识"}]}
+                """)).build();
+        });
+        assertThat(worker(model).runOnce()).isTrue();
+        assertThat(stage(item)).isEqualTo("INDEX_PENDING");
+        assertThat(store.evidence(identity).stream().filter(s->s.sourceKind().equals("TRANSCRIPT")).map(KnowledgeSample::sourceOrdinal).toList())
+            .doesNotContain(1L);
+        verify(model,times(1)).chat(any(ChatRequest.class));
+    }
+    @Test void unusedVisualSlotsGoToSpeechAndChangedOrForeignSnapshotsAreRejected() {
+        var item=pending();addSentences(item,10);frame(item,500L,"仅有一张画面");
+        var lease=store.claim().orElseThrow();var samples=store.evidence(lease);
+        assertThat(samples).hasSize(8);
+        assertThat(samples.stream().filter(s->s.sourceKind().equals("TRANSCRIPT")).count()).isEqualTo(7);
+        var result=new EnrichmentResult("摘要",List.of("要点"),List.of(EnrichmentResult.Category.LEARNING),null,null,
+            List.of(new EnrichmentResult.Concept("知识",EnrichmentResult.ConceptKind.CONCEPT,"第0段知识")));
+        var changed=new ArrayList<>(samples);
+        var first=changed.stream().filter(s->s.sourceKind().equals("TRANSCRIPT")).findFirst().orElseThrow();
+        changed.remove(first);changed.add(new KnowledgeSample("TRANSCRIPT",first.sourceOrdinal(),9999,10000,first.text()));
+        assertThatThrownBy(()->store.complete(lease,result,"fixture",changed)).isInstanceOf(IllegalArgumentException.class);
+        jdbc.update("UPDATE fragment_sentences SET content='原文已修改' WHERE fragment_id=? AND ordinal=0",item.fragmentId());
+        assertThatThrownBy(()->store.complete(lease,result,"fixture",samples)).isInstanceOf(IllegalArgumentException.class);
+        assertThat(stage(item)).isEqualTo("KNOWLEDGE_ENRICHING");
+        var foreign=pending();jdbc.update("UPDATE fragment_sentences SET content='外部知识' WHERE fragment_id=?",foreign.fragmentId());
+        var foreignLease=new EnrichmentLease(foreign.jobId(),foreign.fragmentId(),owner(foreign),0,"unused",0);
+        assertThatThrownBy(()->store.complete(lease,result,"fixture",store.evidence(foreignLease))).isInstanceOf(IllegalArgumentException.class);
+    }
+    @Test void ocrOnlyEvidenceCreatesTypedConceptsWithPointTimestamps() {
+        var item=pending();jdbc.update("DELETE FROM fragment_sentences WHERE fragment_id=?",item.fragmentId());
+        frame(item,5500,"HTTP界面显示缓存设置。");
+        when(model.chat(any(ChatRequest.class))).thenReturn(ChatResponse.builder().aiMessage(AiMessage.from("""
+            {"summary":"界面缓存设置。","points":["检查HTTP设置。"],"categories":["TECHNOLOGY"],"displayTitle":"缓存设置","introduction":"检查HTTP缓存设置。",
+             "concepts":[{"name":"HTTP","kind":"TERM","quote":"HTTP界面显示缓存设置。"}]}
+            """)).build());
+        assertThat(worker(model).runOnce()).isTrue();assertThat(stage(item)).isEqualTo("INDEX_PENDING");
+        var lease=indexes.claim().orElseThrow();float[] unit=new float[512];unit[0]=1;
+        var chunks=indexes.chunks(lease);
+        assertThat(chunks.stream().filter(c->c.kind().equals("OCR")).toList()).hasSize(1);
+        assertThat(chunks.stream().anyMatch(c->c.kind().equals("AI_SUMMARY"))).isTrue();
+        assertThat(indexes.complete(lease,chunks.stream().map(c->new com.fragpicker.knowledge.index.IndexedChunk(c,
+            com.fragpicker.knowledge.index.VectorCodec.encode(unit))).toList())).isTrue();
+        assertThat(jdbc.queryForObject("SELECT c.kind FROM knowledge_concepts c JOIN segment_concepts s ON s.user_id=c.user_id AND s.concept_id=c.id WHERE s.fragment_id=? AND s.origin='MODEL'",String.class,item.fragmentId())).isEqualTo("TERM");
+        var proof=jdbc.queryForMap("SELECT c.source_kind,c.start_ms,c.end_ms,c.content FROM fragment_index_chunks c JOIN segment_concepts s ON s.fragment_id=c.fragment_id AND s.chunk_ordinal=c.ordinal WHERE s.fragment_id=? AND s.origin='MODEL'",item.fragmentId());
+        assertThat(proof.get("source_kind")).isEqualTo("OCR");assertThat(proof.get("start_ms")).isEqualTo(5500L);
+        assertThat(proof.get("end_ms")).isEqualTo(5500L);assertThat(proof.get("content")).isEqualTo("HTTP界面显示缓存设置。");
+    }
+    private long owner(SubmissionResponse item) { return jdbc.queryForObject("SELECT user_id FROM fragments WHERE id=?",Long.class,item.fragmentId()); }
+    private void addSentences(SubmissionResponse item,int count) {
+        jdbc.update("DELETE FROM fragment_sentences WHERE fragment_id=?",item.fragmentId());
+        jdbc.update("UPDATE fragment_knowledge SET duration_ms=200000 WHERE fragment_id=?",item.fragmentId());
+        for(int i=0;i<count;i++)knowledge.insertSentence(item.fragmentId(),owner(item),i,
+            new TingwuResult.Sentence("0","0",i,i*1000L,(i+1)*1000L,"第"+i+"段知识"));
+    }
+    private void frame(SubmissionResponse item,long at,String text) {
+        long owner=owner(item);
+        jdbc.update("INSERT IGNORE INTO visual_jobs(fragment_id,user_id,source_sha256,status,due_at,created_at,updated_at) VALUES(?,?,REPEAT('a',64),'READY',NOW(),NOW(),NOW())",item.fragmentId(),owner);
+        jdbc.update("INSERT INTO fragment_visual_frames(fragment_id,user_id,at_ms,dhash,bucket,object_key,sha256,size_bytes,ocr_status,ocr_text,ocr_evidence) VALUES(?,?,?,REPEAT('a',64),'test-private','fixture',REPEAT('b',64),64,'OK',?,JSON_OBJECT())",item.fragmentId(),owner,at,text);
+    }
     @Test void boundsProviderAndMalformedOutputFailuresWithoutDiscardingRawKnowledge() {
         var item = pending(); when(model.chat(any(ChatRequest.class))).thenReturn(ChatResponse.builder().aiMessage(AiMessage.from("invalid output")).build());
         for (int i = 0; i < 3; i++) { due(item); worker(model).runOnce(); }

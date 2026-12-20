@@ -15,7 +15,10 @@ public class EnrichmentWorker {
     }
     public boolean runOnce() {
         var claimed = store.claim(); if (claimed.isEmpty()) return false; var lease = claimed.get();
-        try { store.complete(lease, enricher.enrich(store.source(lease), store.samples(lease)), model); }
+        try {
+            var samples=store.evidence(lease);
+            store.complete(lease, enricher.enrichEvidence(store.source(lease), samples), model, samples);
+        }
         catch (EnrichmentFailure failure) { store.fail(lease, failure.code(), failure.retryable()); }
         catch (Exception failure) {
             log.warn("Knowledge job {} failed internally ({})", lease.jobId(), failure.getClass().getSimpleName());
