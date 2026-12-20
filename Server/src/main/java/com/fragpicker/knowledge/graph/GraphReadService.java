@@ -21,48 +21,60 @@ public class GraphReadService {
         if(owner<=0 || limit<1 || limit>50) throw invalid();
     }
     private static ApiException invalid() { return new ApiException(HttpStatus.BAD_REQUEST,"INVALID_GRAPH","请检查知识节点和查询范围"); }
-    private GraphMapper.Node node(long owner,long id) {
-        var result=id>0 ? data.node(owner,id) : null;
+    private static void domain(String value) {
+        if(value!=null) try{com.fragpicker.knowledge.EnrichmentResult.Category.valueOf(value);}
+        catch(IllegalArgumentException invalid){throw invalid();}
+    }
+    private GraphMapper.Node node(long owner,long id,String domain) {
+        var result=id>0 ? data.node(owner,id,domain) : null;
         if(result==null || result.segments()==0) throw new ApiException(HttpStatus.NOT_FOUND,"CONCEPT_NOT_FOUND","未找到知识节点");
         return result;
     }
-    public Page search(long owner,String query,long after,int limit) {
+    public Page search(long owner,String query,long after,int limit) { return search(owner,query,after,limit,null); }
+    public Page search(long owner,String query,long after,int limit,String domain) {
+        domain(domain);
         valid(owner,limit);
         if(after<0 || query==null || query.codePointCount(0,query.length())>128 || query.codePoints().anyMatch(Character::isISOControl)) throw invalid();
-        var rows=data.nodes(owner,ConceptProjection.normalize(query).toLowerCase(Locale.ROOT),after,limit+1);
+        var rows=data.nodes(owner,ConceptProjection.normalize(query).toLowerCase(Locale.ROOT),after,limit+1,domain);
         var items=rows.stream().limit(limit).toList();
         return new Page(items,rows.size()>limit ? items.getLast().id() : null);
     }
     public record MentionCursor(long fragmentId,int ordinal) {}
     public record Mentions(long conceptId,java.util.List<GraphMapper.Mention> items,MentionCursor next) {}
-    public Mentions mentions(long owner,long id,long afterFragment,int afterOrdinal,int limit) {
+    public Mentions mentions(long owner,long id,long afterFragment,int afterOrdinal,int limit) { return mentions(owner,id,afterFragment,afterOrdinal,limit,null); }
+    public Mentions mentions(long owner,long id,long afterFragment,int afterOrdinal,int limit,String domain) {
+        domain(domain);
         valid(owner,limit);
         if(afterFragment<0 || (afterFragment==0 ? afterOrdinal!=-1 : afterOrdinal<0)) throw invalid();
-        node(owner,id);
-        var rows=data.mentions(owner,id,afterFragment,afterOrdinal,limit+1);
+        node(owner,id,domain);
+        var rows=data.mentions(owner,id,afterFragment,afterOrdinal,limit+1,domain);
         var items=rows.stream().limit(limit).toList();
         var last=items.isEmpty() ? null : items.getLast();
         return new Mentions(id,items,rows.size()>limit ? new MentionCursor(last.fragmentId(),last.ordinal()) : null);
     }
 
-    public Local local(long owner,long id,int limit) {
+    public Local local(long owner,long id,int limit) { return local(owner,id,limit,null); }
+    public Local local(long owner,long id,int limit,String domain) {
+        domain(domain);
         valid(owner,limit);
-        var focus=node(owner,id);
-        var rows=data.edges(owner,id,limit+1);
+        var focus=node(owner,id,domain);
+        var rows=data.edges(owner,id,limit+1,domain);
         var edges=rows.stream().limit(limit).toList();
         var nodes=new LinkedHashMap<Long,GraphMapper.Node>();
         nodes.put(id,focus);
         for(var edge:edges) {
             long next=edge.sourceId()==id ? edge.targetId() : edge.sourceId();
-            if(!nodes.containsKey(next)) nodes.put(next,node(owner,next));
+            if(!nodes.containsKey(next)) nodes.put(next,node(owner,next,domain));
         }
         return new Local(id,List.copyOf(nodes.values()),edges,rows.size()>limit);
     }
-    public EvidencePage evidence(long owner,long source,long target,String kind,int limit) {
+    public EvidencePage evidence(long owner,long source,long target,String kind,int limit) { return evidence(owner,source,target,kind,limit,null); }
+    public EvidencePage evidence(long owner,long source,long target,String kind,int limit,String domain) {
+        domain(domain);
         valid(owner,limit);
         if(source==target || !Set.of("RELATED_TO","PREREQUISITE","SUPPORTS","CONTRASTS","EXAMPLE_OF","PART_OF").contains(kind)) throw invalid();
-        node(owner,source); node(owner,target);
-        var rows=data.evidence(owner,source,target,kind,limit+1);
+        node(owner,source,domain); node(owner,target,domain);
+        var rows=data.evidence(owner,source,target,kind,limit+1,domain);
         return new EvidencePage(rows.stream().limit(limit).toList(),rows.size()>limit);
     }
 }

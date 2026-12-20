@@ -5,6 +5,11 @@ import org.apache.ibatis.annotations.*;
 
 @Mapper
 public interface GraphMapper {
+    String DOMAIN = """
+        AND (#{domain} IS NULL OR EXISTS(SELECT 1 FROM fragment_knowledge kd
+            WHERE kd.user_id=f.user_id AND kd.fragment_id=f.id AND JSON_CONTAINS(kd.categories,JSON_QUOTE(#{domain}))))
+        """;
+
     record Node(long id, String name, String kind, long segments) {}
     record Edge(long sourceId, long targetId, String kind, long evidenceCount, long originalSourceId, long originalTargetId, String originalKind, long revision) {}
     record Evidence(long fragmentId, int ordinal, String sourceKind, long startMs, long endMs, String text) {
@@ -24,11 +29,12 @@ public interface GraphMapper {
         WHERE s.user_id=#{owner} AND s.concept_id=#{id}
           AND (c.source_kind='TRANSCRIPT' OR c.source_kind='OCR')
           AND (s.fragment_id>#{afterFragment} OR (s.fragment_id=#{afterFragment} AND s.chunk_ordinal>#{afterOrdinal}))
+        """ + DOMAIN + """
         ORDER BY s.fragment_id,s.chunk_ordinal LIMIT #{limit}
         """)
     @Options(timeout=3)
     List<Mention> mentions(@Param("owner") long owner,@Param("id") long id,@Param("afterFragment") long afterFragment,
-        @Param("afterOrdinal") int afterOrdinal,@Param("limit") int limit);
+        @Param("afterOrdinal") int afterOrdinal,@Param("limit") int limit,@Param("domain") String domain);
 
     String EFFECTIVE = """
         SELECT r.*,
@@ -51,11 +57,13 @@ public interface GraphMapper {
         SELECT c.id,c.display_name AS name,c.kind,
         (SELECT COUNT(*) FROM segment_concepts s
         """ + LIVE + """
-        WHERE s.user_id=c.user_id AND s.concept_id=c.id) AS segments
+        WHERE s.user_id=c.user_id AND s.concept_id=c.id
+        """ + DOMAIN + """
+        ) AS segments
         FROM knowledge_concepts c WHERE c.user_id=#{owner} AND c.id=#{id}
         """)
     @Options(timeout=3)
-    Node node(@Param("owner") long owner,@Param("id") long id);
+    Node node(@Param("owner") long owner,@Param("id") long id,@Param("domain") String domain);
 
     @Select("""
         SELECT c.id,c.display_name AS name,c.kind,COUNT(*) AS segments
@@ -64,10 +72,11 @@ public interface GraphMapper {
         WHERE c.user_id=#{owner} AND c.id>#{after}
         AND (#{query}='' OR EXISTS(SELECT 1 FROM concept_aliases a
             WHERE a.user_id=c.user_id AND a.concept_id=c.id AND LOCATE(#{query},a.name_key)>0))
+        """ + DOMAIN + """
         GROUP BY c.id,c.display_name,c.kind ORDER BY c.id LIMIT #{limit}
         """)
     @Options(timeout=3)
-    List<Node> nodes(@Param("owner") long owner,@Param("query") String query,@Param("after") long after,@Param("limit") int limit);
+    List<Node> nodes(@Param("owner") long owner,@Param("query") String query,@Param("after") long after,@Param("limit") int limit,@Param("domain") String domain);
 
     @Select("""
         SELECT r.effective_source AS source_id,r.effective_target AS target_id,r.effective_kind AS kind,COUNT(*) AS evidence_count,
@@ -77,11 +86,12 @@ public interface GraphMapper {
         ) r
         JOIN fragments f ON f.id=r.fragment_id AND f.user_id=r.user_id AND f.status='READY'
         WHERE r.user_id=#{owner} AND (r.source_id=#{id} OR r.target_id=#{id})
+        """ + DOMAIN + """
         GROUP BY r.source_id,r.target_id,r.relation_kind,r.effective_source,r.effective_target,r.effective_kind,r.revision
         ORDER BY evidence_count DESC,r.source_id,r.target_id,r.relation_kind LIMIT #{limit}
         """)
     @Options(timeout=3)
-    List<Edge> edges(@Param("owner") long owner,@Param("id") long id,@Param("limit") int limit);
+    List<Edge> edges(@Param("owner") long owner,@Param("id") long id,@Param("limit") int limit,@Param("domain") String domain);
 
     @Select("""
         SELECT r.fragment_id,c.ordinal,c.source_kind,c.start_ms,c.end_ms,c.content AS text
@@ -92,9 +102,10 @@ public interface GraphMapper {
         JOIN fragments f ON f.id=c.fragment_id AND f.user_id=c.user_id AND f.status='READY'
         WHERE r.user_id=#{owner} AND r.effective_source=#{source} AND r.effective_target=#{target} AND r.effective_kind=#{kind}
         AND (c.source_kind='TRANSCRIPT' OR c.source_kind='OCR')
+        """ + DOMAIN + """
         ORDER BY r.fragment_id,c.ordinal LIMIT #{limit}
         """)
     @Options(timeout=3)
     List<Evidence> evidence(@Param("owner") long owner,@Param("source") long source,@Param("target") long target,
-                           @Param("kind") String kind,@Param("limit") int limit);
+                           @Param("kind") String kind,@Param("limit") int limit,@Param("domain") String domain);
 }

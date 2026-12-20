@@ -922,6 +922,34 @@ class SearchIntegrationTest {
         assertThat(listing.toString()).doesNotContain("embedding","sha256","私有","秘密","media?");
     }
 
+    @Test void graphDomainFilterScopesNodesCountsRelationsAndOriginalEvidence() {
+        var owner=login();var foreign=login();
+        var lesson=pending(owner,"学习","数学课","甲","LEARNING");ready(lesson,1,"API HTTP");
+        var tech=pending(owner,"技术","开发课","乙","TECHNOLOGY");ready(tech,1,"API HTTP SQL");
+        ready(pending(foreign,"私有","秘密课","丙","LEARNING"),1,"API HTTP SQL");
+        var all=graphGet(owner,"/api/v1/concepts?query=api").getBody();
+        long id=all.at("/items/0/id").asLong();
+        assertThat(all.at("/items/0/segments").asLong()).isEqualTo(2);
+        var scoped=graphGet(owner,"/api/v1/concepts?domain=LEARNING").getBody().path("items");
+        assertThat(scoped).hasSize(2);
+        assertThat(graphGet(owner,"/api/v1/concepts?query=sql&domain=LEARNING").getBody().path("items")).isEmpty();
+        var local=graphGet(owner,"/api/v1/graph/"+id+"?domain=LEARNING").getBody();
+        assertThat(local.path("nodes")).hasSize(2);
+        assertThat(local.at("/nodes/0/segments").asLong()).isEqualTo(1);
+        assertThat(local.at("/edges/0/evidenceCount").asLong()).isEqualTo(1);
+        var edge=local.at("/edges/0");
+        String evidence="/api/v1/graph/evidence?source="+edge.path("sourceId").asLong()+"&target="+edge.path("targetId").asLong()+"&kind=RELATED_TO";
+        assertThat(graphGet(owner,evidence).getBody().path("items")).hasSize(2);
+        assertThat(graphGet(owner,evidence+"&domain=LEARNING").getBody().at("/items/0/fragmentId").asLong()).isEqualTo(lesson.fragmentId());
+        var mentions=graphGet(owner,"/api/v1/concepts/"+id+"/segments?domain=TECHNOLOGY").getBody();
+        assertThat(mentions.path("items")).hasSize(1);
+        assertThat(mentions.at("/items/0/title").asText()).isEqualTo("开发课");
+        assertThat(graphGet(foreign,"/api/v1/graph/"+id+"?domain=LEARNING").getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        for(String path:List.of("/api/v1/concepts?domain=BAD","/api/v1/graph/"+id+"?domain=BAD",
+                evidence+"&domain=BAD","/api/v1/concepts/"+id+"/segments?domain=BAD"))
+            assertThat(graphGet(owner,path).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+    }
+
     private SubmissionResponse pending(Account owner, String summary, String title, String author, String category) {
         var item = submissions.submit(owner.id(), UUID.randomUUID().toString(), new SubmissionRequest("https://b23.tv/" + UUID.randomUUID() + "/", null));
         jdbc.update("UPDATE ingestion_jobs SET stage = 'INDEX_PENDING' WHERE id = ?", item.jobId()); jdbc.update("UPDATE fragments SET status = 'INDEX_PENDING' WHERE id = ?", item.fragmentId());
