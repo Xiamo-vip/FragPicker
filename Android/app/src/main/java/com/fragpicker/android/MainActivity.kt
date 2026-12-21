@@ -89,7 +89,7 @@ class MainActivity : ComponentActivity() {
                         chat = { ChatRoute(JsonApi(authRepository, account.user!!.id), LocalOpenFragment.current) },
                         feed = { FeedRoute(JsonApi(authRepository, account.user!!.id), account.user!!, LocalOpenFragment.current,
                             incomingShare?.getString("id"), incomingShare?.getString("text"), shares::consume) }, settings = {
-                        SettingsScreen(mode, theme::setMode, account, onLogout = {
+                        com.fragpicker.android.feature.settings.SettingsRoute(JsonApi(authRepository, account.user!!.id), mode, theme::setMode, account, onLogout = {
                             registeredUsername = ""; showRegistration = false; showSettings = false; shares.clear(); login.logout()
                         })
                     })

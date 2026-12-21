@@ -34,6 +34,7 @@ import kotlinx.coroutines.launch
 fun DetailRoute(api: JsonApi, target: VideoDestination, onBack: () -> Unit, onDeleted: () -> Unit = onBack) {
     val id = target.fragmentId
     var discovery by rememberSaveable(api.userId, id) { mutableStateOf(false) }
+    var upgrading by rememberSaveable(api.userId, id) { mutableStateOf(false) }
     val openVideo = com.fragpicker.android.core.ui.LocalOpenVideo.current
     var match by rememberSaveable(id) { mutableStateOf(target) }
     val store = remember(id, api.userId) { ViewModelStore() }
@@ -70,6 +71,14 @@ fun DetailRoute(api: JsonApi, target: VideoDestination, onBack: () -> Unit, onDe
     }
     val uriHandler = LocalUriHandler.current
     fun jump(time: Long) { seekMs = time; seekVersion++; if (state.videoUrl == null) model.play() }
+    if (upgrading) {
+        com.fragpicker.android.feature.backfill.BackfillCenter(api.userId,
+            { method, path, body, key -> api.request(method, path, body, key) },
+            { upgrading = false; model.refresh() },
+            { next -> upgrading = false; if (next != id) openVideo(VideoDestination(next)) else model.refresh() },
+            id, state.content?.optionalString("displayTitle") ?: state.content?.optionalString("title"))
+        return
+    }
     if (discovery) com.fragpicker.android.feature.similarity.DiscoveryPanel(
         id, { method, path -> api.request(method, path) }, { discovery = false },
         { reference -> discovery = false; openVideo(VideoDestination(reference)) },
@@ -107,6 +116,8 @@ fun DetailRoute(api: JsonApi, target: VideoDestination, onBack: () -> Unit, onDe
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             IntentPanel(intent)
+                            if (content.optString("status") == "READY") TextButton(onClick = { upgrading = true },
+                                modifier = Modifier.testTag("detail_upgrade")) { Text("升级知识索引") }
                             TextButton(onClick = { discovery = true }, modifier = Modifier.testTag("discovery_entry")) {
                                 Text("相似视频")
                             }
