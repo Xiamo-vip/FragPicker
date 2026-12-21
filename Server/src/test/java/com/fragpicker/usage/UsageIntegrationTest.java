@@ -308,6 +308,20 @@ class UsageIntegrationTest {
         assertThat(digestWorker().processNext()).isTrue();assertThat(CALLS.get()).isZero();assertThat(entries(owner)).isEmpty();
         assertThat(digestJobs.day(owner,DIGEST_DAY).status()).isEqualTo("READY");
     }
+    @Autowired com.fragpicker.knowledge.claim.ClaimService claimService;
+    @Test void optionalClaimsShareTheOneActualSdkEnrichmentRequestAndUsageTicket() throws Exception {
+        long owner=owner();var item=pending(owner);String text="在数据量较小时，顺序扫描更合适。";
+        knowledge.insertSentence(item.fragmentId(),owner,0,new com.fragpicker.integration.tingwu.TingwuResult.Sentence("p","s",1,100,1500,text));
+        var answer=(com.fasterxml.jackson.databind.node.ObjectNode)json.readTree(ANSWER);
+        var c=answer.putArray("claims").addObject();c.put("topic","检索策略").put("conclusion","顺序扫描更合适").put("sourceKind","TRANSCRIPT").put("sourceOrdinal",0).put("quote",text);
+        c.putArray("conditions").add("在数据量较小时");c.putArray("examples");RESPONSE.set(reply(100,10,answer.toString()));
+        var worker=new EnrichmentWorker(store,new KnowledgeEnricher(model,json,false,true),chat.model(),gateway);
+        assertThat(worker.runOnce()).isTrue();assertThat(CALLS.get()).isEqualTo(1);assertThat(entries(owner)).hasSize(1);
+        assertThat(entries(owner).getFirst().purpose()).isEqualTo("ENRICHMENT");assertThat(entries(owner).getFirst().inputTokens()).isEqualTo(100);
+        var result=claimService.page(owner,item.fragmentId(),null,0,20,false);assertThat(result.items()).hasSize(1);
+        assertThat(result.items().getFirst().evidence().quote()).isEqualTo(text);assertThat(result.items().getFirst().supportStatus()).isEqualTo("NOT_ASSESSED");
+        assertThat(result.lastSampledRun().path("candidates").asInt()).isOne();
+    }
     private String attempt(long owner,long source){try{gateway.chat(owner,source,request());return "REPORTED";}catch(UsageAdmissionFailure e){return e.code();}}
     private List<UsageMapper.Entry> entries(long owner){return ledger.list(owner,null,null,0,50).items();}
     private void setBudget(long owner,int calls,BigDecimal cost,boolean ack){var b=ledger.budget(owner);ledger.update(owner,new UsageLedgerService.Change(b.policy().revision(),true,calls,cost,b.currentQuote().fingerprint(),ack));}

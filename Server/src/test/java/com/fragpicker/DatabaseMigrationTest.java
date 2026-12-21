@@ -38,7 +38,7 @@ class DatabaseMigrationTest {
     void migratesEmptyMySqlAndSecondMigrationIsNoOp() {
         assertThat(dataSource.getMaximumPoolSize()).isEqualTo(4);
         assertThat(dataSource.getMinimumIdle()).isZero();
-        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("34");
+        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("35");
         assertThat(flyway.migrate().migrationsExecuted).isZero();
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM information_schema.tables "
                 + "WHERE table_schema = DATABASE() AND table_name IN ('users', 'refresh_tokens')", Integer.class))
@@ -284,7 +284,19 @@ class DatabaseMigrationTest {
                 assertThat(v33.migrate().migrationsExecuted).isOne();assertThat(v33.migrate().migrationsExecuted).isZero();
                 var v34=Flyway.configure().dataSource(url,username,password).target("34").load();
                 assertThat(v34.migrate().migrationsExecuted).isOne();assertThat(v34.migrate().migrationsExecuted).isZero();
+                var v35=Flyway.configure().dataSource(url,username,password).target("35").load();
+                assertThat(v35.migrate().migrationsExecuted).isOne();assertThat(v35.migrate().migrationsExecuted).isZero();
                 try(var connection=java.sql.DriverManager.getConnection(url,username,password);var statement=connection.createStatement()) {
+                    try(var row=statement.executeQuery("SELECT note,source_origin,start_ms,end_ms FROM knowledge_segments WHERE user_id=1 AND fragment_id=1")){
+                        assertThat(row.next()).isTrue();assertThat(row.getString("note")).isEqualTo("旧时间笔记");
+                        assertThat(row.getString("source_origin")).isEqualTo("USER");assertThat(row.getLong("start_ms")).isZero();assertThat(row.getLong("end_ms")).isEqualTo(1200);
+                    }
+                    try(var row=statement.executeQuery("SELECT claim_extraction_json,claim_extracted_at FROM fragment_knowledge WHERE fragment_id=1")){
+                        assertThat(row.next()).isTrue();assertThat(row.getObject(1)).isNull();assertThat(row.getObject(2)).isNull();
+                    }
+                    for(String table:java.util.List.of("knowledge_claims","claim_segment_exclusions"))try(var row=statement.executeQuery("SELECT COUNT(*) FROM "+table)){
+                        assertThat(row.next()).isTrue();assertThat(row.getInt(1)).isZero();
+                    }
                     try(var row=statement.executeQuery("SELECT digest_id,state,purpose,model,reserved_cost,input_tokens FROM model_usage WHERE user_id=1")){
                         assertThat(row.next()).isTrue();assertThat(row.getObject(1)).isNull();assertThat(row.getString(2)).isEqualTo("STARTED");
                         assertThat(row.getString(3)).isEqualTo("ENRICHMENT");assertThat(row.getString(4)).isEqualTo("prior-model");

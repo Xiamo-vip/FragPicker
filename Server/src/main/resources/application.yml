@@ -62,6 +62,8 @@ fragpicker:
       timeout: ${CHAT_TURN_TIMEOUT:180s}
       max-concurrent: ${CHAT_MAX_CONCURRENT:2}
   knowledge:
+    claims:
+      extract-with-enrichment: ${CLAIMS_EXTRACT_WITH_ENRICHMENT:false}
     concepts:
       on-first-index: ${CONCEPTS_ON_FIRST_INDEX:true}
       extract-with-enrichment: ${CONCEPTS_EXTRACT_WITH_ENRICHMENT:false}

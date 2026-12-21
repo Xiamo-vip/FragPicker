@@ -8,7 +8,7 @@ import com.fragpicker.knowledge.segment.SegmentService.*;
 public interface SegmentMapper {
     String COLUMNS = """
         SELECT s.id, s.fragment_id, s.start_ms, s.end_ms, s.note, s.revision,
-            COALESCE(k.display_title, LEFT(m.title, 200), '未命名视频') AS title
+            COALESCE(k.display_title, LEFT(m.title, 200), '未命名视频') AS title,s.source_origin
         FROM knowledge_segments s
         LEFT JOIN fragment_knowledge k ON k.fragment_id=s.fragment_id AND k.user_id=s.user_id
         LEFT JOIN fragment_video_metadata m ON m.fragment_id=s.fragment_id AND m.user_id=s.user_id
@@ -74,11 +74,13 @@ public interface SegmentMapper {
     int snapshotFrames(@Param("user") long user, @Param("id") long id, @Param("draft") Draft draft);
 
     @Update("""
-        UPDATE knowledge_segments SET note=#{note}, revision=revision+1, updated_at=UTC_TIMESTAMP(3)
+        UPDATE knowledge_segments SET note=#{note},source_origin='USER', revision=revision+1, updated_at=UTC_TIMESTAMP(3)
         WHERE user_id=#{user} AND id=#{id} AND revision=#{revision}
         """)
     int edit(@Param("user") long user, @Param("id") long id, @Param("revision") long revision, @Param("note") String note);
 
     @Delete("DELETE FROM knowledge_segments WHERE user_id=#{user} AND id=#{id}")
     int remove(@Param("user") long user, @Param("id") long id);
+    @Update("UPDATE knowledge_segments SET source_origin='USER',revision=revision+1,updated_at=UTC_TIMESTAMP(3) WHERE user_id=#{user} AND id=#{id} AND source_origin='AI_CLAIM'")
+    int adopt(@Param("user")long user,@Param("id")long id);
 }

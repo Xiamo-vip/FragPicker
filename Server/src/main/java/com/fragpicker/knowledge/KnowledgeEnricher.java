@@ -28,6 +28,17 @@ public class KnowledgeEnricher {
             quote必须逐字摘自sourceSamples中同一条原文样本的text字段（旧输入则为transcriptSamples字符串），最长500字符；摘要、备注及你的推断不作为概念依据。
             没有可引用的原文则concepts输出空数组。不根据同段出现推断前置、支持、冲突等关系。
             """;
+    private static final String CLAIM_INSTRUCTIONS = """
+        claims为0～8项，每项仅topic、conclusion、conditions、examples、sourceKind、sourceOrdinal、quote七个字段。
+        这是提取视频作者的说法，不是判断事实正确，不添加常识，不推断冲突、学习掌握或因果。
+        topic是1～160字符的简短主题；quote须逐字摘自同一条sourceSamples.text，1～500字符。
+        conclusion须逐字摘自quote中的完整结论，不改写、不丢否定、前提、范围与数量，1～500字符。
+        conditions/examples分别是0～4条不重复的原文条件/案例，每条1～200字符，必须逐字出现在quote内。
+        sourceKind/sourceOrdinal照抄该条sourceSamples，不能生成用户ID、视频ID、时间戳、来源网址。
+        不拼接不同样本，不把摘要、保存备注、视觉描述或你的推断当作作者原话；无法完整保留条件时不要提取。
+        没有可引用结论时claims=[]，不强行凑观点；仅覆盖提供的最多8条样本，不声称分析了全片。
+        """;
+    private final boolean extractClaims;
     private final boolean extractConcepts;
     private final ChatModel model;
     private final ObjectMapper json;
@@ -35,6 +46,10 @@ public class KnowledgeEnricher {
         this(model, json, false);
     }
     public KnowledgeEnricher(ChatModel model, ObjectMapper json, boolean extractConcepts) {
+        this(model,json,extractConcepts,false);
+    }
+    public KnowledgeEnricher(ChatModel model,ObjectMapper json,boolean extractConcepts,boolean extractClaims){
+        this.extractClaims=extractClaims;
         this.extractConcepts = extractConcepts;
         this.model = model;
         this.json = json.copy().enable(JsonParser.Feature.STRICT_DUPLICATE_DETECTION).enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
@@ -54,6 +69,8 @@ public class KnowledgeEnricher {
         return generate(source,sampleField,samples,texts,model::chat);
     }
     private EnrichmentResult generate(KnowledgeSource source,String sampleField,Object samples,List<String> texts,java.util.function.Function<ChatRequest,ChatResponse> gateway) {
+        if(extractClaims && (!(samples instanceof List<?> values) || values.stream().anyMatch(v->!(v instanceof KnowledgeSample))))
+            throw new EnrichmentFailure("KNOWLEDGE_INPUT_INVALID",false);
         String input;
         try {
             var fields = new LinkedHashMap<String, Object>();
@@ -65,12 +82,19 @@ public class KnowledgeEnricher {
         } catch (Exception invalid) { throw new EnrichmentFailure("KNOWLEDGE_INPUT_INVALID", false); }
         String output;
         try {
-            var answer = gateway.apply(ChatRequest.builder().messages(SystemMessage.from(INSTRUCTIONS.formatted(extractConcepts ? ",\"concepts\":[{\"name\":\"原文概念\",\"kind\":\"CONCEPT\",\"quote\":\"含该名称的原文短句\"}]" : "", extractConcepts ? CONCEPT_INSTRUCTIONS : "")), UserMessage.from(input)).build());
+            var answer = gateway.apply(ChatRequest.builder().messages(SystemMessage.from(INSTRUCTIONS.formatted((extractConcepts ? ",\"concepts\":[{\"name\":\"原文概念\",\"kind\":\"CONCEPT\",\"quote\":\"含该名称的原文短句\"}]" : "") + (extractClaims ? ",\"claims\":[]" : ""),
+                (extractConcepts ? CONCEPT_INSTRUCTIONS : "") + (extractClaims ? CLAIM_INSTRUCTIONS : ""))), UserMessage.from(input)).build());
             output = answer.aiMessage().text();
         } catch (com.fragpicker.usage.UsageAdmissionFailure denied) { throw denied; }
         catch (RuntimeException failure) { throw new EnrichmentFailure("KNOWLEDGE_AI_UNAVAILABLE", true); }
         var result = parse(output);
-        if (!extractConcepts) return new EnrichmentResult(result.summary(), result.points(), result.categories(), result.displayTitle(), result.introduction());
+        if(extractClaims && result.claimExtraction()==null)throw new EnrichmentFailure("KNOWLEDGE_AI_INVALID_RESPONSE",true);
+        if(extractClaims){
+            var direct=(List<?>)samples;
+            for(var claim:result.claimExtraction().items())if(direct.stream().map(v->(KnowledgeSample)v).noneMatch(sample->sample.sourceKind().equals(claim.sourceKind()) && sample.sourceOrdinal()==claim.sourceOrdinal() && sample.text().contains(claim.quote())))
+                throw new EnrichmentFailure("KNOWLEDGE_AI_INVALID_RESPONSE",true);
+        }
+        result=new EnrichmentResult(result.summary(),result.points(),result.categories(),result.displayTitle(),result.introduction(),extractConcepts?result.concepts():List.of(),extractClaims?result.claimExtraction():null);
         var supplied = texts.stream().map(EnrichmentResult.Concept::canonical).toList();
         if (result.concepts().stream().anyMatch(c -> supplied.stream().noneMatch(s -> s.contains(EnrichmentResult.Concept.canonical(c.quote())))))
             throw new EnrichmentFailure("KNOWLEDGE_AI_INVALID_RESPONSE", true);
@@ -80,7 +104,7 @@ public class KnowledgeEnricher {
         try {
             if (output == null || output.length() > 32768) throw new IllegalArgumentException();
             var node = json.readTree(output);
-            if (!node.isObject() || node.size() != (node.has("concepts") ? 6 : 5)) throw new IllegalArgumentException();
+            if (!node.isObject() || node.size() != 5+(node.has("concepts")?1:0)+(node.has("claims")?1:0)) throw new IllegalArgumentException();
             String summary = text(node.get("summary"), 2000);
             var points = strings(node.get("points"), 1, 8, 300);
             var categories = strings(node.get("categories"), 1, 3, 32).stream().map(EnrichmentResult.Category::valueOf).toList();
@@ -94,7 +118,18 @@ public class KnowledgeEnricher {
                             EnrichmentResult.ConceptKind.valueOf(text(entry.get("kind"), 24)), text(entry.get("quote"), 1000)));
                 }
             }
-            return new EnrichmentResult(summary, points, categories, text(node.get("displayTitle"), 64), text(node.get("introduction"), 200), concepts);
+            EnrichmentResult.ClaimExtraction extraction=null;
+            if(node.has("claims")){
+                var array=node.get("claims");if(!array.isArray() || array.size()>8)throw new IllegalArgumentException();
+                var claims=new ArrayList<com.fragpicker.knowledge.claim.ClaimContent>();
+                for(var item:array){
+                    if(!item.isObject() || item.size()!=7 || !item.path("sourceOrdinal").isIntegralNumber() || !item.path("sourceOrdinal").canConvertToLong())throw new IllegalArgumentException();
+                    claims.add(new com.fragpicker.knowledge.claim.ClaimContent(text(item.get("topic"),320),text(item.get("conclusion"),1000),
+                        strings(item.get("conditions"),0,4,400),strings(item.get("examples"),0,4,400),text(item.get("sourceKind"),16),item.get("sourceOrdinal").longValue(),text(item.get("quote"),1000)));
+                }
+                extraction=new EnrichmentResult.ClaimExtraction(claims);
+            }
+            return new EnrichmentResult(summary, points, categories, text(node.get("displayTitle"), 64), text(node.get("introduction"), 200), concepts,extraction);
         } catch (Exception invalid) { throw new EnrichmentFailure("KNOWLEDGE_AI_INVALID_RESPONSE", true); }
     }
     private List<String> strings(JsonNode node, int min, int max, int textLimit) {

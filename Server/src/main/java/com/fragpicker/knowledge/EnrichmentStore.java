@@ -11,11 +11,17 @@ import java.util.*;
 @Service
 @Profile("database")
 public class EnrichmentStore {
+    private final com.fragpicker.knowledge.claim.ClaimStore claims;
     private final EnrichmentMapper jobs;
     private final FragmentRecordMapper fragments;
     private final EnrichmentProperties properties;
     private final ObjectMapper json;
     public EnrichmentStore(EnrichmentMapper jobs, FragmentRecordMapper fragments, EnrichmentProperties properties, ObjectMapper json) {
+        this(jobs,fragments,properties,json,null);
+    }
+    @org.springframework.beans.factory.annotation.Autowired
+    public EnrichmentStore(EnrichmentMapper jobs,FragmentRecordMapper fragments,EnrichmentProperties properties,ObjectMapper json,com.fragpicker.knowledge.claim.ClaimStore claims){
+        this.claims=claims;
         properties.validate(); this.jobs = jobs; this.fragments = fragments; this.properties = properties; this.json = json;
     }
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -36,15 +42,16 @@ public class EnrichmentStore {
     public List<String> samples(EnrichmentLease lease) { return evidence(lease).stream().map(KnowledgeSample::text).toList(); }
     @Transactional
     public boolean complete(EnrichmentLease lease, EnrichmentResult result, String model) {
-        return complete(lease,result,model,result.concepts().isEmpty() ? List.of() : evidence(lease));
+        return complete(lease,result,model,result.concepts().isEmpty() && result.claimExtraction()==null ? List.of() : evidence(lease));
     }
     @Transactional
     public boolean complete(EnrichmentLease lease, EnrichmentResult result, String model, List<KnowledgeSample> supplied) {
+        if(claims!=null && !claims.lockOwner(lease.userId()))return false;
         if (jobs.lockValid(lease) == null) return false;
         if (model == null || model.isBlank() || model.length() > 128) throw new IllegalArgumentException("Invalid enrichment model ID");
         if (supplied == null || supplied.size() > 8 || supplied.stream().anyMatch(Objects::isNull))
             throw new IllegalArgumentException("Invalid evidence snapshot");
-        if (!result.concepts().isEmpty()) for (var sample : supplied) {
+        if (!result.concepts().isEmpty() || result.claimExtraction()!=null) for (var sample : supplied) {
             // Validate the exact snapshot, not a new sampling plan: late OCR may change the slot budget.
             if (!sample.equals(jobs.original(lease,sample.sourceKind(),sample.sourceOrdinal())))
                 throw new IllegalArgumentException("Concept evidence changed or is not owned");
@@ -55,6 +62,10 @@ public class EnrichmentStore {
         try {
             if (jobs.save(lease, result, json.writeValueAsString(result.points()), json.writeValueAsString(result.categories()), model, json.writeValueAsString(result.concepts())) != 1) throw new IllegalStateException("Missing knowledge to enrich");
         } catch (com.fasterxml.jackson.core.JsonProcessingException invalid) { throw new IllegalStateException("Cannot encode enrichment"); }
+        if(result.claimExtraction()!=null){
+            if(claims==null)throw new IllegalStateException("Claim projection required");
+            claims.project(lease.userId(),lease.fragmentId(),result.claimExtraction(),supplied,model);
+        }
         finish(lease.jobId(), lease.fragmentId(), lease.userId(), "INDEX_PENDING", null, 0); return true;
     }
     @Transactional
