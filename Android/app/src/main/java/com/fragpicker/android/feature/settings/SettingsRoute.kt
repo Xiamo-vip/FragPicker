@@ -16,6 +16,6 @@ fun SettingsRoute(api: JsonApi, mode: ThemeMode, onMode: (ThemeMode) -> Unit, ac
     val open = LocalOpenVideo.current
     if (upgrading) BackfillCenter(api.userId,
         { method, path, body, key -> api.request(method, path, body, key) },
-        { upgrading = false }, { upgrading = false; open(VideoDestination(it)) })
+        { upgrading = false }, { open(VideoDestination(it)) })
     else SettingsScreen(mode, onMode, account, onLogout, onUpgrade = { upgrading = true })
 }

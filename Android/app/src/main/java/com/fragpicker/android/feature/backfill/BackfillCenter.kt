@@ -29,7 +29,10 @@ internal fun BackfillCenter(ownerId: Long,
     close: () -> Unit, openVideo: (Long) -> Unit,
     targetVideo: Long? = null, targetTitle: String? = null) {
     key(ownerId, targetVideo) {
-        BackfillContent(ownerId, request, close, openVideo, targetVideo, targetTitle)
+        var batches by rememberSaveable { mutableStateOf(false) }
+        if (batches) BatchCenter(ownerId, request, { batches = false }, openVideo)
+        else BackfillContent(ownerId, request, close, openVideo, targetVideo, targetTitle,
+            if (targetVideo == null) { { batches = true } } else null)
     }
 }
 
@@ -37,7 +40,7 @@ internal fun BackfillCenter(ownerId: Long,
 @Composable
 private fun BackfillContent(ownerId: Long,
     request: suspend (String, String, JSONObject?, String?) -> JSONObject,
-    close: () -> Unit, openVideo: (Long) -> Unit, targetVideo: Long?, targetTitle: String?) {
+    close: () -> Unit, openVideo: (Long) -> Unit, targetVideo: Long?, targetTitle: String?, openBatches: (() -> Unit)?) {
     // Account is part of every remembered state boundary, including restored write intent.
     val data = remember(ownerId) { IndexTaskList() }
     val send by rememberUpdatedState(request)
@@ -135,8 +138,10 @@ private fun BackfillContent(ownerId: Long,
             item {
                 Text("本地知识索引升级", style = MaterialTheme.typography.titleLarge)
                 Text("重新整理已保存的原文和已完成的 OCR，使用本地 BGE。不重新转写，不新增付费增强；旧知识保留至新版索引成功。")
-                Text("任务按创建顺序分页；画面更新也可能产生自动任务。日期、专题批量升级尚未开放。",
+                Text("任务按创建顺序分页；画面更新也可能产生自动任务。日期范围升级见批次入口，专题升级尚未开放。",
                     style = MaterialTheme.typography.bodySmall)
+                openBatches?.let { open -> OutlinedButton(onClick=open,enabled=!locked,
+                    modifier=Modifier.testTag("backfill_batches")) { Text("按日期分批升级") } }
             }
             targetVideo?.let { video -> item {
                 ElevatedCard { Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
