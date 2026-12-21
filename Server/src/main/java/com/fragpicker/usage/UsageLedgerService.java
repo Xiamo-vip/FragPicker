@@ -16,7 +16,7 @@ import org.springframework.transaction.annotation.*;
 @Profile("database")
 @Transactional(propagation=Propagation.REQUIRES_NEW,isolation=Isolation.READ_COMMITTED,timeout=10)
 public class UsageLedgerService {
-    public static final List<String> COVERED=List.of("ENRICHMENT");
+    public static final List<String> COVERED=List.of("ENRICHMENT","DIGEST");
     public record Change(Long expectedRevision,boolean enabled,Integer dailyCallLimit,BigDecimal dailyCostLimit,String pricingFingerprint,boolean acknowledgeOverrun) {}
     public record Policy(boolean enabled,int dailyCallLimit,BigDecimal dailyCostLimit,String currency,String pricingFingerprint,boolean blocked,long revision) {}
     public record BudgetView(Policy policy,UsageProperties.Quote currentQuote,LocalDate businessDate,UsageMapper.Totals today,List<String> coveredPurposes) {}
@@ -57,18 +57,27 @@ public class UsageLedgerService {
             if(totals.currencies()>0 && (totals.currencies()!=1 || !q.currency().equals(totals.currency())))throw fail(HttpStatus.CONFLICT,"MODEL_USAGE_CURRENCY_CHANGED");
         }
         if(data.updateBudget(owner,input.enabled(),input.dailyCallLimit(),input.dailyCostLimit(),q.currency(),q.fingerprint(),now())!=1)throw new IllegalStateException("Budget update lost");
-        data.wake(owner,now());return budget(owner);
+        data.wake(owner,now());data.wakeDigests(owner,now());return budget(owner);
     }
     public UsageMapper.Entry admit(long owner,long video,String key,long inputBytes){
         return admit(owner,video,key,inputBytes,null);
     }
     public UsageMapper.Entry admit(long owner,long video,String key,long inputBytes,com.fragpicker.knowledge.EnrichmentLease lease){
+        return admitManaged(owner,video,key,inputBytes,lease,null,null);
+    }
+    public UsageMapper.Entry admitDigest(com.fragpicker.digest.DigestLease lease,String hash,String key,long inputBytes){
+        if(lease==null || hash==null || !hash.matches("[a-f0-9]{64}"))throw new IllegalArgumentException("Invalid digest usage scope");
+        return admitManaged(lease.userId(),null,key,inputBytes,null,lease,hash);
+    }
+    private UsageMapper.Entry admitManaged(long owner,Long video,String key,long inputBytes,com.fragpicker.knowledge.EnrichmentLease lease,
+            com.fragpicker.digest.DigestLease digest,String hash){
         owner(owner);var q=properties.quote(chat);var b=ensure(owner,q);var instant=clock.instant();
         if(key==null || !key.matches("[0-9a-fA-F-]{36}") || inputBytes<0)throw new IllegalArgumentException("Invalid usage admission");
         UUID.fromString(key);
         if(lease!=null && (lease.userId()!=owner || lease.fragmentId()!=video || data.validLease(lease)==null))
             throw new UsageAdmissionFailure("AI_BUDGET_LEASE_CHANGED",now().plusHours(1));
-        if(data.source(owner,video)==null)throw new UsageAdmissionFailure("AI_BUDGET_SOURCE_UNAVAILABLE",now().plusHours(1));
+        if(video!=null && data.source(owner,video)==null)throw new UsageAdmissionFailure("AI_BUDGET_SOURCE_UNAVAILABLE",now().plusHours(1));
+        if(digest!=null && data.validDigest(digest)==null)throw new UsageAdmissionFailure("AI_BUDGET_LEASE_CHANGED",now().plusHours(1));
         if(b.enabled()){
             if(b.blocked())throw new UsageAdmissionFailure("AI_BUDGET_OVERRUN_REVIEW",now().plusHours(1));
             if(!q.fingerprint().equals(b.pricingFingerprint()))throw new UsageAdmissionFailure("AI_BUDGET_PRICING_CHANGED",now().plusHours(1));
@@ -82,7 +91,11 @@ public class UsageLedgerService {
                 if(totals.committed().add(q.perRequestReserve()).compareTo(b.dailyCostLimit())>0)throw new UsageAdmissionFailure("AI_BUDGET_COST_LIMIT",nextDay(instant));
             }
         }
-        data.start(owner,video,key,q,dayOf(instant),inputBytes,now());return data.get(owner,data.inserted());
+        data.start(owner,video,digest==null?null:digest.id(),digest==null?"ENRICHMENT":"DIGEST",key,q,dayOf(instant),inputBytes,now());
+        long id=data.inserted();
+        // Reservation and unconfirmed-call fence commit together before external I/O.
+        if(digest!=null && data.beginDigest(digest,hash)!=1)throw new IllegalStateException("Digest admission fence lost");
+        return data.get(owner,id);
     }
     public void finish(long owner,long id,Long input,Long output,long elapsed,String reason){
         if(elapsed<0)throw new IllegalArgumentException("Invalid usage elapsed time");

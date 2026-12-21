@@ -36,7 +36,7 @@ public class DigestStore {
     public Optional<DigestLease> claim() {
         var row=jobs.lockNext(); if (row == null) return Optional.empty();
         if (row.inFlightHash() != null) { jobs.fail(row.id(),"DIGEST_AI_UNCONFIRMED"); return Optional.empty(); }
-        boolean resume="RUNNING".equals(row.status());
+        boolean resume="RUNNING".equals(row.status()) || "BUDGET_WAIT".equals(row.status());
         long revision=resume ? row.workingRevision() : row.requestedRevision();
         String token=UUID.randomUUID().toString();
         if (jobs.claim(row.id(),revision,token,properties.leaseDuration().toSeconds(),resume) != 1) throw new IllegalStateException("Missing digest job");
@@ -95,6 +95,13 @@ public class DigestStore {
     public boolean fail(DigestLease lease, String error) {
         if (error == null || !error.matches("[A-Z_]{1,64}")) throw new IllegalArgumentException("Invalid digest error");
         return jobs.lockValid(lease) != null && jobs.fail(lease.id(),error) == 1;
+    }
+    @Transactional
+    public boolean defer(DigestLease lease,String error,LocalDateTime due) {
+        if(error==null || !error.matches("AI_(BUDGET_[A-Z_]+|USAGE_UNAVAILABLE)") || due==null)throw new IllegalArgumentException("Invalid digest budget wait");
+        var row=jobs.lockValid(lease);
+        // Never release a fence for a possibly paid/unknown call.
+        return row!=null && row.inFlightHash()==null && jobs.defer(lease.id(),error,due)==1;
     }
     private DigestJob valid(DigestLease lease) {
         var row=jobs.lockValid(lease); if (row == null) throw new IllegalStateException("Digest lease no longer valid"); return row;

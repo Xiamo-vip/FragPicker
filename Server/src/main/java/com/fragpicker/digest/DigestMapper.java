@@ -22,7 +22,7 @@ public interface DigestMapper {
         """)
     int queueRevision(@Param("id") long id, @Param("due") LocalDateTime due);
     @Select("SELECT " + COLUMNS + " " + """
-        FROM daily_digests WHERE (status='QUEUED' AND next_run_at <= UTC_TIMESTAMP(3))
+        FROM daily_digests WHERE (status IN ('QUEUED','BUDGET_WAIT') AND next_run_at <= UTC_TIMESTAMP(3))
             OR (status='RUNNING' AND lease_expires_at <= UTC_TIMESTAMP(3))
         ORDER BY next_run_at,id LIMIT 1 FOR UPDATE SKIP LOCKED
         """)
@@ -41,6 +41,10 @@ public interface DigestMapper {
     int renew(@Param("id") long id, @Param("seconds") long seconds);
     @Update("UPDATE daily_digests SET status='FAILED',error_code=#{error},lease_token=NULL,lease_expires_at=NULL WHERE id=#{id}")
     int fail(@Param("id") long id, @Param("error") String error);
+    @Update("""
+        UPDATE daily_digests SET status='BUDGET_WAIT',lease_token=NULL,lease_expires_at=NULL,next_run_at=#{due},error_code=#{error}
+        WHERE id=#{id} AND in_flight_hash IS NULL
+        """) int defer(@Param("id")long id,@Param("error")String error,@Param("due")LocalDateTime due);
     @Select("""
         <script>SELECT f.id AS fragment_id,f.user_id,f.business_date AS date,LEFT(m.title,200) AS title,
             LEFT(m.author_name,100) AS author,k.enriched_summary AS summary,CAST(k.bullet_points AS CHAR) AS points,

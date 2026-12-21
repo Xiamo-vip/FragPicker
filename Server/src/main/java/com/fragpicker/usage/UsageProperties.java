@@ -26,7 +26,7 @@ public record UsageProperties(String currency,String pricingModel,BigDecimal inp
         if(output<1 || output>32768)throw new IllegalStateException("Invalid usage output ceiling");
         boolean priced=model.equals(pricingModel) && inputPerMillion!=null;
         BigDecimal in=priced?inputPerMillion:null,out=priced?outputPerMillion:null;
-        String config=String.join("\n","managed-enrichment-v1",String.valueOf(chat.baseUrl()),model,currency,
+        String config=String.join("\n","managed-text-v2:ENRICHMENT,DIGEST",String.valueOf(chat.baseUrl()),model,currency,
             in==null?"?":in.stripTrailingZeros().toPlainString(),out==null?"?":out.stripTrailingZeros().toPlainString(),""+inputTokenCeiling,""+output);
         String fingerprint;
         try{fingerprint=HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(config.getBytes(StandardCharsets.UTF_8)));}

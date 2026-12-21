@@ -21,9 +21,13 @@ public class DigestWorker {
     private final ChatModel model;
     private final ChatModelProperties provider;
     private final ObjectMapper json;
+    private final com.fragpicker.usage.UsageGateway usage;
     private final AtomicBoolean busy=new AtomicBoolean();
     public DigestWorker(DigestStore store, DailyDigestGenerator generator, ChatModel model, ChatModelProperties provider, ObjectMapper json) {
-        this.store=store; this.generator=generator; this.model=model; this.provider=provider; this.json=json;
+        this(store,generator,model,provider,json,null);
+    }
+    public DigestWorker(DigestStore store,DailyDigestGenerator generator,ChatModel model,ChatModelProperties provider,ObjectMapper json,com.fragpicker.usage.UsageGateway usage) {
+        this.store=store; this.generator=generator; this.model=model; this.provider=provider; this.json=json;this.usage=usage;
     }
     @Scheduled(fixedDelayString="${fragpicker.digest.worker.poll-delay:2s}")
     public void tick() { processNext(); }
@@ -36,7 +40,8 @@ public class DigestWorker {
                 store.snapshot(lease); var calls=new DurableCalls(lease);
                 var result=generator.generate(lease.userId(),lease.date(),new Sources(lease),() -> false,calls::checkpoint,calls::request);
                 if (!store.complete(lease,result)) log.info("Digest {} stopped after lease replacement",lease.id());
-            } catch (ApiException stable) { store.fail(lease,stable.code()); log.warn("Digest {} stopped ({})",lease.id(),stable.code()); }
+            } catch (com.fragpicker.usage.UsageAdmissionFailure wait) { store.defer(lease,wait.code(),wait.retryAt()); }
+            catch (ApiException stable) { store.fail(lease,stable.code()); log.warn("Digest {} stopped ({})",lease.id(),stable.code()); }
             catch (RuntimeException unavailable) { store.fail(lease,"DIGEST_SOURCE_UNAVAILABLE"); log.warn("Digest {} stopped (DIGEST_SOURCE_UNAVAILABLE)",lease.id()); }
             return true;
         } catch (RuntimeException unavailable) { log.warn("Digest queue unavailable"); return false; }
@@ -58,8 +63,12 @@ public class DigestWorker {
                     return ChatResponse.builder().aiMessage(AiMessage.from(body)).finishReason(FinishReason.STOP).build();
                 } catch (com.fasterxml.jackson.core.JsonProcessingException invalid) { throw new IllegalStateException("Cannot encode digest checkpoint"); }
             }
-            if (!store.beginCall(lease,lastHash)) throw cancelled();
-            var answer=model.chat(request);
+            ChatResponse answer;
+            if(usage!=null)answer=usage.chat(lease,lastHash,request);
+            else {
+                if (!store.beginCall(lease,lastHash)) throw cancelled();
+                answer=model.chat(request);
+            }
             if (!store.renew(lease)) throw cancelled();
             return answer;
         }

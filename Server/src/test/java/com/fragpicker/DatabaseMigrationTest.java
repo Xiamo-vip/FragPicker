@@ -38,7 +38,7 @@ class DatabaseMigrationTest {
     void migratesEmptyMySqlAndSecondMigrationIsNoOp() {
         assertThat(dataSource.getMaximumPoolSize()).isEqualTo(4);
         assertThat(dataSource.getMinimumIdle()).isZero();
-        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("32");
+        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("33");
         assertThat(flyway.migrate().migrationsExecuted).isZero();
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM information_schema.tables "
                 + "WHERE table_schema = DATABASE() AND table_name IN ('users', 'refresh_tokens')", Integer.class))
@@ -277,8 +277,22 @@ class DatabaseMigrationTest {
                 var v32=Flyway.configure().dataSource(url,username,password).target("32").load();
                 assertThat(v32.migrate().migrationsExecuted).isOne();assertThat(v32.migrate().migrationsExecuted).isZero();
                 try(var connection=java.sql.DriverManager.getConnection(url,username,password);var statement=connection.createStatement()) {
-                    try(var row=statement.executeQuery("SELECT COUNT(*) FROM model_usage")){assertThat(row.next()).isTrue();assertThat(row.getInt(1)).isZero();}
-                    try(var row=statement.executeQuery("SELECT COUNT(*) FROM model_budgets")){assertThat(row.next()).isTrue();assertThat(row.getInt(1)).isZero();}
+                    statement.execute("INSERT INTO model_budgets(user_id,enabled,daily_call_limit,daily_cost_limit,currency,pricing_fingerprint,created_at,updated_at) VALUES(1,TRUE,10,1,'CNY',REPEAT('a',64),UTC_TIMESTAMP(3),UTC_TIMESTAMP(3))");
+                    statement.execute("INSERT INTO model_usage(user_id,request_key,purpose,model,business_date,input_bytes,input_cap,output_cap,input_rate,output_rate,currency,reserved_cost,created_at) VALUES(1,UUID(),'ENRICHMENT','prior-model','2026-10-06',100,1000,100,1,2,'CNY',0.0012,UTC_TIMESTAMP(3))");
+                }
+                var v33=Flyway.configure().dataSource(url,username,password).target("33").load();
+                assertThat(v33.migrate().migrationsExecuted).isOne();assertThat(v33.migrate().migrationsExecuted).isZero();
+                try(var connection=java.sql.DriverManager.getConnection(url,username,password);var statement=connection.createStatement()) {
+                    try(var row=statement.executeQuery("SELECT digest_id,state,purpose,model,reserved_cost,input_tokens FROM model_usage WHERE user_id=1")){
+                        assertThat(row.next()).isTrue();assertThat(row.getObject(1)).isNull();assertThat(row.getString(2)).isEqualTo("STARTED");
+                        assertThat(row.getString(3)).isEqualTo("ENRICHMENT");assertThat(row.getString(4)).isEqualTo("prior-model");
+                        assertThat(row.getBigDecimal(5)).isEqualByComparingTo("0.0012");assertThat(row.getObject(6)).isNull();
+                    }
+                    try(var row=statement.executeQuery("SELECT enabled,daily_call_limit,pricing_fingerprint FROM model_budgets WHERE user_id=1")){
+                        assertThat(row.next()).isTrue();assertThat(row.getBoolean(1)).isTrue();assertThat(row.getInt(2)).isEqualTo(10);assertThat(row.getString(3)).isEqualTo("a".repeat(64));
+                    }
+                    try(var row=statement.executeQuery("SELECT COUNT(*) FROM model_usage")){assertThat(row.next()).isTrue();assertThat(row.getInt(1)).isOne();}
+                    try(var row=statement.executeQuery("SELECT COUNT(*) FROM model_budgets")){assertThat(row.next()).isTrue();assertThat(row.getInt(1)).isOne();}
                 }
                 try(var connection=java.sql.DriverManager.getConnection(url,username,password);var statement=connection.createStatement()) {
                     try(var row=statement.executeQuery("SELECT COUNT(*) FROM index_backfill_batches")) {assertThat(row.next()).isTrue();assertThat(row.getInt(1)).isZero();}

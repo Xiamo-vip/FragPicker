@@ -11,7 +11,7 @@ import java.util.*;
 import java.util.function.Supplier;
 import org.slf4j.*;
 
-/** Explicit lease owner, not ThreadLocal/model-supplied identity. Only the enrichment text request is covered here. */
+/** Explicit lease owner, not ThreadLocal/model-supplied identity. Managed enrichment/digest text requests only. */
 public final class UsageGateway {
     private static final Logger log=LoggerFactory.getLogger(UsageGateway.class);
     private final UsageLedgerService ledger;
@@ -19,23 +19,27 @@ public final class UsageGateway {
     private final Supplier<ChatModel> models;
     public UsageGateway(UsageLedgerService ledger,ChatModelProperties provider,Supplier<ChatModel> models){this.ledger=ledger;this.provider=provider;this.models=models;}
     public ChatResponse chat(long owner,long video,ChatRequest request){
-        return call(owner,video,request,null);
+        return call(owner,video,request,null,null,null);
     }
     public ChatResponse chat(com.fragpicker.knowledge.EnrichmentLease lease,ChatRequest request){
-        return call(lease.userId(),lease.fragmentId(),request,lease);
+        return call(lease.userId(),lease.fragmentId(),request,lease,null,null);
     }
-    private ChatResponse call(long owner,long video,ChatRequest request,com.fragpicker.knowledge.EnrichmentLease lease){
+    public ChatResponse chat(com.fragpicker.digest.DigestLease lease,String requestHash,ChatRequest request){
+        return call(lease.userId(),null,request,null,lease,requestHash);
+    }
+    private ChatResponse call(long owner,Long video,ChatRequest request,com.fragpicker.knowledge.EnrichmentLease lease,
+            com.fragpicker.digest.DigestLease digest,String hash){
         if(request==null || request.messages()==null || request.messages().size()!=2
             || !(request.messages().get(0) instanceof SystemMessage system) || !(request.messages().get(1) instanceof UserMessage user) || !user.hasSingleText()
             || request.toolSpecifications()!=null && !request.toolSpecifications().isEmpty()
-            || request.modelName()!=null && !request.modelName().equals(provider.model()))throw new IllegalArgumentException("Unsupported metered enrichment request");
+            || request.modelName()!=null && !request.modelName().equals(provider.model()))throw new IllegalArgumentException("Unsupported metered text request");
         ChatModel model=models.get(); // Missing configuration must not reserve/consume an admitted call.
         int output=request.maxOutputTokens()==null?provider.maxOutputTokens():Math.min(request.maxOutputTokens(),provider.maxOutputTokens());
         if(output<1)throw new IllegalArgumentException("Invalid metered output limit");
         var bounded=request.toBuilder().parameters(request.parameters().overrideWith(ChatRequestParameters.builder().maxOutputTokens(output).build())).build();
         long bytes=(long)system.text().getBytes(StandardCharsets.UTF_8).length+user.singleText().getBytes(StandardCharsets.UTF_8).length;
         UsageMapper.Entry ticket;
-        try{ticket=ledger.admit(owner,video,UUID.randomUUID().toString(),bytes,lease);}
+        try{ticket=digest==null?ledger.admit(owner,video,UUID.randomUUID().toString(),bytes,lease):ledger.admitDigest(digest,hash,UUID.randomUUID().toString(),bytes);}
         catch(UsageAdmissionFailure denied){throw denied;}
         catch(RuntimeException unavailable){throw new UsageAdmissionFailure("AI_USAGE_UNAVAILABLE",LocalDateTime.now(ZoneOffset.UTC).plusSeconds(30));}
         long start=System.nanoTime();ChatResponse response;

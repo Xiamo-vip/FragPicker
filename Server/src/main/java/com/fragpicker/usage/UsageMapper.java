@@ -8,13 +8,13 @@ import org.apache.ibatis.annotations.*;
 @Mapper
 public interface UsageMapper {
     record Budget(long userId,boolean enabled,int dailyCallLimit,BigDecimal dailyCostLimit,String currency,String pricingFingerprint,boolean blocked,long revision) {}
-    record Entry(long id,long userId,Long fragmentId,String requestKey,String purpose,String model,LocalDate businessDate,String state,
+    record Entry(long id,long userId,Long fragmentId,Long digestId,String requestKey,String purpose,String model,LocalDate businessDate,String state,
         long inputBytes,int inputCap,int outputCap,Long inputTokens,Long outputTokens,BigDecimal inputRate,BigDecimal outputRate,String currency,
         BigDecimal reservedCost,BigDecimal estimatedCost,Long elapsedMs,String reason,LocalDateTime createdAt,LocalDateTime completedAt) {}
     record Totals(long admitted,long unpriced,long currencies,String currency,BigDecimal committed) {}
     record Day(LocalDate businessDate,String currency,long admittedCalls,long reportedCalls,long unresolvedCalls,long unpricedCalls,
         long reportedInputTokens,long reportedOutputTokens,BigDecimal knownEstimatedCost,BigDecimal heldReserve,long elapsedMs) {}
-    String FIELDS="id,user_id,fragment_id,request_key,purpose,model,business_date,state,input_bytes,input_cap,output_cap,input_tokens,output_tokens,input_rate,output_rate,currency,reserved_cost,estimated_cost,elapsed_ms,reason,created_at,completed_at";
+    String FIELDS="id,user_id,fragment_id,digest_id,request_key,purpose,model,business_date,state,input_bytes,input_cap,output_cap,input_tokens,output_tokens,input_rate,output_rate,currency,reserved_cost,estimated_cost,elapsed_ms,reason,created_at,completed_at";
     @Select("SELECT user_id,enabled,daily_call_limit,daily_cost_limit,currency,pricing_fingerprint,blocked,revision FROM model_budgets WHERE user_id=#{owner}") Budget budget(long owner);
     @Insert("INSERT INTO model_budgets(user_id,currency,pricing_fingerprint,created_at,updated_at) VALUES(#{owner},#{currency},#{fingerprint},#{now},#{now})")
     void insertBudget(@Param("owner")long owner,@Param("currency")String currency,@Param("fingerprint")String fingerprint,@Param("now")LocalDateTime now);
@@ -33,11 +33,11 @@ public interface UsageMapper {
         AND lease_expires_at>UTC_TIMESTAMP(3) FOR UPDATE
         """) Long validLease(com.fragpicker.knowledge.EnrichmentLease lease);
     @Insert("""
-        INSERT INTO model_usage(user_id,fragment_id,request_key,purpose,model,business_date,input_bytes,input_cap,output_cap,input_rate,output_rate,currency,reserved_cost,created_at)
-        VALUES(#{owner},#{video},#{key},'ENRICHMENT',#{quote.model},#{day},#{bytes},#{quote.inputTokenCeiling},#{quote.outputTokenCeiling},
+        INSERT INTO model_usage(user_id,fragment_id,digest_id,request_key,purpose,model,business_date,input_bytes,input_cap,output_cap,input_rate,output_rate,currency,reserved_cost,created_at)
+        VALUES(#{owner},#{video},#{digest},#{key},#{purpose},#{quote.model},#{day},#{bytes},#{quote.inputTokenCeiling},#{quote.outputTokenCeiling},
             #{quote.inputPerMillion},#{quote.outputPerMillion},#{quote.currency},#{quote.perRequestReserve},#{now})
         """)
-    void start(@Param("owner")long owner,@Param("video")long video,@Param("key")String key,@Param("quote")UsageProperties.Quote quote,
+    void start(@Param("owner")long owner,@Param("video")Long video,@Param("digest")Long digest,@Param("purpose")String purpose,@Param("key")String key,@Param("quote")UsageProperties.Quote quote,
         @Param("day")LocalDate day,@Param("bytes")long bytes,@Param("now")LocalDateTime now);
     @Select("SELECT LAST_INSERT_ID()") long inserted();
     @Select("SELECT "+FIELDS+" FROM model_usage WHERE user_id=#{owner} AND id=#{id}") Entry get(@Param("owner")long owner,@Param("id")long id);
@@ -64,4 +64,15 @@ public interface UsageMapper {
     List<Entry> list(@Param("owner")long owner,@Param("from")LocalDate from,@Param("to")LocalDate to,@Param("after")long after,@Param("limit")int limit);
     @Update("UPDATE ingestion_jobs SET next_attempt_at=#{now} WHERE user_id=#{owner} AND stage='KNOWLEDGE_PENDING' AND (LEFT(error_code,10)='AI_BUDGET_' OR error_code='AI_USAGE_UNAVAILABLE')")
     int wake(@Param("owner")long owner,@Param("now")LocalDateTime now);
+    @Select("""
+        SELECT id FROM daily_digests WHERE id=#{id} AND user_id=#{userId} AND business_date=#{date}
+        AND status='RUNNING' AND working_revision=#{revision} AND lease_token=#{token}
+        AND lease_expires_at>UTC_TIMESTAMP(3) AND working_source_hash IS NOT NULL AND in_flight_hash IS NULL FOR UPDATE
+        """) Long validDigest(com.fragpicker.digest.DigestLease lease);
+    @Update("UPDATE daily_digests SET in_flight_hash=#{hash} WHERE id=#{lease.id} AND user_id=#{lease.userId} AND lease_token=#{lease.token} AND in_flight_hash IS NULL")
+    int beginDigest(@Param("lease")com.fragpicker.digest.DigestLease lease,@Param("hash")String hash);
+    @Update("""
+        UPDATE daily_digests SET next_run_at=#{now} WHERE user_id=#{owner} AND status='BUDGET_WAIT'
+        AND lease_token IS NULL AND in_flight_hash IS NULL AND (LEFT(error_code,10)='AI_BUDGET_' OR error_code='AI_USAGE_UNAVAILABLE')
+        """) int wakeDigests(@Param("owner")long owner,@Param("now")LocalDateTime now);
 }

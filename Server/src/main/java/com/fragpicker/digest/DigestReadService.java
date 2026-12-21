@@ -25,9 +25,12 @@ public class DigestReadService {
     @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
     public DailyDigestResponse get(long owner,String rawDate) {
         var date=date(rawDate); var counts=data.counts(owner,date); var row=jobs.day(owner,date); var change=data.change(owner,date);
+        boolean budgetWait=row!=null && "BUDGET_WAIT".equals(row.status()) && row.errorCode()!=null
+            && (row.errorCode().startsWith("AI_BUDGET_") || row.errorCode().equals("AI_USAGE_UNAVAILABLE"));
         boolean dirty=change!=null && change.version()>change.scheduledVersion();
-        var due=row!=null && "QUEUED".equals(row.status()) ? data.nextRun(row) : dirty && (row==null || !"FAILED".equals(row.status())) ? change.dueAt() : null;
+        var due=row!=null && ("QUEUED".equals(row.status()) || budgetWait) ? data.nextRun(row) : dirty && (row==null || !"FAILED".equals(row.status())) ? change.dueAt() : null;
         String status=row==null ? counts.total()==0 ? "EMPTY" : "WAITING" : row.status();
+        if(budgetWait)status="WAITING";
         String error=row==null ? null : row.errorCode(); DailyDigestResponse.Result result=null;
         if (row!=null && row.completedRevision()>0) {
             if (data.completedSources(row)!=row.sourceCount()) { status="STALE"; error="DIGEST_SOURCE_CHANGED"; }

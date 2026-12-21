@@ -86,7 +86,7 @@ class UsageIntegrationTest {
         assertThat(entry.estimatedCost()).isEqualByComparingTo("0.00012000");assertThat(entry.elapsedMs()).isNotNegative();assertThat(entry.inputBytes()).isPositive();
         assertThat(JSON.readTree(LAST_REQUEST.get()).path("max_tokens").asInt()).isEqualTo(128);assertThat(CALLS.get()).isEqualTo(1);
         assertThat(json.writeValueAsString(entry)).doesNotContain("secret-note","source-private","fixture-only-key","Authorization");
-        var summary=ledger.summary(owner,null,null);assertThat(summary.coveredPurposes()).containsExactly("ENRICHMENT");assertThat(summary.newRequestsOnly()).isTrue();
+        var summary=ledger.summary(owner,null,null);assertThat(summary.coveredPurposes()).containsExactly("ENRICHMENT","DIGEST");assertThat(summary.newRequestsOnly()).isTrue();
         assertThat(summary.days().getFirst().reportedInputTokens()).isEqualTo(100);assertThat(summary.days().getFirst().knownEstimatedCost()).isEqualByComparingTo("0.00012000");
     }
     @Test void dailyCallLimitIsAtomicAcrossConcurrentActualGatewayRequests()throws Exception{
@@ -198,6 +198,115 @@ class UsageIntegrationTest {
         long owner=owner();var source=source(owner);var checked=mock(ChatModel.class);
         when(checked.chat(org.mockito.ArgumentMatchers.any(ChatRequest.class))).thenAnswer(call->{assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();return model.chat((ChatRequest)call.getArgument(0));});
         new UsageGateway(ledger,chat,()->checked).chat(owner,source.fragmentId(),request());assertThat(entries(owner).getFirst().state()).isEqualTo("REPORTED");
+    }
+    @Autowired com.fragpicker.digest.DigestStore digestStore;
+    @Autowired com.fragpicker.digest.DigestMapper digestJobs;
+    @Autowired com.fragpicker.digest.DailyDigestGenerator digestGenerator;
+    @Autowired com.fragpicker.digest.DigestReadService digestRead;
+    private static final LocalDate DIGEST_DAY=LocalDate.of(2026,10,6);
+    private static final LocalDateTime DIGEST_DUE=LocalDateTime.of(2026,1,1,0,0);
+    private void digestSources(long owner,int count){
+        for(int i=0;i<count;i++){
+            var source=source(owner);knowledge.insert(source.fragmentId(),owner,2000,"source-private","[]");
+            jdbc.update("UPDATE fragments SET status='READY',business_date=? WHERE id=?",DIGEST_DAY,source.fragmentId());
+            jdbc.update("UPDATE fragment_knowledge SET enriched_summary='理解变化率',bullet_points=JSON_ARRAY('导数来自极限'),categories=JSON_ARRAY('LEARNING'),enriched_at=UTC_TIMESTAMP(3),enrichment_model='usage-model' WHERE fragment_id=?",source.fragmentId());
+        }
+    }
+    private com.fragpicker.digest.DigestLease digestLease(long owner){
+        digestStore.enqueue(owner,DIGEST_DAY,DIGEST_DUE,false);var lease=digestStore.claim().orElseThrow();digestStore.snapshot(lease);return lease;
+    }
+    private ChatModel digestModel(){
+        var checked=mock(ChatModel.class);
+        when(checked.chat(org.mockito.ArgumentMatchers.any(ChatRequest.class))).thenAnswer(call->{
+            assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
+            var request=(ChatRequest)call.getArgument(0);
+            var input=json.readTree(((UserMessage)request.messages().get(1)).singleText());long id=input.path("allowedSourceIds").get(0).asLong();
+            String answer=json.writeValueAsString(Map.of("summary","导数与变化率","points",List.of(Map.of("text","导数描述变化率","sourceIds",List.of(id))),"categories",List.of("LEARNING"),"keywords",List.of("导数")));
+            RESPONSE.set(reply(100,10,answer));return model.chat(request);
+        });return checked;
+    }
+    private com.fragpicker.digest.DigestWorker digestWorker(){
+        var checked=digestModel();return new com.fragpicker.digest.DigestWorker(digestStore,digestGenerator,model,chat,json,new UsageGateway(ledger,chat,()->checked));
+    }
+    @Test void digestBatchesMeterRealSdkResponsesAndCachedRebuildIsFreeOfNewCalls(){
+        long owner=owner();digestSources(owner,9);digestStore.enqueue(owner,DIGEST_DAY,DIGEST_DUE,false);
+        var worker=digestWorker();assertThat(worker.processNext()).isTrue();assertThat(CALLS.get()).isEqualTo(3);
+        var rows=entries(owner);assertThat(rows).hasSize(3).allMatch(e->e.purpose().equals("DIGEST") && e.fragmentId()==null && e.digestId()!=null && e.state().equals("REPORTED"));
+        assertThat(rows).allMatch(e->e.businessDate().equals(ledger.budget(owner).businessDate()) && !e.businessDate().equals(DIGEST_DAY));
+        assertThat(digestJobs.day(owner,DIGEST_DAY).modelCalls()).isEqualTo(3);
+        setBudget(owner,0,null,false);digestStore.enqueue(owner,DIGEST_DAY,DIGEST_DUE,true);
+        assertThat(worker.processNext()).isTrue();assertThat(digestJobs.day(owner,DIGEST_DAY).status()).isEqualTo("READY");
+        assertThat(CALLS.get()).isEqualTo(3);assertThat(entries(owner)).hasSize(3);
+    }
+    @Test void digestBudgetWaitResumesSameSnapshotAndCheckpointsWithoutChargingCachedLeaf(){
+        long owner=owner(),other=owner();digestSources(owner,9);setBudget(owner,1,null,false);digestStore.enqueue(owner,DIGEST_DAY,DIGEST_DUE,false);
+        var worker=digestWorker();assertThat(worker.processNext()).isTrue();var waiting=digestJobs.day(owner,DIGEST_DAY);
+        assertThat(waiting.status()).isEqualTo("BUDGET_WAIT");assertThat(waiting.errorCode()).isEqualTo("AI_BUDGET_CALL_LIMIT");assertThat(waiting.inFlightHash()).isNull();
+        assertThat(CALLS.get()).isEqualTo(1);assertThat(entries(owner)).hasSize(1);
+        var view=digestRead.get(owner,DIGEST_DAY.toString());assertThat(view.status()).isEqualTo("WAITING");assertThat(view.nextRunAt()).isNotNull();
+        assertThat(worker.processNext()).isFalse();
+        digestSources(other,1);setBudget(other,0,null,false);digestStore.enqueue(other,DIGEST_DAY,DIGEST_DUE,false);assertThat(worker.processNext()).isTrue();
+        var otherDue=jdbc.queryForObject("SELECT next_run_at FROM daily_digests WHERE user_id=?",LocalDateTime.class,other);
+        setBudget(owner,3,null,false);
+        assertThat(jdbc.queryForObject("SELECT next_run_at FROM daily_digests WHERE user_id=?",LocalDateTime.class,other)).isEqualTo(otherDue);
+        assertThat(worker.processNext()).isTrue();var done=digestJobs.day(owner,DIGEST_DAY);
+        assertThat(done.status()).isEqualTo("READY");assertThat(done.completedRevision()).isEqualTo(waiting.workingRevision());
+        assertThat(done.completedSourceHash()).isEqualTo(waiting.workingSourceHash());assertThat(done.sourceCount()).isEqualTo(9);
+        assertThat(CALLS.get()).isEqualTo(3);assertThat(entries(owner)).hasSize(3);assertThat(entries(other)).isEmpty();
+    }
+    @Test void enrichmentAndDigestShareOwnerDailyBudgetWithoutChargingDeniedCalls(){
+        long owner=owner();var video=source(owner);setBudget(owner,1,null,false);gateway.chat(owner,video.fragmentId(),request());
+        digestSources(owner,1);digestStore.enqueue(owner,DIGEST_DAY,DIGEST_DUE,false);var worker=digestWorker();assertThat(worker.processNext()).isTrue();
+        assertThat(CALLS.get()).isEqualTo(1);assertThat(entries(owner)).hasSize(1);assertThat(digestJobs.day(owner,DIGEST_DAY).inFlightHash()).isNull();
+        setBudget(owner,2,null,false);assertThat(worker.processNext()).isTrue();assertThat(CALLS.get()).isEqualTo(2);
+        assertThat(entries(owner).stream().map(UsageMapper.Entry::purpose)).containsExactly("ENRICHMENT","DIGEST");
+    }
+    @Test void digestAdmissionFencesForeignExpiredAndAlreadyInFlightLeasesBeforeHttp(){
+        long owner=owner(),foreign=owner();digestSources(owner,1);var lease=digestLease(owner);var checked=digestModel();var managed=new UsageGateway(ledger,chat,()->checked);
+        var wrong=new com.fragpicker.digest.DigestLease(lease.id(),foreign,lease.date(),lease.revision(),lease.token());
+        denied("AI_BUDGET_LEASE_CHANGED",()->managed.chat(wrong,"a".repeat(64),request()));assertThat(entries(foreign)).isEmpty();
+        jdbc.update("UPDATE daily_digests SET lease_expires_at=UTC_TIMESTAMP(3)-INTERVAL 1 SECOND WHERE id=?",lease.id());
+        denied("AI_BUDGET_LEASE_CHANGED",()->managed.chat(lease,"a".repeat(64),request()));assertThat(CALLS.get()).isZero();assertThat(entries(owner)).isEmpty();
+        var fresh=digestStore.claim().orElseThrow();
+        // Admission commits its in-flight fence and usage row in one transaction, without provider I/O.
+        var ticket=ledger.admitDigest(fresh,"b".repeat(64),UUID.randomUUID().toString(),10);
+        assertThat(digestJobs.day(owner,DIGEST_DAY).inFlightHash()).isEqualTo("b".repeat(64));
+        denied("AI_BUDGET_LEASE_CHANGED",()->managed.chat(fresh,"c".repeat(64),request()));
+        assertThat(digestStore.defer(fresh,"AI_BUDGET_CALL_LIMIT",LocalDateTime.now(ZoneOffset.UTC).plusHours(1))).isFalse();
+        assertThat(entries(owner)).hasSize(1);assertThat(ticket.state()).isEqualTo("STARTED");assertThat(CALLS.get()).isZero();
+        jdbc.update("UPDATE daily_digests SET lease_expires_at=UTC_TIMESTAMP(3)-INTERVAL 1 SECOND WHERE id=?",lease.id());
+        assertThat(digestStore.claim()).isEmpty();assertThat(digestJobs.day(owner,DIGEST_DAY).errorCode()).isEqualTo("DIGEST_AI_UNCONFIRMED");
+    }
+    @Test void digestProviderFailureRetainsUsageReservationAndDoesNotAutoReplay(){
+        long owner=owner();digestSources(owner,1);var reserve=ledger.budget(owner).currentQuote().perRequestReserve();setBudget(owner,10,reserve,false);
+        STATUS.set(500);digestStore.enqueue(owner,DIGEST_DAY,DIGEST_DUE,false);var worker=digestWorker();assertThat(worker.processNext()).isTrue();
+        var row=digestJobs.day(owner,DIGEST_DAY);assertThat(row.status()).isEqualTo("FAILED");assertThat(row.inFlightHash()).isNotNull();
+        assertThat(CALLS.get()).isEqualTo(1);assertThat(entries(owner).getFirst().state()).isEqualTo("UNKNOWN");
+        assertThat(worker.processNext()).isFalse();STATUS.set(200);digestStore.enqueue(owner,DIGEST_DAY,DIGEST_DUE,true);assertThat(worker.processNext()).isTrue();
+        assertThat(digestJobs.day(owner,DIGEST_DAY).errorCode()).isEqualTo("AI_BUDGET_COST_LIMIT");assertThat(CALLS.get()).isEqualTo(1);
+    }
+    @Test void digestFenceWriteFailureRollsBackReservationAndCanResumeWithoutPaidReplay(){
+        long owner=owner();digestSources(owner,1);digestStore.enqueue(owner,DIGEST_DAY,DIGEST_DUE,false);
+        jdbc.execute("CREATE TRIGGER reject_digest_fence BEFORE UPDATE ON daily_digests FOR EACH ROW BEGIN IF NEW.in_flight_hash IS NOT NULL THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='fixture'; END IF; END");
+        var worker=digestWorker();try{
+            assertThat(worker.processNext()).isTrue();assertThat(entries(owner)).isEmpty();assertThat(CALLS.get()).isZero();
+            assertThat(digestJobs.day(owner,DIGEST_DAY).errorCode()).isEqualTo("AI_USAGE_UNAVAILABLE");assertThat(digestJobs.day(owner,DIGEST_DAY).inFlightHash()).isNull();
+        }finally{jdbc.execute("DROP TRIGGER reject_digest_fence");}
+        setBudget(owner,1,null,false);assertThat(worker.processNext()).isTrue();assertThat(CALLS.get()).isEqualTo(1);
+        assertThat(entries(owner)).hasSize(1);assertThat(digestJobs.day(owner,DIGEST_DAY).status()).isEqualTo("READY");
+    }
+    @Test void digestDeletionKeepsAnonymousQuotaAndLateFinishCannotRecreateDeletedOwner(){
+        long owner=owner();digestSources(owner,1);var lease=digestLease(owner);var ticket=ledger.admitDigest(lease,"d".repeat(64),UUID.randomUUID().toString(),10);
+        jdbc.update("DELETE FROM daily_digests WHERE id=?",lease.id());ledger.finish(owner,ticket.id(),100L,10L,1,null);
+        assertThat(entries(owner).getFirst().digestId()).isNull();assertThat(entries(owner).getFirst().state()).isEqualTo("REPORTED");setBudget(owner,1,null,false);
+        denied("AI_BUDGET_CALL_LIMIT",()->gateway.chat(owner,source(owner).fragmentId(),request()));
+        jdbc.update("DELETE FROM users WHERE id=?",owner);ledger.finish(owner,ticket.id(),100L,10L,1,null);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM model_usage WHERE id=?",Integer.class,ticket.id())).isZero();
+    }
+    @Test void emptyDigestHasNoAdmissionOrModelInteraction(){
+        long owner=owner();setBudget(owner,0,null,false);digestStore.enqueue(owner,DIGEST_DAY,DIGEST_DUE,false);
+        assertThat(digestWorker().processNext()).isTrue();assertThat(CALLS.get()).isZero();assertThat(entries(owner)).isEmpty();
+        assertThat(digestJobs.day(owner,DIGEST_DAY).status()).isEqualTo("READY");
     }
     private String attempt(long owner,long source){try{gateway.chat(owner,source,request());return "REPORTED";}catch(UsageAdmissionFailure e){return e.code();}}
     private List<UsageMapper.Entry> entries(long owner){return ledger.list(owner,null,null,0,50).items();}

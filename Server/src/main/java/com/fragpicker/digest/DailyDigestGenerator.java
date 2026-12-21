@@ -81,7 +81,8 @@ public class DailyDigestGenerator {
                 remaining = next;
             }
             check(cancelled); return remaining.getFirst();
-        } catch (ApiException stable) { throw stable; }
+        } catch (com.fragpicker.usage.UsageAdmissionFailure wait) { throw wait; }
+        catch (ApiException stable) { throw stable; }
         catch (RuntimeException unavailable) { throw failure(HttpStatus.SERVICE_UNAVAILABLE, "DIGEST_SOURCE_UNAVAILABLE"); }
         finally { capacity.release(); }
     }
@@ -122,6 +123,7 @@ public class DailyDigestGenerator {
         try { response = gateway.apply(ChatRequest.builder().messages(SystemMessage.from(INSTRUCTIONS), UserMessage.from(input))
                 .parameters(ChatRequestParameters.builder().maxOutputTokens(properties.maxOutputTokens())
                         .responseFormat(properties.jsonOutput() ? ResponseFormat.JSON : null).build()).build()); }
+        catch (com.fragpicker.usage.UsageAdmissionFailure wait) { throw wait; }
         catch (ApiException stable) { throw stable; }
         catch (RuntimeException provider) { throw failure(HttpStatus.SERVICE_UNAVAILABLE, "DIGEST_AI_UNAVAILABLE"); }
         check(cancelled);
