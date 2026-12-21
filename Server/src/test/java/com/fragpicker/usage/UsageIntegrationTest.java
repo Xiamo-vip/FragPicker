@@ -309,6 +309,22 @@ class UsageIntegrationTest {
         assertThat(digestJobs.day(owner,DIGEST_DAY).status()).isEqualTo("READY");
     }
     @Autowired com.fragpicker.knowledge.claim.ClaimService claimService;
+    @Autowired com.fragpicker.knowledge.claim.ClaimRelationService claimComparisons;
+    @Test void automaticComparisonSharesActualSdkCallAndOneUsageTicket() throws Exception {
+        long owner=owner();String text="source-private：在数据量较小时，顺序扫描更合适。";var historical=source(owner);
+        knowledge.insert(historical.fragmentId(),owner,2000,"source-private", "[]");
+        knowledge.insertSentence(historical.fragmentId(),owner,0,new com.fragpicker.integration.tingwu.TingwuResult.Sentence("p","s",1,100,1500,text));
+        jdbc.update("UPDATE fragments SET status='READY' WHERE id=?",historical.fragmentId());
+        var content=new com.fragpicker.knowledge.claim.ClaimContent("检索策略","顺序扫描更合适",List.of("在数据量较小时"),List.of(),"TRANSCRIPT",0,text);
+        var prior=claimService.create(owner,new com.fragpicker.knowledge.claim.ClaimService.Create(historical.fragmentId(),content,"")).claim();
+        var item=pending(owner);knowledge.insertSentence(item.fragmentId(),owner,0,new com.fragpicker.integration.tingwu.TingwuResult.Sentence("p","s",1,100,1500,text));
+        var answer=(com.fasterxml.jackson.databind.node.ObjectNode)json.readTree(ANSWER);answer.putArray("claims").add(json.valueToTree(content));
+        var relation=answer.putArray("claimRelations").addObject();relation.put("newClaimIndex",0).put("priorClaimId",prior.id()).put("kind","AGREEMENT").put("explanation","相同适用条件下给出一致结论，仍需核对原文。").put("newQuote",text).put("priorQuote",text);
+        RESPONSE.set(reply(100,10,answer.toString()));var worker=new EnrichmentWorker(store,new KnowledgeEnricher(model,json,false,true,true),chat.model(),gateway);
+        assertThat(worker.runOnce()).isTrue();assertThat(CALLS.get()).isOne();assertThat(entries(owner)).hasSize(1);assertThat(entries(owner).getFirst().purpose()).isEqualTo("ENRICHMENT");
+        assertThat(entries(owner).getFirst().inputTokens()).isEqualTo(100);var result=claimComparisons.page(owner,item.fragmentId(),historical.fragmentId(),null,0,20,false);
+        assertThat(result.items()).hasSize(1);assertThat(result.items().getFirst().kind()).isEqualTo("AGREEMENT");assertThat(LAST_REQUEST.get()).contains("priorClaims");
+    }
     @Test void optionalClaimsShareTheOneActualSdkEnrichmentRequestAndUsageTicket() throws Exception {
         long owner=owner();var item=pending(owner);String text="在数据量较小时，顺序扫描更合适。";
         knowledge.insertSentence(item.fragmentId(),owner,0,new com.fragpicker.integration.tingwu.TingwuResult.Sentence("p","s",1,100,1500,text));

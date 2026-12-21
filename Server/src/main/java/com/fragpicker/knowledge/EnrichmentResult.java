@@ -3,10 +3,13 @@ package com.fragpicker.knowledge;
 import java.util.*;
 
 public record EnrichmentResult(String summary, List<String> points, List<Category> categories, String displayTitle, String introduction, List<Concept> concepts, ClaimExtraction claimExtraction) {
-    public record ClaimExtraction(List<com.fragpicker.knowledge.claim.ClaimContent> items) {
+    public record ClaimExtraction(List<com.fragpicker.knowledge.claim.ClaimContent> items,List<com.fragpicker.knowledge.claim.ClaimComparison.Candidate> relations) {
+        public ClaimExtraction(List<com.fragpicker.knowledge.claim.ClaimContent> items){this(items,null);}
         public ClaimExtraction {
             if(items==null || items.size()>8 || items.stream().anyMatch(Objects::isNull) || items.stream().distinct().count()!=items.size())throw new IllegalArgumentException("Invalid claim extraction");
             items=List.copyOf(items);
+            com.fragpicker.knowledge.claim.ClaimComparison.validate(items,relations,null);
+            if(relations!=null)relations=List.copyOf(relations);
         }
         @Override public String toString(){return "ClaimExtraction[REDACTED]";}
     }

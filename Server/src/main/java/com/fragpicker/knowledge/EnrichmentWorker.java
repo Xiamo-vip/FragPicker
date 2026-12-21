@@ -22,6 +22,12 @@ public class EnrichmentWorker {
         try {
             var samples=store.evidence(lease);
             var source=store.source(lease);
+            if(enricher.comparesClaims()){
+                var prior=store.priorClaims(lease,source);
+                var result=enricher.enrichComparing(source,samples,prior,usage==null?enricherModel():request->usage.chat(lease,request));
+                store.complete(lease,result,model,samples,prior);
+                return true;
+            }
             var result=usage==null?enricher.enrichEvidence(source,samples):enricher.enrichEvidence(source,samples,
                 request->usage.chat(lease,request));
             store.complete(lease,result,model,samples);
@@ -34,4 +40,5 @@ public class EnrichmentWorker {
         }
         return true;
     }
+    private java.util.function.Function<dev.langchain4j.model.chat.request.ChatRequest,dev.langchain4j.model.chat.response.ChatResponse> enricherModel(){return enricher::chat;}
 }

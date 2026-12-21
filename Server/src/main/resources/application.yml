@@ -64,6 +64,7 @@ fragpicker:
   knowledge:
     claims:
       extract-with-enrichment: ${CLAIMS_EXTRACT_WITH_ENRICHMENT:false}
+      compare-with-enrichment: ${CLAIMS_COMPARE_WITH_ENRICHMENT:false}
     concepts:
       on-first-index: ${CONCEPTS_ON_FIRST_INDEX:true}
       extract-with-enrichment: ${CONCEPTS_EXTRACT_WITH_ENRICHMENT:false}

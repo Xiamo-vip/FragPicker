@@ -16,9 +16,10 @@ public class EnrichmentConfiguration {
     EnrichmentWorker meteredEnrichmentWorker(EnrichmentStore store,ChatModel model,ObjectMapper json,EnrichmentProperties worker,ChatModelProperties chat,
             @org.springframework.beans.factory.annotation.Value("${fragpicker.knowledge.concepts.extract-with-enrichment:false}") boolean extractConcepts,
             com.fragpicker.usage.UsageGateway usage,
-            @org.springframework.beans.factory.annotation.Value("${fragpicker.knowledge.claims.extract-with-enrichment:false}")boolean extractClaims) {
+            @org.springframework.beans.factory.annotation.Value("${fragpicker.knowledge.claims.extract-with-enrichment:false}")boolean extractClaims,
+            @org.springframework.beans.factory.annotation.Value("${fragpicker.knowledge.claims.compare-with-enrichment:false}")boolean compareClaims) {
         validate(worker,chat);
-        return new EnrichmentWorker(store,new KnowledgeEnricher(model,json,extractConcepts,extractClaims),chat.model(),usage);
+        return new EnrichmentWorker(store,new KnowledgeEnricher(model,json,extractConcepts,extractClaims,compareClaims),chat.model(),usage);
     }
     // Preserve the standalone constructor/helper used by existing functional tests.
     EnrichmentWorker enrichmentWorker(EnrichmentStore store, ChatModel model, ObjectMapper json, EnrichmentProperties worker, ChatModelProperties chat,

@@ -12,6 +12,7 @@ import java.util.*;
 @Profile("database")
 public class EnrichmentStore {
     private final com.fragpicker.knowledge.claim.ClaimStore claims;
+    private final com.fragpicker.knowledge.claim.ClaimRelationStore relations;
     private final EnrichmentMapper jobs;
     private final FragmentRecordMapper fragments;
     private final EnrichmentProperties properties;
@@ -19,8 +20,12 @@ public class EnrichmentStore {
     public EnrichmentStore(EnrichmentMapper jobs, FragmentRecordMapper fragments, EnrichmentProperties properties, ObjectMapper json) {
         this(jobs,fragments,properties,json,null);
     }
-    @org.springframework.beans.factory.annotation.Autowired
     public EnrichmentStore(EnrichmentMapper jobs,FragmentRecordMapper fragments,EnrichmentProperties properties,ObjectMapper json,com.fragpicker.knowledge.claim.ClaimStore claims){
+        this(jobs,fragments,properties,json,claims,null);
+    }
+    @org.springframework.beans.factory.annotation.Autowired
+    public EnrichmentStore(EnrichmentMapper jobs,FragmentRecordMapper fragments,EnrichmentProperties properties,ObjectMapper json,com.fragpicker.knowledge.claim.ClaimStore claims,com.fragpicker.knowledge.claim.ClaimRelationStore relations){
+        this.relations=relations;
         this.claims=claims;
         properties.validate(); this.jobs = jobs; this.fragments = fragments; this.properties = properties; this.json = json;
     }
@@ -40,12 +45,20 @@ public class EnrichmentStore {
     }
     public List<KnowledgeSample> evidence(EnrichmentLease lease) { return jobs.evidence(lease); }
     public List<String> samples(EnrichmentLease lease) { return evidence(lease).stream().map(KnowledgeSample::text).toList(); }
+    public com.fragpicker.knowledge.claim.ClaimComparison.Context priorClaims(EnrichmentLease lease,KnowledgeSource source){
+        if(relations==null)throw new IllegalStateException("Comparison lookup required");
+        return relations.context(lease.userId(),lease.fragmentId(),source);
+    }
     @Transactional
     public boolean complete(EnrichmentLease lease, EnrichmentResult result, String model) {
         return complete(lease,result,model,result.concepts().isEmpty() && result.claimExtraction()==null ? List.of() : evidence(lease));
     }
     @Transactional
     public boolean complete(EnrichmentLease lease, EnrichmentResult result, String model, List<KnowledgeSample> supplied) {
+        return complete(lease,result,model,supplied,com.fragpicker.knowledge.claim.ClaimComparison.Context.none());
+    }
+    @Transactional
+    public boolean complete(EnrichmentLease lease,EnrichmentResult result,String model,List<KnowledgeSample> supplied,com.fragpicker.knowledge.claim.ClaimComparison.Context prior){
         if(claims!=null && !claims.lockOwner(lease.userId()))return false;
         if (jobs.lockValid(lease) == null) return false;
         if (model == null || model.isBlank() || model.length() > 128) throw new IllegalArgumentException("Invalid enrichment model ID");
@@ -65,6 +78,10 @@ public class EnrichmentStore {
         if(result.claimExtraction()!=null){
             if(claims==null)throw new IllegalStateException("Claim projection required");
             claims.project(lease.userId(),lease.fragmentId(),result.claimExtraction(),supplied,model);
+            if(result.claimExtraction().relations()!=null){
+                if(relations==null || prior==null)throw new IllegalStateException("Comparison projection required");
+                relations.project(lease.userId(),lease.fragmentId(),result.claimExtraction(),prior,model);
+            }
         }
         finish(lease.jobId(), lease.fragmentId(), lease.userId(), "INDEX_PENDING", null, 0); return true;
     }
