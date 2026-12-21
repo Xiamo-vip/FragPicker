@@ -43,7 +43,7 @@ public class ChatMessageSseService {
                 var saved = store.get(user.id(), ticket.sessionId(), ticket.id());
                 channel.event(saved.state().equals("COMPLETED") ? "done" : saved.state().equals("FAILED") ? "failed" : "pending", saved); return;
             }
-            var result = engine.stream(user, store.context(ticket), ticket.question(), cancellation, new ChatTurnListener() {
+            var result = engine.stream(user, ticket,store.context(ticket), ticket.question(), cancellation, new ChatTurnListener() {
                 @Override public void roundStarted(int round) { channel.event("round_start", Map.of("round", round)); }
                 @Override public void delta(int round, String text) { channel.event("delta", new TextDelta(round, text)); }
                 @Override public void roundEnded(int round, boolean intermediate) { channel.event("round_end", Map.of("round", round, "intermediate", intermediate)); }

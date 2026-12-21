@@ -25,6 +25,8 @@ import static org.assertj.core.api.Assertions.*;
 class ChatTurnIntegrationTest {
     private static final String SCHEMA = "fragpicker_turn_" + UUID.randomUUID().toString().replace("-", "");
     @Autowired ChatTurnEngine engine;
+    @Autowired com.fragpicker.chat.ChatSessionService sessions;
+    @Autowired com.fragpicker.chat.persistence.ChatTurnStore turns;
     @Autowired UserAccountMapper users;
     @Autowired SubmissionService submissions;
     @Autowired KnowledgeResultMapper knowledge;
@@ -49,11 +51,16 @@ class ChatTurnIntegrationTest {
         long owner = owner(), foreign = owner(); var math = pending(owner, "导数与瞬时变化率课程", "数学学习：导数是函数瞬时变化率，用极限和切线斜率理解导数，并用求导公式判断函数单调性。");
         pending(foreign, "别人的秘密课程", "导数数学与瞬时变化率课程。"); var worker = new IndexWorker(indexes, embeddings); assertThat(worker.runOnce()).isTrue(); assertThat(worker.runOnce()).isTrue();
         String firstQuestion = "请帮我找一下我之前想要学习的数学资源有关导数的。";
-        var firstListener = new RecordingListener(); var first = engine.stream(new CurrentUser(owner), List.of(), firstQuestion, new TurnCancellation(), firstListener);
+        var session=sessions.create(owner,UUID.randomUUID().toString(),new com.fragpicker.chat.CreateSessionRequest("计量验证")).sessionId();
+        var firstTicket=turns.begin(owner,session,UUID.randomUUID().toString(),firstQuestion).turn();
+        var firstListener = new RecordingListener(); var first = engine.stream(new CurrentUser(owner),firstTicket,List.of(),firstQuestion, new TurnCancellation(), firstListener);
         verifyOwned(first, owner, math.fragmentId()); assertThat(first.answer()).contains("导数").doesNotContain("别人的秘密课程"); assertThat(first.toolCalls()).isBetween(1, 3);
         assertThat(firstListener.tokens.get()).isPositive(); assertThat(firstListener.texts.getLast().toString()).isEqualTo(first.answer()); assertThat(firstListener.ends.getLast()).isFalse();
-        var secondListener = new RecordingListener(); var second = engine.stream(new CurrentUser(owner), List.of(new ConversationExchange(firstQuestion, first.answer())),
+        assertThat(turns.complete(firstTicket,first)).isTrue();
+        var secondTicket=turns.begin(owner,session,UUID.randomUUID().toString(),"请再次检索并用一句话概括刚才那份导数资料，保留资料编号。").turn();
+        var secondListener = new RecordingListener(); var second = engine.stream(new CurrentUser(owner),secondTicket,List.of(new ConversationExchange(firstQuestion, first.answer())),
                 "请再次检索并用一句话概括刚才那份导数资料，保留资料编号。", new TurnCancellation(), secondListener);
+        assertThat(turns.complete(secondTicket,second)).isTrue();
         verifyOwned(second, owner, math.fragmentId()); assertThat(second.answer()).contains("导数", Long.toString(math.fragmentId())).doesNotContain("别人的秘密课程");
         assertThat(second.toolCalls()).isBetween(1, 3); assertThat(second.contextTruncated()).isFalse(); assertThat(secondListener.tokens.get()).isPositive(); assertThat(secondListener.texts.getLast().toString()).isEqualTo(second.answer());
         System.out.println("Real DeepSeek streaming turn engine: two contextual turns, owned MySQL/ONNX retrieval, genuine deltas and verified cards succeeded.");

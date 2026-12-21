@@ -49,12 +49,25 @@ public class ChatTurnEngine {
     private final ObjectProvider<StreamingChatModel> models;
     private final HistoryToolFactory tools;
     private final ChatTurnProperties properties;
+    private final com.fragpicker.usage.StreamingUsageGateway usage;
     private final Semaphore permits;
     public ChatTurnEngine(ObjectProvider<StreamingChatModel> models, HistoryToolFactory tools, ChatTurnProperties properties) {
+        this(models,tools,properties,null);
+    }
+    @org.springframework.beans.factory.annotation.Autowired
+    public ChatTurnEngine(ObjectProvider<StreamingChatModel> models,HistoryToolFactory tools,ChatTurnProperties properties,
+            com.fragpicker.usage.StreamingUsageGateway usage){
+        this.usage=usage;
         properties.validate(); this.models = models; this.tools = tools; this.properties = properties; this.permits = new Semaphore(properties.maxConcurrent());
     }
     public ChatTurnResult stream(CurrentUser user, List<ConversationExchange> history, String rawQuestion,
                                  TurnCancellation cancellation, ChatTurnListener listener) {
+        if(usage!=null)throw new IllegalStateException("Durable chat ticket required for managed streaming");
+        return stream(user,null,history,rawQuestion,cancellation,listener);
+    }
+    public ChatTurnResult stream(CurrentUser user,com.fragpicker.chat.persistence.StoredChatTurn ticket,List<ConversationExchange> history,String rawQuestion,
+            TurnCancellation cancellation,ChatTurnListener listener){
+        if(usage!=null && (ticket==null || user==null || user.id()==null || user.id()!=ticket.userId()))throw failure(HttpStatus.CONFLICT,"CHAT_INTERRUPTED");
         Objects.requireNonNull(cancellation); Objects.requireNonNull(listener);
         String question = ChatMessageText.normalize(rawQuestion); var context = context(history, question);
         check(cancellation, Long.MAX_VALUE);
@@ -67,7 +80,7 @@ public class ChatTurnEngine {
                 check(cancellation, deadline); boolean allowTools = round < 3 && tool.calls() < 3;
                 var request = ChatRequest.builder().messages(messages); if (allowTools) request.toolSpecifications(tool.specifications());
                 int current = round; deliver(() -> listener.roundStarted(current));
-                var response = receive(model, request.build(), current, cancellation, listener, deadline);
+                var response = receive(model, request.build(), current, cancellation, listener, deadline,ticket);
                 check(cancellation, deadline); var answer = response.aiMessage();
                 if (answer == null || response.finishReason() == FinishReason.LENGTH) throw failure(HttpStatus.BAD_GATEWAY, "CHAT_OUTPUT_INVALID");
                 if (!answer.hasToolExecutionRequests()) {
@@ -108,10 +121,15 @@ public class ChatTurnEngine {
     }
 
     private ChatResponse receive(StreamingChatModel model, ChatRequest request, int round,
-                                 TurnCancellation cancellation, ChatTurnListener listener, long deadline) {
+                                 TurnCancellation cancellation, ChatTurnListener listener, long deadline,com.fragpicker.chat.persistence.StoredChatTurn ticket) {
         var stream = new RoundStream();
+        com.fragpicker.usage.StreamingUsageGateway.Call paid=null;
         try {
-            try { model.chat(request, stream); } catch (RuntimeException supplier) { stream.fail("CHAT_PROVIDER_UNAVAILABLE"); }
+            if(usage!=null){
+                try{paid=usage.prepare(ticket,round,request);}
+                catch(com.fragpicker.usage.UsageAdmissionFailure denied){throw failure(HttpStatus.TOO_MANY_REQUESTS,denied.code());}
+                paid.start(model,stream);
+            }else try { model.chat(request, stream); } catch (RuntimeException supplier) { stream.fail("CHAT_PROVIDER_UNAVAILABLE"); }
             long lastDelivery = System.nanoTime();
             while (true) {
                 check(cancellation, deadline);
@@ -125,7 +143,7 @@ public class ChatTurnEngine {
                     catch (CompletionException invalid) { throw invalid.getCause() instanceof ApiException stable ? stable : failure(HttpStatus.BAD_GATEWAY, "CHAT_PROVIDER_UNAVAILABLE"); }
                 }
             }
-        } finally { stream.close(); }
+        } finally { stream.close();if(paid!=null)paid.close(); }
     }
     private Context context(List<ConversationExchange> history, String question) {
         if (history == null) throw failure(HttpStatus.BAD_REQUEST, "INVALID_CHAT_CONTEXT");

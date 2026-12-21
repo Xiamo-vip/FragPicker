@@ -38,7 +38,7 @@ class DatabaseMigrationTest {
     void migratesEmptyMySqlAndSecondMigrationIsNoOp() {
         assertThat(dataSource.getMaximumPoolSize()).isEqualTo(4);
         assertThat(dataSource.getMinimumIdle()).isZero();
-        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("33");
+        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("34");
         assertThat(flyway.migrate().migrationsExecuted).isZero();
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM information_schema.tables "
                 + "WHERE table_schema = DATABASE() AND table_name IN ('users', 'refresh_tokens')", Integer.class))
@@ -282,6 +282,8 @@ class DatabaseMigrationTest {
                 }
                 var v33=Flyway.configure().dataSource(url,username,password).target("33").load();
                 assertThat(v33.migrate().migrationsExecuted).isOne();assertThat(v33.migrate().migrationsExecuted).isZero();
+                var v34=Flyway.configure().dataSource(url,username,password).target("34").load();
+                assertThat(v34.migrate().migrationsExecuted).isOne();assertThat(v34.migrate().migrationsExecuted).isZero();
                 try(var connection=java.sql.DriverManager.getConnection(url,username,password);var statement=connection.createStatement()) {
                     try(var row=statement.executeQuery("SELECT digest_id,state,purpose,model,reserved_cost,input_tokens FROM model_usage WHERE user_id=1")){
                         assertThat(row.next()).isTrue();assertThat(row.getObject(1)).isNull();assertThat(row.getString(2)).isEqualTo("STARTED");
