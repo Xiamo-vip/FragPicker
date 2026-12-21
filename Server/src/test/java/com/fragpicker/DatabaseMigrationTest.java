@@ -38,7 +38,7 @@ class DatabaseMigrationTest {
     void migratesEmptyMySqlAndSecondMigrationIsNoOp() {
         assertThat(dataSource.getMaximumPoolSize()).isEqualTo(4);
         assertThat(dataSource.getMinimumIdle()).isZero();
-        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("28");
+        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("29");
         assertThat(flyway.migrate().migrationsExecuted).isZero();
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM information_schema.tables "
                 + "WHERE table_schema = DATABASE() AND table_name IN ('users', 'refresh_tokens')", Integer.class))
@@ -253,6 +253,13 @@ class DatabaseMigrationTest {
                 var v28 = Flyway.configure().dataSource(url, username, password).target("28").load();
                 assertThat(v28.migrate().migrationsExecuted).isOne();
                 assertThat(v28.migrate().migrationsExecuted).isZero();
+                var v29=Flyway.configure().dataSource(url,username,password).target("29").load();
+                assertThat(v29.migrate().migrationsExecuted).isOne();
+                assertThat(v29.migrate().migrationsExecuted).isZero();
+                try(var connection=java.sql.DriverManager.getConnection(url,username,password);var statement=connection.createStatement();
+                    var row=statement.executeQuery("SELECT index_backfill_id FROM ingestion_jobs WHERE fragment_id=1")) {
+                    assertThat(row.next()).isTrue();assertThat(row.getObject(1)).isNull();
+                }
                 try (var connection = java.sql.DriverManager.getConnection(url, username, password);
                      var statement = connection.createStatement();
                      var row = statement.executeQuery("SELECT concept_candidates FROM fragment_knowledge WHERE fragment_id=1")) {

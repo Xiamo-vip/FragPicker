@@ -13,6 +13,10 @@ import java.util.concurrent.Semaphore;
 
 @Service
 @Profile("database")
+// A multi-page search sees one committed manifest while background publication swaps the next.
+// Only local CPU inference occurs here; external chat/media calls are not part of this snapshot.
+@org.springframework.transaction.annotation.Transactional(readOnly=true,
+    isolation=org.springframework.transaction.annotation.Isolation.REPEATABLE_READ,timeout=65)
 public class SearchService {
     private static final int PAGE_SIZE = 256;
     private static final Comparator<Ranked> ORDER = Comparator.comparingDouble(Ranked::score).thenComparing(r -> r.chunk().fragmentId(), Comparator.reverseOrder());

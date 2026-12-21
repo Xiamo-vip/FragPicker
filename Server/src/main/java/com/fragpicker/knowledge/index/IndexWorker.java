@@ -17,6 +17,7 @@ public class IndexWorker {
         String phase = "READ_SOURCE";
         try {
             var text = store.chunks(lease); var indexed = new ArrayList<IndexedChunk>(text.size());
+            store.progress(lease,0,text.size());
             for (int i = 0; i < text.size(); i += 16) {
                 if (!store.renew(lease)) return true;
                 var batch = text.subList(i, Math.min(i + 16, text.size()));
@@ -24,6 +25,7 @@ public class IndexWorker {
                 var vectors = embeddings.embedDocuments(batch.stream().map(TextChunk::content).toList());
                 if (vectors.size() != batch.size()) throw new IllegalStateException("Incomplete embedding response");
                 for (int j = 0; j < batch.size(); j++) indexed.add(new IndexedChunk(batch.get(j), VectorCodec.encode(vectors.get(j).vector())));
+                store.progress(lease,indexed.size(),text.size());
             }
             phase = "SAVE_INDEX";
             if (store.renew(lease)) store.complete(lease, indexed);

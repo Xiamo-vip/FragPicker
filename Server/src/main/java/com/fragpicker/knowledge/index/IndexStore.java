@@ -16,6 +16,7 @@ public class IndexStore {
     private final org.springframework.context.ApplicationEventPublisher events;
     private final IndexMapper jobs;
     private final ConceptProjection concepts;
+    private final com.fragpicker.knowledge.backfill.IndexBackfillMapper backfills;
     private final FragmentRecordMapper fragments;
     private final IndexProperties properties;
     private final com.fragpicker.digest.DigestChangeMapper digestOwners;
@@ -23,6 +24,14 @@ public class IndexStore {
     public IndexStore(IndexMapper jobs, FragmentRecordMapper fragments, IndexProperties properties,
                       com.fragpicker.digest.DigestChangeMapper digestOwners, com.fragpicker.digest.DigestScheduleStore digestChanges,
                       org.springframework.context.ApplicationEventPublisher events, ConceptProjection concepts) {
+        this(jobs,fragments,properties,digestOwners,digestChanges,events,concepts,null);
+    }
+    @org.springframework.beans.factory.annotation.Autowired
+    public IndexStore(IndexMapper jobs, FragmentRecordMapper fragments, IndexProperties properties,
+                      com.fragpicker.digest.DigestChangeMapper digestOwners, com.fragpicker.digest.DigestScheduleStore digestChanges,
+                      org.springframework.context.ApplicationEventPublisher events, ConceptProjection concepts,
+                      com.fragpicker.knowledge.backfill.IndexBackfillMapper backfills) {
+        this.backfills=backfills;
         this.concepts = concepts;
         this.events = events;
         properties.validate(); this.jobs = jobs; this.fragments = fragments; this.properties = properties;
@@ -42,12 +51,21 @@ public class IndexStore {
         }
         String owner = UUID.randomUUID().toString();
         if (jobs.claim(job.getId(), owner, properties.leaseDuration().toSeconds()) != 1) throw new IllegalStateException("Missing index job");
-        updateFragment(job.getFragmentId(), job.getUserId(), "INDEXING");
+        Long background=backfills==null?null:backfills.linked(job.getId());
+        if(background==null)updateFragment(job.getFragmentId(), job.getUserId(), "INDEXING");
+        else if(backfills.running(background)!=1)throw new IllegalStateException("Backfill claim lost");
         return Optional.of(new IndexLease(job.getId(), job.getFragmentId(), job.getUserId(), job.getVersion() + 1, owner, job.getIndexAttemptCount() + 1));
     }
     @Transactional
     public boolean renew(IndexLease lease) {
         return jobs.lockValid(lease) != null && jobs.renew(lease.jobId(), properties.leaseDuration().toSeconds()) == 1;
+    }
+    @Transactional
+    public void progress(IndexLease lease,int done,int total) {
+        if(done<0 || total<done || total>properties.maxChunks())throw new IllegalArgumentException("Invalid index progress");
+        if(backfills==null || jobs.lockValid(lease)==null)return;
+        Long id=backfills.linked(lease.jobId());
+        if(id!=null && backfills.progress(id,done,total)!=1)throw new IllegalStateException("Backfill progress lost");
     }
     public List<TextChunk> chunks(IndexLease lease) {
         if (jobs.hasKnowledge(lease) != 1) throw new IndexFailure("INDEX_SOURCE_MISSING", false);
@@ -83,9 +101,12 @@ public class IndexStore {
             var batch = chunks.subList(i, Math.min(i + 64, chunks.size()));
             if (jobs.insertChunks(lease, i, batch) != batch.size()) throw new IllegalStateException("Incomplete index batch");
         }
+        boolean background=backfills!=null && backfills.linked(lease.jobId())!=null;
+        progress(lease,chunks.size(),chunks.size());
         finish(lease.jobId(), lease.fragmentId(), lease.userId(), "READY", null, 0);
-        digestChanges.changedForFragment(lease.userId(), lease.fragmentId());
-        concepts.project(lease.userId(), lease.fragmentId(), chunks, firstIndex, previous);
+        // Derived-index refresh must not silently schedule another paid daily digest.
+        if(!background)digestChanges.changedForFragment(lease.userId(), lease.fragmentId());
+        concepts.project(lease.userId(), lease.fragmentId(), chunks, firstIndex || background, previous);
         if (firstIndex) events.publishEvent(new FirstIndex(lease.userId(), lease.fragmentId()));
         return true;
     }
@@ -96,7 +117,14 @@ public class IndexStore {
         finish(lease.jobId(), lease.fragmentId(), lease.userId(), retryable && lease.attempt() < properties.maxAttempts() ? "INDEX_PENDING" : "FAILED", error, properties.retryDelay(lease.attempt())); return true;
     }
     private void finish(long id, long fragment, long user, String stage, String error, long delay) {
-        if (jobs.finish(id, stage, error, delay) != 1) throw new IllegalStateException("Missing index state"); updateFragment(fragment, user, stage);
+        Long background=backfills==null?null:backfills.linked(id);
+        if (jobs.finish(id, stage, error, delay) != 1) throw new IllegalStateException("Missing index state");
+        if(background==null)updateFragment(fragment,user,stage);
+        else {
+            String state=switch(stage){case "READY"->"SUCCEEDED";case "FAILED"->"FAILED";case "INDEX_PENDING"->"PENDING";default->throw new IllegalStateException("Unexpected backfill stage");};
+            if(backfills.state(background,state,error)!=1)throw new IllegalStateException("Backfill completion lost");
+            if(!state.equals("PENDING") && backfills.unlink(id)!=1)throw new IllegalStateException("Backfill link lost");
+        }
     }
     private void updateFragment(long id, long user, String stage) {
         if (fragments.update(null, Wrappers.<FragmentRecord>lambdaUpdate().eq(FragmentRecord::getId, id).eq(FragmentRecord::getUserId, user).set(FragmentRecord::getStatus, stage)) != 1) throw new IllegalStateException("Missing index fragment");

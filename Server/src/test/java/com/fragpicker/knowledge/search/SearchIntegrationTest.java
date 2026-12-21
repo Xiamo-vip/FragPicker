@@ -592,6 +592,187 @@ class SearchIntegrationTest {
         assertThat(jdbc.queryForObject(edges, Integer.class, other.id())).isOne();
     }
 
+    @Test void indexBackfillKeepsOldSearchAndGraphVisibleUntilAtomicPublication() {
+        var owner=login();var item=pending(owner,"API摘要","课程","甲","TECHNOLOGY");ready(item,1,"API原始来源");
+        knowledge.insertSentence(item.fragmentId(),owner.id(),0,new TingwuResult.Sentence("0","0",0,1000,2000,"API原始来源"));
+        jdbc.update("INSERT INTO visual_jobs(fragment_id,user_id,source_sha256,status,due_at,created_at,updated_at) VALUES(?,?,REPEAT('a',64),'READY',NOW(),NOW(),NOW())",item.fragmentId(),owner.id());
+        jdbc.update("INSERT INTO fragment_visual_frames(fragment_id,user_id,at_ms,dhash,bucket,object_key,sha256,size_bytes,ocr_status,ocr_text,ocr_evidence) VALUES(?,?,9000,REPEAT('a',64),'test-private','fixture',REPEAT('b',64),64,'OK','HTTP画面原文',JSON_OBJECT())",item.fragmentId(),owner.id());
+        long digestVersion=jdbc.queryForObject("SELECT version FROM daily_digest_changes WHERE user_id=?",Long.class,owner.id());
+        String key=UUID.randomUUID().toString();long task=startBackfill(owner,item,key);
+        assertThat(startBackfill(owner,item,key)).isEqualTo(task);
+        assertThat(backfillState(owner,task)).isEqualTo("PENDING");assertOldIndex(owner,item,"API原始来源");
+        var lease=indexes.claim().orElseThrow();assertThat(backfillState(owner,task)).isEqualTo("RUNNING");
+        indexes.progress(lease,1,3);
+        assertThat(graphGet(owner,"/api/v1/backfills/index/"+task).getBody().path("processedChunks").asInt()).isEqualTo(1);
+        assertOldIndex(owner,item,"API原始来源");
+        assertThat(graphGet(owner,"/api/v1/concepts?query=HTTP").getBody().path("items")).isEmpty();
+        var chunks=backfillChunks(lease);assertThat(indexes.complete(lease,chunks)).isTrue();
+        assertThat(backfillState(owner,task)).isEqualTo("SUCCEEDED");
+        assertThat(jdbc.queryForObject("SELECT version FROM daily_digest_changes WHERE user_id=?",Long.class,owner.id())).isEqualTo(digestVersion);
+        var status=graphGet(owner,"/api/v1/backfills/index/"+task).getBody();
+        assertThat(status.path("processedChunks").asInt()).isEqualTo(chunks.size());
+        assertThat(status.path("totalChunks").asInt()).isEqualTo(chunks.size());assertThat(status.path("completedAt").isNull()).isFalse();
+        assertThat(jdbc.queryForObject("SELECT status FROM fragments WHERE id=?",String.class,item.fragmentId())).isEqualTo("READY");
+        long concept=graphGet(owner,"/api/v1/concepts?query=HTTP").getBody().at("/items/0/id").asLong();
+        var proof=graphGet(owner,"/api/v1/concepts/"+concept+"/segments").getBody().at("/items/0");
+        assertThat(proof.path("sourceKind").asText()).isEqualTo("OCR");assertThat(proof.path("startMs").asLong()).isEqualTo(9000);
+        assertThat(indexes.complete(lease,chunks)).isFalse();
+        var another=pending(owner,"摘要","另一个课程","乙","LEARNING");ready(another,1,"API另一份原文");
+        assertThat(backfillPost(owner,"/api/v1/backfills/index",key,Map.of("fragmentId",another.fragmentId())).getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+    }
+    @Test void explicitlySelectedIndexUpgradeCanPopulateAPreviouslyEmptyLocalGraph() {
+        var owner=login();var item=pending(owner,"普通摘要","课程","甲","TECHNOLOGY");ready(item,1,"普通原文");
+        assertThat(graphGet(owner,"/api/v1/concepts").getBody().path("items")).isEmpty();
+        jdbc.update("INSERT INTO visual_jobs(fragment_id,user_id,source_sha256,status,due_at,created_at,updated_at) VALUES(?,?,REPEAT('a',64),'READY',NOW(),NOW(),NOW())",item.fragmentId(),owner.id());
+        jdbc.update("INSERT INTO fragment_visual_frames(fragment_id,user_id,at_ms,dhash,bucket,object_key,sha256,size_bytes,ocr_status,ocr_text,ocr_evidence) VALUES(?,?,9000,REPEAT('a',64),'test-private','fixture',REPEAT('b',64),64,'OK','HTTP画面原文',JSON_OBJECT())",item.fragmentId(),owner.id());
+        long task=startBackfill(owner,item,UUID.randomUUID().toString());var lease=indexes.claim().orElseThrow();
+        assertThat(indexes.complete(lease,backfillChunks(lease))).isTrue();
+        assertThat(backfillState(owner,task)).isEqualTo("SUCCEEDED");
+        assertThat(graphGet(owner,"/api/v1/concepts?query=HTTP").getBody().path("items")).hasSize(1);
+    }
+    @Test void pausingResumingAndCancellingIndexBackfillsFenceEveryOldLease() {
+        var owner=login();var item=pending(owner,"API摘要","课程","甲","TECHNOLOGY");ready(item,1,"API原始来源");
+        long task=startBackfill(owner,item,UUID.randomUUID().toString());var first=indexes.claim().orElseThrow();
+        long oldRevision=graphGet(owner,"/api/v1/backfills/index/"+task).getBody().path("revision").asLong();
+        var chunks=backfillChunks(first);
+        assertThat(backfillChange(owner,task,"pause","RUNNING").getBody().path("state").asText()).isEqualTo("PAUSED");
+        assertThat(indexes.renew(first)).isFalse();assertThat(indexes.complete(first,chunks)).isFalse();assertOldIndex(owner,item,"API原始来源");
+        assertThat(backfillChange(owner,task,"pause","RUNNING").getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(backfillChange(owner,task,"resume","PAUSED").getBody().path("state").asText()).isEqualTo("PENDING");
+        var second=indexes.claim().orElseThrow();assertThat(second.version()).isGreaterThan(first.version());
+        assertThat(backfillPost(owner,"/api/v1/backfills/index/"+task+"/pause",null,Map.of("expectedState","RUNNING","expectedRevision",oldRevision)).getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(backfillChange(owner,task,"cancel","RUNNING").getBody().path("state").asText()).isEqualTo("CANCELLED");
+        assertThat(indexes.complete(second,chunks)).isFalse();assertThat(indexes.fail(second,"INDEX_INTERNAL_ERROR",true)).isFalse();
+        assertOldIndex(owner,item,"API原始来源");
+        assertThat(backfillChange(owner,task,"cancel","RUNNING").getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(startBackfill(owner,item,UUID.randomUUID().toString())).isNotEqualTo(task);
+    }
+    @Test void failedAndExpiredBackgroundRebuildsPreserveTheExistingManifestAndCanBeRetried() {
+        var owner=login();var item=pending(owner,"API摘要","课程","甲","TECHNOLOGY");ready(item,1,"API原始来源");
+        long task=startBackfill(owner,item,UUID.randomUUID().toString());var first=indexes.claim().orElseThrow();
+        assertThat(indexes.fail(first,"INDEX_MODEL_UNAVAILABLE",true)).isTrue();
+        assertThat(backfillState(owner,task)).isEqualTo("PENDING");assertOldIndex(owner,item,"API原始来源");
+        jdbc.update("UPDATE ingestion_jobs SET next_attempt_at='2000-01-01' WHERE id=?",item.jobId());
+        var second=indexes.claim().orElseThrow();assertThat(indexes.fail(second,"INDEX_SOURCE_EMPTY",false)).isTrue();
+        assertThat(backfillState(owner,task)).isEqualTo("FAILED");assertOldIndex(owner,item,"API原始来源");
+        long retry=startBackfill(owner,item,UUID.randomUUID().toString());
+        jdbc.update("UPDATE ingestion_jobs SET index_attempt_count=3 WHERE id=?",item.jobId());
+        assertThat(indexes.claim()).isEmpty();assertThat(backfillState(owner,retry)).isEqualTo("FAILED");
+        assertThat(graphGet(owner,"/api/v1/backfills/index/"+retry).getBody().path("errorCode").asText()).isEqualTo("INDEX_LEASE_EXPIRED");
+        assertOldIndex(owner,item,"API原始来源");
+    }
+    @Test void failedIndexPublicationRollsBackOldGraphAndBackgroundTaskTogether() {
+        var owner=login();var item=pending(owner,"摘要","课程","甲","TECHNOLOGY");ready(item,1,"API HTTP");
+        long task=startBackfill(owner,item,UUID.randomUUID().toString());var lease=indexes.claim().orElseThrow();
+        var chunks=backfillChunks(lease);
+        jdbc.execute("CREATE TRIGGER reject_backfill_chunk BEFORE INSERT ON fragment_index_chunks FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Test publication rollback'");
+        try{assertThatThrownBy(()->indexes.complete(lease,chunks)).isInstanceOf(org.springframework.dao.DataAccessException.class);}
+        finally{jdbc.execute("DROP TRIGGER reject_backfill_chunk");}
+        assertThat(backfillState(owner,task)).isEqualTo("RUNNING");assertOldIndex(owner,item,"API HTTP");
+        assertThat(graphGet(owner,"/api/v1/concepts").getBody().path("items")).hasSize(2);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM concept_relations WHERE user_id=?",Integer.class,owner.id())).isOne();
+        assertThat(indexes.fail(lease,"INDEX_INTERNAL_ERROR",false)).isTrue();assertOldIndex(owner,item,"API HTTP");
+    }
+    @Test void backfillHttpChecksOwnershipExpectedStatesPaginationAndDeletionCleanup() {
+        assertThat(http.postForEntity("/api/v1/backfills/index",Map.of("fragmentId",1),JsonNode.class).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        var owner=login();var stranger=login();var first=pending(owner,"API摘要","甲","甲","TECHNOLOGY");ready(first,1,"API原始来源");
+        var second=pending(owner,"API摘要","乙","乙","TECHNOLOGY");ready(second,1,"API另一来源");
+        long a=startBackfill(owner,first,UUID.randomUUID().toString()),b=startBackfill(owner,second,UUID.randomUUID().toString());
+        assertThat(graphGet(stranger,"/api/v1/backfills/index/"+a).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(backfillChange(stranger,a,"cancel","PENDING").getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(graphGet(stranger,"/api/v1/backfills/index").getBody().path("items")).isEmpty();
+        assertThat(backfillPost(stranger,"/api/v1/backfills/index",UUID.randomUUID().toString(),Map.of("fragmentId",first.fragmentId())).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(backfillPost(owner,"/api/v1/backfills/index","bad",Map.of("fragmentId",first.fragmentId())).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(backfillPost(owner,"/api/v1/backfills/index",UUID.randomUUID().toString(),Map.of("fragmentId",0)).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(backfillChange(owner,a,"pause","RUNNING").getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(backfillChange(owner,a,"pause","OTHER").getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(backfillPost(owner,"/api/v1/backfills/index/"+a+"/pause",null,Map.of("expectedState","PENDING")).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(backfillPost(owner,"/api/v1/backfills/index/"+a+"/pause",null,Map.of("expectedState","PENDING","expectedRevision",-1)).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(backfillChange(owner,a,"pause","PENDING").getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(backfillPost(owner,"/api/v1/backfills/index",UUID.randomUUID().toString(),Map.of("fragmentId",first.fragmentId())).getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        var page=graphGet(owner,"/api/v1/backfills/index?limit=1");assertThat(page.getHeaders().getCacheControl()).contains("no-store");
+        assertThat(page.getBody().path("items")).hasSize(1);assertThat(page.getBody().path("nextAfter").asLong()).isEqualTo(a);
+        assertThat(graphGet(owner,"/api/v1/backfills/index?after="+a).getBody().at("/items/0/id").asLong()).isEqualTo(b);
+        assertThat(graphGet(owner,"/api/v1/backfills/index?limit=51").getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(graphGet(owner,"/api/v1/backfills/index?after=-1").getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        graphDeletes.delete(owner.id(),first.fragmentId());
+        assertThat(graphGet(owner,"/api/v1/backfills/index/"+a).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM backfill_jobs WHERE fragment_id=?",Integer.class,first.fragmentId())).isZero();
+        assertThat(backfillState(owner,b)).isEqualTo("PENDING");
+    }
+    @Test void indexBackfillWorkerPublishesRealProgressWithoutEmbeddingInsideATransaction() {
+        var owner=login();var item=pending(owner,"API摘要","课程","甲","TECHNOLOGY");ready(item,1,"API原始来源");
+        for(int i=0;i<20;i++)knowledge.insertSentence(item.fragmentId(),owner.id(),i,new TingwuResult.Sentence("0","0",i,i*1000L,(i+1)*1000L,"API原文第"+i+"段"));
+        long task=startBackfill(owner,item,UUID.randomUUID().toString());
+        var embedding=org.mockito.Mockito.mock(LocalEmbeddingService.class);var observed=new ArrayList<Integer>();
+        org.mockito.Mockito.when(embedding.embedDocuments(org.mockito.ArgumentMatchers.anyList())).thenAnswer(call->{
+            assertThat(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
+            var status=graphGet(owner,"/api/v1/backfills/index/"+task).getBody();assertThat(status.path("state").asText()).isEqualTo("RUNNING");
+            observed.add(status.path("processedChunks").asInt());
+            float[] unit=new float[512];unit[0]=1;List<String> texts=call.getArgument(0);
+            return texts.stream().map(t->dev.langchain4j.data.embedding.Embedding.from(unit.clone())).toList();
+        });
+        assertThat(new IndexWorker(indexes,embedding).runOnce()).isTrue();
+        assertThat(observed).contains(0,16);assertThat(backfillState(owner,task)).isEqualTo("SUCCEEDED");
+        assertThat(jdbc.queryForObject("SELECT status FROM fragments WHERE id=?",String.class,item.fragmentId())).isEqualTo("READY");
+    }
+    @Autowired org.springframework.transaction.PlatformTransactionManager backfillTransactions;
+    @Test void aSearchSnapshotRemainsConsistentWhenAnotherThreadPublishesANewManifest() throws Exception {
+        var owner=login();var item=pending(owner,"API摘要","课程","甲","TECHNOLOGY");ready(item,1,"API原始来源");
+        long task=startBackfill(owner,item,UUID.randomUUID().toString());var lease=indexes.claim().orElseThrow();
+        float[] unit=new float[512];unit[0]=1;
+        var next=List.of(new IndexedChunk(new TextChunk("TRANSCRIPT",0,1000L,2000L,"HTTP替换后的新原文"),VectorCodec.encode(unit)));
+        var embedding=org.mockito.Mockito.mock(LocalEmbeddingService.class);
+        org.mockito.Mockito.when(embedding.embedQuery(org.mockito.ArgumentMatchers.anyString())).thenAnswer(call->{
+            assertThat(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive()).isTrue();
+            try(var pool=java.util.concurrent.Executors.newSingleThreadExecutor()){
+                assertThat(pool.submit(()->indexes.complete(lease,next)).get(10,java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+            }
+            return dev.langchain4j.data.embedding.Embedding.from(unit);
+        });
+        var local=new SearchService(data,embedding,new SearchProperties(100,Duration.ofSeconds(15),.4,.1),json);
+        var factory=new org.springframework.aop.framework.ProxyFactory(local);factory.setProxyTargetClass(true);
+        var advice=new org.springframework.transaction.interceptor.TransactionInterceptor();
+        advice.setTransactionManager(backfillTransactions);
+        advice.setTransactionAttributeSource(new org.springframework.transaction.annotation.AnnotationTransactionAttributeSource());
+        factory.addAdvice(advice);
+        var snapshot=(SearchService)factory.getProxy();
+        try{var result=snapshot.search(owner.id(),new SearchRequest("API",null,null,null,null,null,20));
+            assertThat(result.items()).hasSize(1);assertThat(result.items().getFirst().match().text()).isEqualTo("API原始来源");}
+        finally{local.releaseIndex();}
+        assertThat(backfillState(owner,task)).isEqualTo("SUCCEEDED");
+        assertThat(jdbc.queryForObject("SELECT content FROM fragment_index_chunks WHERE fragment_id=?",String.class,item.fragmentId())).isEqualTo("HTTP替换后的新原文");
+    }
+    @Test void concurrentBackfillRetriesCreateOnlyOneOwnedTask() throws Exception {
+        var owner=login();var item=pending(owner,"API摘要","课程","甲","TECHNOLOGY");ready(item,1,"API原始来源");
+        String key=UUID.randomUUID().toString();
+        try(var pool=java.util.concurrent.Executors.newFixedThreadPool(2)){
+            var a=pool.submit(()->startBackfill(owner,item,key));var b=pool.submit(()->startBackfill(owner,item,key));
+            assertThat(a.get(10,java.util.concurrent.TimeUnit.SECONDS)).isEqualTo(b.get(10,java.util.concurrent.TimeUnit.SECONDS));
+        }
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM backfill_jobs WHERE user_id=?",Integer.class,owner.id())).isOne();
+        assertThat(backfillPost(owner,"/api/v1/backfills/index",UUID.randomUUID().toString(),Map.of("fragmentId",item.fragmentId())).getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+    }
+    private long startBackfill(Account owner,SubmissionResponse item,String key){
+        var response=backfillPost(owner,"/api/v1/backfills/index",key,Map.of("fragmentId",item.fragmentId()));
+        assertThat(response.getStatusCode()).as(response.getBody().toString()).isEqualTo(HttpStatus.ACCEPTED);return response.getBody().path("id").asLong();
+    }
+    private ResponseEntity<JsonNode> backfillPost(Account owner,String path,String key,Object body){
+        var headers=new HttpHeaders();headers.setBearerAuth(owner.token());headers.setContentType(MediaType.APPLICATION_JSON);if(key!=null)headers.set("Idempotency-Key",key);
+        return http.postForEntity(path,new HttpEntity<>(body,headers),JsonNode.class);
+    }
+    private ResponseEntity<JsonNode> backfillChange(Account owner,long id,String action,String expected){
+        long revision=graphGet(owner,"/api/v1/backfills/index/"+id).getBody().path("revision").asLong();
+        return backfillPost(owner,"/api/v1/backfills/index/"+id+"/"+action,null,Map.of("expectedState",expected,"expectedRevision",revision));
+    }
+    private String backfillState(Account owner,long id){return graphGet(owner,"/api/v1/backfills/index/"+id).getBody().path("state").asText();}
+    private List<IndexedChunk> backfillChunks(IndexLease lease){float[] unit=new float[512];unit[0]=1;return indexes.chunks(lease).stream().map(c->new IndexedChunk(c,VectorCodec.encode(unit))).toList();}
+    private void assertOldIndex(Account owner,SubmissionResponse item,String original){
+        assertThat(jdbc.queryForObject("SELECT status FROM fragments WHERE id=?",String.class,item.fragmentId())).isEqualTo("READY");
+        assertThat(jdbc.queryForObject("SELECT content FROM fragment_index_chunks WHERE fragment_id=? ORDER BY ordinal LIMIT 1",String.class,item.fragmentId())).isEqualTo(original);
+        assertThat(post(owner,Map.of("query","API")).getBody().path("items")).isNotEmpty();
+    }
+
     @Test void structuredConceptCandidatesNeedAnExactDirectQuoteAndPreserveManualKindsOnReindex() throws Exception {
         var owner=login(); var other=login();
         var item=pending(owner,"牛顿摘要","方法课程","甲","LEARNING");
