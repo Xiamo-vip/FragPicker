@@ -171,6 +171,11 @@ class ChatViewModel(private val api: JsonApi, private val vault: PendingMessageV
 fun chatError(code: String) = when (code) {
     "CHAT_DISABLED" -> "服务器尚未启用聊天服务。"
     "CHAT_BUSY" -> "服务忙碌，请稍后再次提问。"
+    "AI_BUDGET_CALL_LIMIT", "AI_BUDGET_COST_LIMIT" -> "今日受管调用预算已达上限，请在设置→模型用量与预算中核对；已发生的调用仍计量。"
+    "AI_BUDGET_PRICING_CHANGED", "AI_BUDGET_UNPRICED_USAGE", "AI_BUDGET_CURRENCY_CHANGED", "AI_BUDGET_OVERRUN_REVIEW" -> "计价或已有用量需要核对，请在设置→模型用量与预算中读取最新配置并明确确认。"
+    "AI_BUDGET_INPUT_BOUND" -> "本轮输入超过声明的预算边界，请缩短上下文并核对模型用量与预算；不会自动重发。"
+    "AI_USAGE_UNAVAILABLE" -> "用量记账暂不可用，新的模型轮次未获准；请确认消息状态后主动重试，已有调用仍保留用量。"
+    "AI_BUDGET_CHAT_CHANGED", "AI_BUDGET_CHAT_ALREADY_STARTED" -> "当前消息状态已变化或该轮已准入，请先读取已保存的消息状态，不重复提交。"
     "CHAT_CANCELLED", "CHAT_INTERRUPTED", "CHAT_TIMEOUT" -> "这次回答未完成，可以重新提问。"
     else -> "对话未完成（${code.ifBlank { "UNKNOWN" }}），请稍后重试。"
 }

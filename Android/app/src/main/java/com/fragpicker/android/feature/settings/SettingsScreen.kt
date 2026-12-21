@@ -28,7 +28,7 @@ import com.fragpicker.android.feature.auth.LoginUiState
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(mode: ThemeMode, onMode: (ThemeMode) -> Unit, account: LoginUiState,
-                   onLogout: () -> Unit, onBack: (() -> Unit)? = null, onUpgrade: (() -> Unit)? = null) {
+                   onLogout: () -> Unit, onBack: (() -> Unit)? = null, onUpgrade: (() -> Unit)? = null, onUsage: (() -> Unit)? = null) {
     var confirmLogout by remember { mutableStateOf(false) }
     var themeAnchor by remember { mutableStateOf(Offset.Zero) }
     val reveal = LocalThemeReveal.current
@@ -67,6 +67,9 @@ fun SettingsScreen(mode: ThemeMode, onMode: (ThemeMode) -> Unit, account: LoginU
                     OutlinedButton(onClick = open, modifier = Modifier.fillMaxWidth().testTag("settings_upgrade")) {
                         Text("知识库升级中心")
                     }
+                }
+                onUsage?.let { open ->
+                    OutlinedButton(onClick = open, modifier = Modifier.fillMaxWidth().testTag("settings_usage")) { Text("模型用量与预算") }
                 }
                 Text("账号", style = MaterialTheme.typography.titleMedium)
                 Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainerLow) {

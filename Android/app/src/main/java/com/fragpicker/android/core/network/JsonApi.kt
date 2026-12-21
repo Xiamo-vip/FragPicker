@@ -22,6 +22,10 @@ class JsonApi(val auth: AuthRepository, val userId: Long, val baseUrl: String = 
     suspend fun request(method: String, path: String, body: JSONObject? = null, key: String? = null): JSONObject =
         auth.authorized(userId) { bearer -> raw(method, path, body, key, bearer) }
 
+    /** Use only when a response contains exact decimal amounts; other endpoint parsing stays unchanged. */
+    suspend fun requestExact(method: String, path: String, body: JSONObject? = null): JSONObject =
+        auth.authorized(userId) { bearer -> raw(method, path, body, null, bearer, true) }
+
     fun connection(path: String, bearer: String): HttpURLConnection {
         require(path.startsWith("/api/v1/") && !path.contains(".."))
         return (URI(baseUrl.trimEnd('/') + path).toURL().openConnection() as HttpURLConnection).apply {
@@ -33,7 +37,7 @@ class JsonApi(val auth: AuthRepository, val userId: Long, val baseUrl: String = 
         }
     }
 
-    private suspend fun raw(method: String, path: String, body: JSONObject?, key: String?, bearer: String): JSONObject =
+    private suspend fun raw(method: String, path: String, body: JSONObject?, key: String?, bearer: String, exactDecimals: Boolean = false): JSONObject =
         suspendCancellableCoroutine { continuation ->
             val connection = connection(path, bearer)
             continuation.invokeOnCancellation { connection.disconnect() }
@@ -62,7 +66,7 @@ class JsonApi(val auth: AuthRepository, val userId: Long, val baseUrl: String = 
                     }.orEmpty()
                     if (status !in 200..299) throw AuthApiFailure(status,
                         runCatching { JSONObject(text).optString("code", "HTTP_ERROR") }.getOrDefault("HTTP_ERROR"))
-                    continuation.resume(if (status == 204 || (status == 202 && text.isBlank())) JSONObject() else JSONObject(text))
+                    continuation.resume(if (status == 204 || (status == 202 && text.isBlank())) JSONObject() else JSONObject(if (exactDecimals) preserveJsonDecimals(text) else text))
                 } catch (failure: Exception) { continuation.resumeWithException(failure) }
                 finally { connection.disconnect() }
             }
