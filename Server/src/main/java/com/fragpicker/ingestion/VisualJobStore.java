@@ -16,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @Profile("database")
 public class VisualJobStore {
+    public record Completed(long owner,long fragmentId) {}
     public record Pending(long fragmentId, long userId, int attempts, String sourceSha256) {}
     public record Lease(long fragmentId, long userId, int attempt, String sourceSha256, String token) {}
     public record SavedFrame(long atMs, String dHash, StoredMedia media, VisualClient.Ocr ocr,
@@ -30,11 +31,13 @@ public class VisualJobStore {
 
     private final VisualJobMapper jobs;
     private final ObjectMapper json;
+    private final org.springframework.context.ApplicationEventPublisher events;
     private static final int MAX_ATTEMPTS = 3;
 
-    public VisualJobStore(VisualJobMapper jobs, ObjectMapper json) {
-        this.jobs = jobs;
-        this.json = json;
+    public VisualJobStore(VisualJobMapper jobs, ObjectMapper json) {this(jobs,json,event->{});}
+    @org.springframework.beans.factory.annotation.Autowired
+    public VisualJobStore(VisualJobMapper jobs,ObjectMapper json,org.springframework.context.ApplicationEventPublisher events) {
+        this.jobs=jobs;this.json=json;this.events=events;
     }
 
     @Transactional
@@ -125,6 +128,7 @@ public class VisualJobStore {
                 throw new IllegalStateException("Invalid visual evidence");
             }
         }
+        if(text)events.publishEvent(new Completed(lease.userId,lease.fragmentId));
         return true;
     }
 }

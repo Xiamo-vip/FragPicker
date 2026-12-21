@@ -6,10 +6,10 @@ import org.apache.ibatis.annotations.*;
 
 @Mapper
 public interface IndexBackfillMapper {
-    record Task(long id,long fragmentId,String kind,String state,long revision,int attempts,int processedChunks,int totalChunks,
+    record Task(long id,long fragmentId,String kind,String origin,String state,long revision,int attempts,int processedChunks,int totalChunks,
                 String errorCode,LocalDateTime createdAt,LocalDateTime updatedAt,LocalDateTime completedAt) {}
     record Target(long jobId,String stage,String status,String modelId,Long backfillId) {}
-    String FIELDS="id,fragment_id,kind,state,revision,attempts,processed_chunks,total_chunks,error_code,created_at,updated_at,completed_at";
+    String FIELDS="id,fragment_id,kind,origin,state,revision,attempts,processed_chunks,total_chunks,error_code,created_at,updated_at,completed_at";
     @Select("SELECT "+FIELDS+" FROM backfill_jobs WHERE user_id=#{owner} AND id=#{id}")
     Task get(@Param("owner") long owner,@Param("id") long id);
     @Select("SELECT "+FIELDS+" FROM backfill_jobs WHERE user_id=#{owner} AND id=#{id} FOR UPDATE")
@@ -25,8 +25,8 @@ public interface IndexBackfillMapper {
         WHERE j.user_id=#{owner} AND j.fragment_id=#{video} FOR UPDATE
         """)
     Target target(@Param("owner") long owner,@Param("video") long video);
-    @Insert("INSERT INTO backfill_jobs(user_id,fragment_id,idempotency_key,active_fragment) VALUES(#{owner},#{video},#{key},#{video})")
-    void insert(@Param("owner") long owner,@Param("video") long video,@Param("key") String key);
+    @Insert("INSERT INTO backfill_jobs(user_id,fragment_id,idempotency_key,active_fragment,origin) VALUES(#{owner},#{video},#{key},#{video},#{origin})")
+    void insert(@Param("owner") long owner,@Param("video") long video,@Param("key") String key,@Param("origin") String origin);
     @Select("SELECT LAST_INSERT_ID()") long inserted();
     @Update("""
         UPDATE ingestion_jobs SET stage='INDEX_PENDING',index_attempt_count=0,error_code=NULL,

@@ -26,7 +26,9 @@ public class IndexBackfillService {
             throw fail(HttpStatus.BAD_REQUEST,"INVALID_IDEMPOTENCY_KEY");
         return UUID.fromString(key).toString();
     }
-    public IndexBackfillMapper.Task create(long owner,String rawKey,Create input){
+    public IndexBackfillMapper.Task create(long owner,String rawKey,Create input){return create(owner,rawKey,input,"MANUAL");}
+    public IndexBackfillMapper.Task createVisual(long owner,String rawKey,Create input){return create(owner,rawKey,input,"VISUAL");}
+    private IndexBackfillMapper.Task create(long owner,String rawKey,Create input,String origin){
         String key=key(rawKey);
         if(input==null || input.fragmentId()<=0)throw fail(HttpStatus.BAD_REQUEST,"INVALID_BACKFILL");
         owner(owner);
@@ -36,7 +38,7 @@ public class IndexBackfillService {
         if(target==null)throw fail(HttpStatus.NOT_FOUND,"FRAGMENT_NOT_FOUND");
         if(!"READY".equals(target.status()) || target.modelId()==null || target.backfillId()!=null
                 || !Set.of("READY","FAILED").contains(target.stage()))throw fail(HttpStatus.CONFLICT,"BACKFILL_NOT_READY");
-        data.insert(owner,input.fragmentId(),key);long id=data.inserted();
+        data.insert(owner,input.fragmentId(),key,origin);long id=data.inserted();
         if(data.enqueue(owner,target.jobId(),id)!=1)throw new IllegalStateException("Backfill enqueue lost");
         return data.get(owner,id);
     }

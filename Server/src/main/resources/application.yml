@@ -71,6 +71,7 @@ fragpicker:
       literal-boost: ${SEARCH_LITERAL_BOOST:0.10}
     index:
       enabled: ${KNOWLEDGE_INDEX_ENABLED:true}
+      refresh-visual-enabled: ${VISUAL_INDEX_REFRESH_ENABLED:true}
       poll-delay: ${INDEX_POLL_DELAY:2s}
       lease-duration: ${INDEX_LEASE_DURATION:10m}
       max-attempts: ${INDEX_MAX_ATTEMPTS:3}

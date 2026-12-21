@@ -592,6 +592,127 @@ class SearchIntegrationTest {
         assertThat(jdbc.queryForObject(edges, Integer.class, other.id())).isOne();
     }
 
+    @Autowired com.fragpicker.ingestion.VisualJobStore visualRefreshStore;
+    @Autowired com.fragpicker.knowledge.backfill.VisualIndexRefreshMapper refreshData;
+    @Autowired com.fragpicker.knowledge.backfill.VisualIndexRefreshService refreshService;
+    @Autowired org.springframework.context.ApplicationEventPublisher refreshEvents;
+
+    @Test void lateOcrDurablyQueuesOneVisualOriginRebuildAndConvergesWithoutALoop() {
+        var owner=login();var item=pending(owner,"普通摘要","课程","甲","TECHNOLOGY");ready(item,1,"普通原文");
+        var lease=beginRefreshVisual(owner,item);finishRefreshVisual(lease);
+        assertThat(refreshTaskCount(owner)).isZero();
+        var worker=new com.fragpicker.knowledge.backfill.VisualIndexRefreshWorker(refreshData,refreshService);
+        assertThat(worker.runOnce()).isTrue();long task=refreshTask(owner,item);
+        assertThat(graphGet(owner,"/api/v1/backfills/index/"+task).getBody().path("origin").asText()).isEqualTo("VISUAL");
+        assertThat(backfillState(owner,task)).isEqualTo("PENDING");
+        assertThat(jdbc.queryForObject("SELECT status FROM fragments WHERE id=?",String.class,item.fragmentId())).isEqualTo("READY");
+        replayVisualRefresh(owner,item);refreshService.reconcile(owner.id(),item.fragmentId());
+        assertThat(refreshTaskCount(owner)).isOne();
+        var build=indexes.claim().orElseThrow();assertThat(indexes.complete(build,backfillChunks(build))).isTrue();
+        assertThat(backfillState(owner,task)).isEqualTo("SUCCEEDED");
+        refreshService.reconcile(owner.id(),item.fragmentId());
+        assertThat(refreshTaskCount(owner)).isOne();
+        assertThat(jdbc.queryForObject("SELECT last_reason FROM visual_index_refresh WHERE user_id=? AND fragment_id=?",String.class,owner.id(),item.fragmentId())).isEqualTo("COVERED");
+        assertThat(worker.runOnce()).isFalse();
+        assertThat(graphGet(owner,"/api/v1/concepts?query=HTTP").getBody().path("items")).hasSize(1);
+    }
+    @Test void visualFinishingBeforeTheFirstIndexDoesNotScheduleARedundantRebuild() {
+        var owner=login();var item=pending(owner,"普通摘要","课程","甲","TECHNOLOGY");
+        var visual=beginRefreshVisual(owner,item);finishRefreshVisual(visual);
+        refreshService.reconcile(owner.id(),item.fragmentId());assertThat(refreshTaskCount(owner)).isZero();
+        assertThat(jdbc.queryForObject("SELECT last_reason FROM visual_index_refresh WHERE user_id=?",String.class,owner.id())).isEqualTo("NOT_READY");
+        var initial=indexes.claim().orElseThrow();assertThat(indexes.complete(initial,backfillChunks(initial))).isTrue();
+        refreshService.reconcile(owner.id(),item.fragmentId());
+        assertThat(refreshTaskCount(owner)).isZero();
+        assertThat(jdbc.queryForObject("SELECT handled_revision=revision FROM visual_index_refresh WHERE user_id=?",Boolean.class,owner.id())).isTrue();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM fragment_index_chunks WHERE fragment_id=? AND source_kind='OCR'",Integer.class,item.fragmentId())).isOne();
+    }
+    @Test void ocrFinishingDuringInitialIndexComputationIsRecoveredAfterPublication() {
+        var owner=login();var item=pending(owner,"普通摘要","课程","甲","TECHNOLOGY");
+        var visual=beginRefreshVisual(owner,item);var initial=indexes.claim().orElseThrow();
+        var beforeOcr=backfillChunks(initial);assertThat(beforeOcr.stream().anyMatch(c->c.text().kind().equals("OCR"))).isFalse();
+        finishRefreshVisual(visual);refreshService.reconcile(owner.id(),item.fragmentId());
+        assertThat(refreshTaskCount(owner)).isZero();
+        assertThat(indexes.complete(initial,beforeOcr)).isTrue();
+        refreshService.reconcile(owner.id(),item.fragmentId());assertThat(refreshTaskCount(owner)).isOne();
+        var rebuild=indexes.claim().orElseThrow();assertThat(indexes.complete(rebuild,backfillChunks(rebuild))).isTrue();
+        refreshService.reconcile(owner.id(),item.fragmentId());
+        assertThat(refreshData.missing(owner.id(),item.fragmentId())).isZero();assertThat(refreshTaskCount(owner)).isOne();
+    }
+    @Test void manualPauseAndCancellationAreNotOverriddenByVisualOrIndexEventReplays() {
+        var owner=login();var item=pending(owner,"普通摘要","课程","甲","TECHNOLOGY");ready(item,1,"普通原文");
+        long task=startBackfill(owner,item,UUID.randomUUID().toString());var build=indexes.claim().orElseThrow();
+        var visual=beginRefreshVisual(owner,item);finishRefreshVisual(visual);
+        refreshService.reconcile(owner.id(),item.fragmentId());
+        assertThat(jdbc.queryForObject("SELECT observed_task_id FROM visual_index_refresh WHERE user_id=?",Long.class,owner.id())).isEqualTo(task);
+        assertThat(backfillChange(owner,task,"pause","RUNNING").getStatusCode()).isEqualTo(HttpStatus.OK);
+        refreshService.reconcile(owner.id(),item.fragmentId());assertThat(backfillState(owner,task)).isEqualTo("PAUSED");
+        assertThat(backfillChange(owner,task,"cancel","PAUSED").getStatusCode()).isEqualTo(HttpStatus.OK);
+        replayVisualRefresh(owner,item);
+        new org.springframework.transaction.support.TransactionTemplate(backfillTransactions).executeWithoutResult(tx->refreshEvents.publishEvent(new IndexStore.Published(owner.id(),item.fragmentId())));
+        refreshService.reconcile(owner.id(),item.fragmentId());
+        assertThat(refreshTaskCount(owner)).isOne();assertThat(backfillState(owner,task)).isEqualTo("CANCELLED");
+        assertThat(indexes.renew(build)).isFalse();
+        assertThat(jdbc.queryForObject("SELECT last_reason FROM visual_index_refresh WHERE user_id=?",String.class,owner.id())).isEqualTo("HELD_CANCELLED");
+    }
+    @Test void failedOrCancelledAutomaticTasksDoNotRestartAndManualRetryRemainsAvailable() {
+        for(boolean cancel:List.of(false,true)){
+            var owner=login();var item=pending(owner,"普通摘要","课程","甲","TECHNOLOGY");ready(item,1,"普通原文");
+            finishRefreshVisual(beginRefreshVisual(owner,item));refreshService.reconcile(owner.id(),item.fragmentId());long task=refreshTask(owner,item);
+            if(cancel)assertThat(backfillChange(owner,task,"cancel","PENDING").getStatusCode()).isEqualTo(HttpStatus.OK);
+            else {var build=indexes.claim().orElseThrow();assertThat(indexes.fail(build,"INDEX_MODEL_UNAVAILABLE",false)).isTrue();}
+            replayVisualRefresh(owner,item);refreshService.reconcile(owner.id(),item.fragmentId());
+            assertThat(refreshTaskCount(owner)).isOne();
+            long manual=startBackfill(owner,item,UUID.randomUUID().toString());
+            assertThat(graphGet(owner,"/api/v1/backfills/index/"+manual).getBody().path("origin").asText()).isEqualTo("MANUAL");
+            var retry=indexes.claim().orElseThrow();assertThat(indexes.complete(retry,backfillChunks(retry))).isTrue();
+            refreshService.reconcile(owner.id(),item.fragmentId());assertThat(refreshTaskCount(owner)).isEqualTo(2);
+        }
+    }
+    @Test void sourceRollbackRollsBackItsRefreshEventAndDeletionClearsTheDurableQueue() {
+        var owner=login();var item=pending(owner,"普通摘要","课程","甲","TECHNOLOGY");ready(item,1,"普通原文");
+        var visual=beginRefreshVisual(owner,item);
+        long before=jdbc.queryForObject("SELECT revision FROM visual_index_refresh WHERE user_id=?",Long.class,owner.id());
+        assertThatThrownBy(()->new org.springframework.transaction.support.TransactionTemplate(backfillTransactions).executeWithoutResult(tx->{
+            finishRefreshVisual(visual);throw new IllegalStateException("fixture rollback");
+        })).isInstanceOf(IllegalStateException.class);
+        assertThat(jdbc.queryForObject("SELECT revision FROM visual_index_refresh WHERE user_id=?",Long.class,owner.id())).isEqualTo(before);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM fragment_visual_frames WHERE fragment_id=?",Integer.class,item.fragmentId())).isZero();
+        assertThat(visualRefreshStore.status(owner.id(),item.fragmentId())).isEqualTo("RUNNING");
+        finishRefreshVisual(visual);refreshService.reconcile(owner.id(),item.fragmentId());long task=refreshTask(owner,item);
+        graphDeletes.delete(owner.id(),item.fragmentId());
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM visual_index_refresh WHERE user_id=?",Integer.class,owner.id())).isZero();
+        assertThat(graphGet(owner,"/api/v1/backfills/index/"+task).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+    }
+    @Test void refreshWorkerRetriesPersistedMetadataAfterATransientEnqueueFailure() {
+        var owner=login();var item=pending(owner,"普通摘要","课程","甲","TECHNOLOGY");ready(item,1,"普通原文");
+        finishRefreshVisual(beginRefreshVisual(owner,item));
+        jdbc.execute("CREATE TRIGGER reject_visual_refresh BEFORE INSERT ON backfill_jobs FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Test refresh retry'");
+        try{assertThat(new com.fragpicker.knowledge.backfill.VisualIndexRefreshWorker(refreshData,refreshService).runOnce()).isTrue();}
+        finally{jdbc.execute("DROP TRIGGER reject_visual_refresh");}
+        assertThat(refreshTaskCount(owner)).isZero();
+        assertThat(jdbc.queryForObject("SELECT last_reason FROM visual_index_refresh WHERE user_id=?",String.class,owner.id())).isEqualTo("REFRESH_INTERNAL_ERROR");
+        jdbc.update("UPDATE visual_index_refresh SET due_at='2000-01-01' WHERE user_id=?",owner.id());
+        assertThat(new com.fragpicker.knowledge.backfill.VisualIndexRefreshWorker(refreshData,refreshService).runOnce()).isTrue();
+        assertThat(refreshTaskCount(owner)).isOne();
+    }
+    private com.fragpicker.ingestion.VisualJobStore.Lease beginRefreshVisual(Account owner,SubmissionResponse item){
+        jdbc.update("INSERT INTO fragment_stored_media(fragment_id,user_id,kind,bucket,object_key,size_bytes,sha256,content_type,stored_at) VALUES(?,?,'VIDEO','test-private','fixture/video',10,REPEAT('a',64),'video/mp4',UTC_TIMESTAMP(3))",item.fragmentId(),owner.id());
+        assertThat(visualRefreshStore.enqueue(owner.id(),item.fragmentId())).isTrue();
+        var lease=visualRefreshStore.claim().orElseThrow();assertThat(lease.fragmentId()).isEqualTo(item.fragmentId());return lease;
+    }
+    private void finishRefreshVisual(com.fragpicker.ingestion.VisualJobStore.Lease lease){
+        String hash="b".repeat(64);
+        var media=new com.fragpicker.integration.oss.StoredMedia("test-private","users/"+lease.userId()+"/fragments/"+lease.fragmentId()+"/frame/"+hash,64,hash,"image/jpeg");
+        var ocr=new com.fragpicker.integration.visual.VisualClient.Ocr(com.fragpicker.integration.visual.VisualClient.Status.OK,"fixture","HTTP画面原文",List.of());
+        assertThat(visualRefreshStore.complete(lease,List.of(new com.fragpicker.ingestion.VisualJobStore.SavedFrame(1500,"a".repeat(64),media,ocr)))).isTrue();
+    }
+    private void replayVisualRefresh(Account owner,SubmissionResponse item){
+        new org.springframework.transaction.support.TransactionTemplate(backfillTransactions).executeWithoutResult(tx->refreshEvents.publishEvent(new com.fragpicker.ingestion.VisualJobStore.Completed(owner.id(),item.fragmentId())));
+    }
+    private int refreshTaskCount(Account owner){return jdbc.queryForObject("SELECT COUNT(*) FROM backfill_jobs WHERE user_id=?",Integer.class,owner.id());}
+    private long refreshTask(Account owner,SubmissionResponse item){return jdbc.queryForObject("SELECT id FROM backfill_jobs WHERE user_id=? AND fragment_id=?",Long.class,owner.id(),item.fragmentId());}
+
     @Test void indexBackfillKeepsOldSearchAndGraphVisibleUntilAtomicPublication() {
         var owner=login();var item=pending(owner,"API摘要","课程","甲","TECHNOLOGY");ready(item,1,"API原始来源");
         knowledge.insertSentence(item.fragmentId(),owner.id(),0,new TingwuResult.Sentence("0","0",0,1000,2000,"API原始来源"));

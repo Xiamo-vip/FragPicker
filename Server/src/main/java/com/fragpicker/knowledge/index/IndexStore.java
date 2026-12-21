@@ -13,6 +13,7 @@ import java.util.*;
 @Profile("database")
 public class IndexStore {
     public record FirstIndex(long owner, long fragmentId) {}
+    public record Published(long owner,long fragmentId) {}
     private final org.springframework.context.ApplicationEventPublisher events;
     private final IndexMapper jobs;
     private final ConceptProjection concepts;
@@ -107,6 +108,7 @@ public class IndexStore {
         // Derived-index refresh must not silently schedule another paid daily digest.
         if(!background)digestChanges.changedForFragment(lease.userId(), lease.fragmentId());
         concepts.project(lease.userId(), lease.fragmentId(), chunks, firstIndex || background, previous);
+        events.publishEvent(new Published(lease.userId(),lease.fragmentId()));
         if (firstIndex) events.publishEvent(new FirstIndex(lease.userId(), lease.fragmentId()));
         return true;
     }
