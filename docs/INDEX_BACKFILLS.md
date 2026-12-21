@@ -2,7 +2,45 @@
 
 ## 当前范围
 
-本模块实现指定单条已完成视频的本地索引重建后端、Android任务管理入口，以及新完成OCR结果的本地自动衔接。手动提交处理用户指定资料，自动衔接仅响应新的视觉完成／索引发布事件；服务器不扫描历史内容、不新增付费模型调用，不重新解析视频或转写。日期/专题批量选择及其他升级类型仍由后续模块实现。
+本模块实现单条索引重建、Android单条任务管理、日期范围批次后端，以及新完成OCR结果的本地自动衔接。手动提交处理用户指定资料，自动衔接仅响应新的视觉完成／索引发布事件；服务器不扫描历史内容、不新增付费模型调用，不重新解析视频或转写。Android日期批次界面、专题范围及其他升级类型仍由后续模块实现。
+
+## 日期范围批次 API
+
+前缀`/api/v1/backfills/index-batches`。所有接口绑定当前登录用户，响应`Cache-Control: no-store`，不接受模型指定用户ID。原有单条接口保持兼容。
+
+| 方法与后缀 | 行为 |
+|---|---|
+| POST /previews | UUID幂等键；正文fromDate、toDate、可选fragmentIds；冻结快照，不创建索引任务 |
+| GET / | after为批次ID，limit默认20、最大50；按创建顺序分页 |
+| GET /{id} | 批次状态、revision、逐项计数、费用和预览有效期 |
+| GET /{id}/items | after为条目ordinal，limit默认20、最大50；原视频、状态、原因、子任务ID |
+| POST /{id}/confirm | 正文expectedState=DRAFT、expectedRevision；确认后才允许后台调度 |
+| POST /{id}/pause、resume、cancel | 正文expectedState与expectedRevision；同时控制本批次持有的活动子任务 |
+| POST /{id}/items/{ordinal}/retry | 正文expectedState与expectedRevision；只将指定FAILED/SKIPPED项重新排队 |
+
+日期包含起止日，按资料保存的business_date筛选。fragmentIds省略或null表示范围内全部；提供时必须为1～1000个不重复的本人资料ID，且全部属于该日期范围；空数组不表示全选。范围最多1000条，超出时拒绝整个预览，不截断。预览只保存固定ID清单及当时可处理性，之后新增收藏不加入旧批次；标题从本人当前资料读取，不保存永久副本或OSS签名地址。
+
+预览有效15分钟；过期只禁止确认，不会自动处理。相同UUID与规范化选择清单返回同一预览，ID顺序不同仍视为同一选择；更换范围必须使用新UUID。预览返回实际总数和QUEUED/ACTIVE/SUCCEEDED/FAILED/SKIPPED/CANCELLED计数，本地索引的新增云费用为0；没有基准时estimatedDurationSeconds为null，不生成虚假时间估计。
+
+批次状态：DRAFT → PENDING → RUNNING → COMPLETED或COMPLETED_WITH_ERRORS；PAUSED可恢复，CANCELLED不可自动恢复。COMPLETED表示队列结束，应结合成功、跳过计数阅读，并非所有历史资料都升级成功。每个用户最多一个活动批次，暂停也保留活动位；可以另外创建预览，但确认会返回409。批次中最多持有一个活动子任务，使用现有CPU索引工作器处理，再检查下一条。
+
+服务端逐条重新检查用户归属、可读索引和活动任务。未就绪、已有独立任务或已删除的资料会跳过并记录原因，不接管独立任务。子任务被用户独立暂停时，整个批次暂停；独立取消/失败不会被静默重启。显式恢复批次可以恢复它持有的暂停子任务；取消批次会停止它持有的活动子任务并取消剩余排队项，但保留成功项和旧知识。过期worker租约不能重新发布已暂停/取消的索引。
+
+单项重试需要最新批次版本，仅重试指定失败/跳过项；成功项不重建。重试采用新子请求键，普通进程重启、事务重试继续使用原键。已取消批次需要新预览，不隐式重新开始。删除原视频后清除条目的来源关联和可见标题，保留匿名计数位置；删除用户后批次与条目级联清理。
+
+调度每次只执行短数据库事务，不在其中做模型推理。元数据失败回滚后延后30秒，批次返回errorCode与nextAttemptAt（UTC），成功恢复后清除错误；重建消费者可从已提交快照继续。迁移V31只建表，不创建历史批次。尚未实现Android批次操作、专题选择、其他升级类型、通用成本账本或基于真实吞吐的耗时估计。
+
+```powershell
+$base='http://localhost:18080'
+$token=Read-Host '输入当前账号登录令牌'
+$headers=@{Authorization="Bearer $token"; 'Idempotency-Key'=[guid]::NewGuid().ToString()}
+$preview=Invoke-RestMethod -Method Post -Uri "$base/api/v1/backfills/index-batches/previews" -Headers $headers -ContentType 'application/json' -Body '{"fromDate":"2026-10-01","toDate":"2026-10-31"}'
+$preview # 先核对范围、计数和逐项清单，再明确确认；此时没有索引任务
+$confirm=Read-Host '输入 YES 确认处理这个固定范围'
+if($confirm -ceq 'YES') {
+    Invoke-RestMethod -Method Post -Uri "$base/api/v1/backfills/index-batches/$($preview.id)/confirm" -Headers $headers -ContentType 'application/json' -Body (@{expectedState=$preview.state;expectedRevision=$preview.revision}|ConvertTo-Json)
+}
+```
 
 ## Android 使用
 
@@ -81,4 +119,4 @@ $env:MAVEN_ARGS='-o -Dtest=IndexIntegrationTest,SearchIntegrationTest,DatabaseMi
 
 测试包含真实MySQL/HTTP、旧搜索与星图持续可读、OCR新增证据、暂停恢复取消、租约过期、发布事务回滚、跨用户隔离、分页、幂等并发、删除清理和无额外日总结调度。新任务流程使用受控向量夹具，既有索引/搜索测试还覆盖本地BGE实际推理，不代表云端或真实OCR服务验收。
 
-停止新升级请求后，可先暂停/取消活动任务，再进行应用版本回退；保留已应用的V29/V30数据库迁移及已保存知识，不执行删列降级。源码副本回滚和实际测试输出见本模块VERIFICATION.txt。
+停止新升级请求后，可先暂停/取消活动批次及独立任务，再进行应用版本回退；保留已应用的V29/V30/V31数据库迁移及已保存知识，不执行删表删列降级。旧应用没有批次调度器，不应在保留运行中批次的情况下直接回退。源码副本回滚和实际测试输出见本模块VERIFICATION.txt。

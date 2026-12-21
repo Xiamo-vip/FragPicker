@@ -38,7 +38,7 @@ class DatabaseMigrationTest {
     void migratesEmptyMySqlAndSecondMigrationIsNoOp() {
         assertThat(dataSource.getMaximumPoolSize()).isEqualTo(4);
         assertThat(dataSource.getMinimumIdle()).isZero();
-        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("30");
+        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("31");
         assertThat(flyway.migrate().migrationsExecuted).isZero();
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM information_schema.tables "
                 + "WHERE table_schema = DATABASE() AND table_name IN ('users', 'refresh_tokens')", Integer.class))
@@ -271,6 +271,16 @@ class DatabaseMigrationTest {
                         assertThat(row.getString("state")).isEqualTo("PENDING");assertThat(row.getLong("revision")).isZero();
                     }
                     try(var row=statement.executeQuery("SELECT COUNT(*) FROM visual_index_refresh")) {assertThat(row.next()).isTrue();assertThat(row.getInt(1)).isZero();}
+                }
+                var v31=Flyway.configure().dataSource(url,username,password).target("31").load();
+                assertThat(v31.migrate().migrationsExecuted).isOne();assertThat(v31.migrate().migrationsExecuted).isZero();
+                try(var connection=java.sql.DriverManager.getConnection(url,username,password);var statement=connection.createStatement()) {
+                    try(var row=statement.executeQuery("SELECT COUNT(*) FROM index_backfill_batches")) {assertThat(row.next()).isTrue();assertThat(row.getInt(1)).isZero();}
+                    try(var row=statement.executeQuery("SELECT COUNT(*) FROM index_backfill_items")) {assertThat(row.next()).isTrue();assertThat(row.getInt(1)).isZero();}
+                    try(var row=statement.executeQuery("SELECT origin,state,revision FROM backfill_jobs WHERE fragment_id=1")) {
+                        assertThat(row.next()).isTrue();assertThat(row.getString("origin")).isEqualTo("MANUAL");
+                        assertThat(row.getString("state")).isEqualTo("PENDING");assertThat(row.getLong("revision")).isZero();
+                    }
                 }
                 try (var connection = java.sql.DriverManager.getConnection(url, username, password);
                      var statement = connection.createStatement();
