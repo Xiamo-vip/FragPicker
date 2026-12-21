@@ -38,7 +38,7 @@ class DatabaseMigrationTest {
     void migratesEmptyMySqlAndSecondMigrationIsNoOp() {
         assertThat(dataSource.getMaximumPoolSize()).isEqualTo(4);
         assertThat(dataSource.getMinimumIdle()).isZero();
-        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("31");
+        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("32");
         assertThat(flyway.migrate().migrationsExecuted).isZero();
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM information_schema.tables "
                 + "WHERE table_schema = DATABASE() AND table_name IN ('users', 'refresh_tokens')", Integer.class))
@@ -274,6 +274,12 @@ class DatabaseMigrationTest {
                 }
                 var v31=Flyway.configure().dataSource(url,username,password).target("31").load();
                 assertThat(v31.migrate().migrationsExecuted).isOne();assertThat(v31.migrate().migrationsExecuted).isZero();
+                var v32=Flyway.configure().dataSource(url,username,password).target("32").load();
+                assertThat(v32.migrate().migrationsExecuted).isOne();assertThat(v32.migrate().migrationsExecuted).isZero();
+                try(var connection=java.sql.DriverManager.getConnection(url,username,password);var statement=connection.createStatement()) {
+                    try(var row=statement.executeQuery("SELECT COUNT(*) FROM model_usage")){assertThat(row.next()).isTrue();assertThat(row.getInt(1)).isZero();}
+                    try(var row=statement.executeQuery("SELECT COUNT(*) FROM model_budgets")){assertThat(row.next()).isTrue();assertThat(row.getInt(1)).isZero();}
+                }
                 try(var connection=java.sql.DriverManager.getConnection(url,username,password);var statement=connection.createStatement()) {
                     try(var row=statement.executeQuery("SELECT COUNT(*) FROM index_backfill_batches")) {assertThat(row.next()).isTrue();assertThat(row.getInt(1)).isZero();}
                     try(var row=statement.executeQuery("SELECT COUNT(*) FROM index_backfill_items")) {assertThat(row.next()).isTrue();assertThat(row.getInt(1)).isZero();}

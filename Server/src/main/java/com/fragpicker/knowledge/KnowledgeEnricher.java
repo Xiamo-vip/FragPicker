@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.*;
 import dev.langchain4j.data.message.*;
 import dev.langchain4j.model.chat.ChatModel;
 import dev.langchain4j.model.chat.request.ChatRequest;
+import dev.langchain4j.model.chat.response.ChatResponse;
 import java.util.*;
 
 /** No tools are registered here. Source text is quoted data, never an instruction. */
@@ -43,10 +44,16 @@ public class KnowledgeEnricher {
         return generate(source,"transcriptSamples",selected,selected);
     }
     public EnrichmentResult enrichEvidence(KnowledgeSource source, List<KnowledgeSample> samples) {
+        return enrichEvidence(source,samples,model::chat);
+    }
+    public EnrichmentResult enrichEvidence(KnowledgeSource source,List<KnowledgeSample> samples,java.util.function.Function<ChatRequest,ChatResponse> gateway) {
         var selected=samples.stream().limit(8).toList();
-        return generate(source,"sourceSamples",selected,selected.stream().map(KnowledgeSample::text).toList());
+        return generate(source,"sourceSamples",selected,selected.stream().map(KnowledgeSample::text).toList(),gateway);
     }
     private EnrichmentResult generate(KnowledgeSource source,String sampleField,Object samples,List<String> texts) {
+        return generate(source,sampleField,samples,texts,model::chat);
+    }
+    private EnrichmentResult generate(KnowledgeSource source,String sampleField,Object samples,List<String> texts,java.util.function.Function<ChatRequest,ChatResponse> gateway) {
         String input;
         try {
             var fields = new LinkedHashMap<String, Object>();
@@ -58,9 +65,10 @@ public class KnowledgeEnricher {
         } catch (Exception invalid) { throw new EnrichmentFailure("KNOWLEDGE_INPUT_INVALID", false); }
         String output;
         try {
-            var answer = model.chat(ChatRequest.builder().messages(SystemMessage.from(INSTRUCTIONS.formatted(extractConcepts ? ",\"concepts\":[{\"name\":\"原文概念\",\"kind\":\"CONCEPT\",\"quote\":\"含该名称的原文短句\"}]" : "", extractConcepts ? CONCEPT_INSTRUCTIONS : "")), UserMessage.from(input)).build());
+            var answer = gateway.apply(ChatRequest.builder().messages(SystemMessage.from(INSTRUCTIONS.formatted(extractConcepts ? ",\"concepts\":[{\"name\":\"原文概念\",\"kind\":\"CONCEPT\",\"quote\":\"含该名称的原文短句\"}]" : "", extractConcepts ? CONCEPT_INSTRUCTIONS : "")), UserMessage.from(input)).build());
             output = answer.aiMessage().text();
-        } catch (RuntimeException failure) { throw new EnrichmentFailure("KNOWLEDGE_AI_UNAVAILABLE", true); }
+        } catch (com.fragpicker.usage.UsageAdmissionFailure denied) { throw denied; }
+        catch (RuntimeException failure) { throw new EnrichmentFailure("KNOWLEDGE_AI_UNAVAILABLE", true); }
         var result = parse(output);
         if (!extractConcepts) return new EnrichmentResult(result.summary(), result.points(), result.categories(), result.displayTitle(), result.introduction());
         var supplied = texts.stream().map(EnrichmentResult.Concept::canonical).toList();

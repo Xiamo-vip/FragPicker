@@ -1,0 +1,116 @@
+package com.fragpicker.usage;
+
+import com.fragpicker.common.api.ApiException;
+import com.fragpicker.integration.chat.ChatModelProperties;
+import com.fragpicker.user.UserAccountMapper;
+import java.math.BigDecimal;
+import java.time.*;
+import java.time.temporal.ChronoUnit;
+import java.util.*;
+import org.springframework.context.annotation.Profile;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.*;
+
+@Service
+@Profile("database")
+@Transactional(propagation=Propagation.REQUIRES_NEW,isolation=Isolation.READ_COMMITTED,timeout=10)
+public class UsageLedgerService {
+    public static final List<String> COVERED=List.of("ENRICHMENT");
+    public record Change(Long expectedRevision,boolean enabled,Integer dailyCallLimit,BigDecimal dailyCostLimit,String pricingFingerprint,boolean acknowledgeOverrun) {}
+    public record Policy(boolean enabled,int dailyCallLimit,BigDecimal dailyCostLimit,String currency,String pricingFingerprint,boolean blocked,long revision) {}
+    public record BudgetView(Policy policy,UsageProperties.Quote currentQuote,LocalDate businessDate,UsageMapper.Totals today,List<String> coveredPurposes) {}
+    public record Summary(LocalDate fromDate,LocalDate toDate,List<String> coveredPurposes,boolean newRequestsOnly,List<UsageMapper.Day> days) {}
+    public record Page(List<UsageMapper.Entry> items,Long nextAfter) {}
+    private final UsageMapper data;
+    private final UserAccountMapper users;
+    private final UsageProperties properties;
+    private final ChatModelProperties chat;
+    private final Clock clock;
+    public UsageLedgerService(UsageMapper data,UserAccountMapper users,UsageProperties properties,ChatModelProperties chat,Clock clock){
+        this.data=data;this.users=users;this.properties=properties;this.chat=chat;this.clock=clock;properties.validate();
+    }
+    private LocalDateTime now(){return LocalDateTime.ofInstant(clock.instant(),ZoneOffset.UTC).truncatedTo(ChronoUnit.MILLIS);}
+    public static LocalDate dayOf(Instant time){return time.atZone(ZoneId.of("Asia/Shanghai")).toLocalDate();}
+    public static LocalDateTime nextDay(Instant time){return LocalDateTime.ofInstant(dayOf(time).plusDays(1).atStartOfDay(ZoneId.of("Asia/Shanghai")).toInstant(),ZoneOffset.UTC);}
+    private static ApiException fail(HttpStatus status,String code){return new ApiException(status,code,"请刷新用量与预算，核对模型计价和限额");}
+    private void owner(long owner){var user=owner>0?users.lockById(owner):null;
+        if(user==null || !Boolean.TRUE.equals(user.getEnabled()))throw fail(HttpStatus.UNAUTHORIZED,"SESSION_INVALID");}
+    private UsageMapper.Budget ensure(long owner,UsageProperties.Quote quote){var b=data.budget(owner);
+        if(b==null){data.insertBudget(owner,quote.currency(),quote.fingerprint(),now());b=data.budget(owner);}return b;}
+    private Policy policy(UsageMapper.Budget b,UsageProperties.Quote q){return b==null?new Policy(false,0,null,q.currency(),q.fingerprint(),false,0):
+        new Policy(b.enabled(),b.dailyCallLimit(),b.dailyCostLimit(),b.currency(),b.pricingFingerprint(),b.blocked(),b.revision());}
+    @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
+    public BudgetView budget(long owner){var q=properties.quote(chat);var day=dayOf(clock.instant());return new BudgetView(policy(data.budget(owner),q),q,day,data.totals(owner,day),COVERED);}
+    public BudgetView update(long owner,Change input){
+        if(input==null || input.expectedRevision()==null || input.expectedRevision()<0 || input.dailyCallLimit()==null
+            || input.dailyCallLimit()<0 || input.dailyCallLimit()>1000000 || input.dailyCostLimit()!=null && (input.dailyCostLimit().signum()<0
+            || input.dailyCostLimit().scale()>8 || input.dailyCostLimit().compareTo(new BigDecimal("1000000000"))>0))throw fail(HttpStatus.BAD_REQUEST,"INVALID_MODEL_BUDGET");
+        owner(owner);var q=properties.quote(chat);var b=ensure(owner,q);
+        if(b.revision()!=input.expectedRevision())throw fail(HttpStatus.CONFLICT,"MODEL_BUDGET_CHANGED");
+        if(input.enabled() && !q.fingerprint().equals(input.pricingFingerprint()))throw fail(HttpStatus.CONFLICT,"MODEL_PRICING_CHANGED");
+        if(input.enabled() && b.blocked() && !input.acknowledgeOverrun())throw fail(HttpStatus.CONFLICT,"MODEL_BUDGET_ACK_REQUIRED");
+        if(input.enabled() && input.dailyCostLimit()!=null){
+            if(!q.priced())throw fail(HttpStatus.BAD_REQUEST,"MODEL_USAGE_PRICE_REQUIRED");
+            var totals=data.totals(owner,dayOf(clock.instant()));
+            if(totals.unpriced()>0)throw fail(HttpStatus.CONFLICT,"MODEL_USAGE_UNPRICED_HISTORY");
+            if(totals.currencies()>0 && (totals.currencies()!=1 || !q.currency().equals(totals.currency())))throw fail(HttpStatus.CONFLICT,"MODEL_USAGE_CURRENCY_CHANGED");
+        }
+        if(data.updateBudget(owner,input.enabled(),input.dailyCallLimit(),input.dailyCostLimit(),q.currency(),q.fingerprint(),now())!=1)throw new IllegalStateException("Budget update lost");
+        data.wake(owner,now());return budget(owner);
+    }
+    public UsageMapper.Entry admit(long owner,long video,String key,long inputBytes){
+        return admit(owner,video,key,inputBytes,null);
+    }
+    public UsageMapper.Entry admit(long owner,long video,String key,long inputBytes,com.fragpicker.knowledge.EnrichmentLease lease){
+        owner(owner);var q=properties.quote(chat);var b=ensure(owner,q);var instant=clock.instant();
+        if(key==null || !key.matches("[0-9a-fA-F-]{36}") || inputBytes<0)throw new IllegalArgumentException("Invalid usage admission");
+        UUID.fromString(key);
+        if(lease!=null && (lease.userId()!=owner || lease.fragmentId()!=video || data.validLease(lease)==null))
+            throw new UsageAdmissionFailure("AI_BUDGET_LEASE_CHANGED",now().plusHours(1));
+        if(data.source(owner,video)==null)throw new UsageAdmissionFailure("AI_BUDGET_SOURCE_UNAVAILABLE",now().plusHours(1));
+        if(b.enabled()){
+            if(b.blocked())throw new UsageAdmissionFailure("AI_BUDGET_OVERRUN_REVIEW",now().plusHours(1));
+            if(!q.fingerprint().equals(b.pricingFingerprint()))throw new UsageAdmissionFailure("AI_BUDGET_PRICING_CHANGED",now().plusHours(1));
+            // This byte check is a local input guard, not a tokenizer or invoice assertion.
+            if(b.dailyCostLimit()!=null && inputBytes>q.inputTokenCeiling()-1024L)throw new UsageAdmissionFailure("AI_BUDGET_INPUT_BOUND",now().plusHours(1));
+            var totals=data.totals(owner,dayOf(instant));
+            if(totals.admitted()>=b.dailyCallLimit())throw new UsageAdmissionFailure("AI_BUDGET_CALL_LIMIT",nextDay(instant));
+            if(b.dailyCostLimit()!=null){
+                if(!q.priced() || totals.unpriced()>0)throw new UsageAdmissionFailure("AI_BUDGET_UNPRICED_USAGE",nextDay(instant));
+                if(totals.currencies()>0 && (totals.currencies()!=1 || !q.currency().equals(totals.currency())))throw new UsageAdmissionFailure("AI_BUDGET_CURRENCY_CHANGED",nextDay(instant));
+                if(totals.committed().add(q.perRequestReserve()).compareTo(b.dailyCostLimit())>0)throw new UsageAdmissionFailure("AI_BUDGET_COST_LIMIT",nextDay(instant));
+            }
+        }
+        data.start(owner,video,key,q,dayOf(instant),inputBytes,now());return data.get(owner,data.inserted());
+    }
+    public void finish(long owner,long id,Long input,Long output,long elapsed,String reason){
+        if(elapsed<0)throw new IllegalArgumentException("Invalid usage elapsed time");
+        // Deletion wins: late responses must not recreate user/source usage.
+        if(users.lockById(owner)==null)return;var entry=data.get(owner,id);
+        if(entry==null || !entry.state().equals("STARTED"))return;
+        boolean complete=input!=null && output!=null && input>=0 && output>=0;
+        String state=!complete?"UNKNOWN":input>entry.inputCap() || output>entry.outputCap()?"OVERRUN":"REPORTED";
+        BigDecimal cost=complete && entry.inputRate()!=null?UsageProperties.cost(input,output,entry.inputRate(),entry.outputRate()):null;
+        if(!complete){input=null;output=null;}
+        String why=state.equals("OVERRUN")?"TOKEN_BOUND_EXCEEDED":reason;
+        if(why!=null && !why.matches("[A-Z_]{1,64}"))throw new IllegalArgumentException("Invalid usage reason");
+        if(data.finish(owner,id,state,input,output,cost,elapsed,why,now())!=1)throw new IllegalStateException("Usage completion lost");
+        if(state.equals("OVERRUN"))data.block(owner,now());
+    }
+    private LocalDate[] range(LocalDate from,LocalDate to){
+        if(to==null)to=dayOf(clock.instant());if(from==null)from=to.minusDays(6);
+        if(from.getYear()<1970 || to.getYear()>9999 || from.isAfter(to) || ChronoUnit.DAYS.between(from,to)>365)throw fail(HttpStatus.BAD_REQUEST,"INVALID_USAGE_RANGE");
+        return new LocalDate[]{from,to};
+    }
+    @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
+    public Summary summary(long owner,LocalDate from,LocalDate to){var r=range(from,to);return new Summary(r[0],r[1],COVERED,true,data.days(owner,r[0],r[1]));}
+    @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
+    public Page list(long owner,LocalDate from,LocalDate to,long after,int limit){
+        if(after<0 || limit<1 || limit>50)throw fail(HttpStatus.BAD_REQUEST,"INVALID_USAGE_PAGE");var r=range(from,to);
+        var rows=data.list(owner,r[0],r[1],after,limit+1);boolean more=rows.size()>limit;var result=List.copyOf(rows.subList(0,Math.min(rows.size(),limit)));
+        return new Page(result,more?result.getLast().id():null);
+    }
+    @Transactional(readOnly=true)
+    public UsageMapper.Entry get(long owner,long id){var result=id>0?data.get(owner,id):null;if(result==null)throw fail(HttpStatus.NOT_FOUND,"MODEL_USAGE_NOT_FOUND");return result;}
+}

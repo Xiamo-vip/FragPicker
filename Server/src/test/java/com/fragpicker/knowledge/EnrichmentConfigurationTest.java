@@ -20,6 +20,7 @@ class EnrichmentConfigurationTest {
                     .withBean(EnrichmentStore.class, () -> mock(EnrichmentStore.class)).withBean(ChatModel.class, () -> mock(ChatModel.class))
                     .withBean(ObjectMapper.class, ObjectMapper::new).withBean(EnrichmentProperties.class, () -> worker(Duration.ofMinutes(5)))
                     .withBean(ChatModelProperties.class, () -> chat(true))
+                    .withBean(com.fragpicker.usage.UsageGateway.class,()->mock(com.fragpicker.usage.UsageGateway.class))
                     .run(ctx -> {
                         assertThat(ctx).hasNotFailed();
                         if (enabled) { assertThat(ctx).hasSingleBean(EnrichmentWorker.class); assertThat(ctx.getBean(ScheduledTaskHolder.class).getScheduledTasks()).hasSize(1); }
@@ -43,7 +44,13 @@ class EnrichmentConfigurationTest {
                 .withPropertyValues("spring.profiles.active=database","fragpicker.knowledge.enrichment.enabled=true","fragpicker.knowledge.enrichment.poll-delay=30s")
                 .withBean(EnrichmentStore.class,()->store).withBean(ChatModel.class,()->model)
                 .withBean(ObjectMapper.class,ObjectMapper::new).withBean(EnrichmentProperties.class,()->worker(Duration.ofMinutes(5)))
-                .withBean(ChatModelProperties.class,()->chat(true));
+                .withBean(ChatModelProperties.class,()->chat(true))
+                .withBean(com.fragpicker.usage.UsageGateway.class,()->{
+                    var usage=mock(com.fragpicker.usage.UsageGateway.class);
+                    when(usage.chat(org.mockito.ArgumentMatchers.any(EnrichmentLease.class),org.mockito.ArgumentMatchers.any()))
+                        .thenAnswer(call->model.chat((dev.langchain4j.model.chat.request.ChatRequest)call.getArgument(1)));
+                    return usage;
+                });
             if(optIn)runner=runner.withPropertyValues("fragpicker.knowledge.concepts.extract-with-enrichment=true");
             runner.run(ctx->{
                 assertThat(ctx).hasNotFailed(); assertThat(ctx.getBean(EnrichmentWorker.class).runOnce()).isTrue();
@@ -51,6 +58,7 @@ class EnrichmentConfigurationTest {
                 verify(store).complete(org.mockito.ArgumentMatchers.eq(lease),result.capture(),org.mockito.ArgumentMatchers.eq("test-model"),org.mockito.ArgumentMatchers.anyList());
                 assertThat(result.getValue().concepts()).hasSize(optIn?1:0);
                 verify(model,times(1)).chat(org.mockito.ArgumentMatchers.any(dev.langchain4j.model.chat.request.ChatRequest.class));
+                verify(ctx.getBean(com.fragpicker.usage.UsageGateway.class)).chat(org.mockito.ArgumentMatchers.eq(lease),org.mockito.ArgumentMatchers.any());
             });
         }
     }

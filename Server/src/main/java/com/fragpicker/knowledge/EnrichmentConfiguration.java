@@ -12,13 +12,23 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 @EnableScheduling
 @ConditionalOnProperty(prefix = "fragpicker.knowledge.enrichment", name = "enabled", havingValue = "true")
 public class EnrichmentConfiguration {
-    @Bean
+    @Bean(name="enrichmentWorker")
+    EnrichmentWorker meteredEnrichmentWorker(EnrichmentStore store,ChatModel model,ObjectMapper json,EnrichmentProperties worker,ChatModelProperties chat,
+            @org.springframework.beans.factory.annotation.Value("${fragpicker.knowledge.concepts.extract-with-enrichment:false}") boolean extractConcepts,
+            com.fragpicker.usage.UsageGateway usage) {
+        validate(worker,chat);
+        return new EnrichmentWorker(store,new KnowledgeEnricher(model,json,extractConcepts),chat.model(),usage);
+    }
+    // Preserve the standalone constructor/helper used by existing functional tests.
     EnrichmentWorker enrichmentWorker(EnrichmentStore store, ChatModel model, ObjectMapper json, EnrichmentProperties worker, ChatModelProperties chat,
-            @org.springframework.beans.factory.annotation.Value("${fragpicker.knowledge.concepts.extract-with-enrichment:false}") boolean extractConcepts) {
+            boolean extractConcepts) {
+        validate(worker,chat);
+        return new EnrichmentWorker(store,new KnowledgeEnricher(model,json,extractConcepts),chat.model());
+    }
+    private void validate(EnrichmentProperties worker,ChatModelProperties chat) {
         worker.validate(); chat.validateEnabled();
         if (!chat.enabled()) throw new IllegalStateException("KNOWLEDGE_ENRICHMENT_ENABLED requires AI_CHAT_ENABLED");
         if (chat.model().length() > 128) throw new IllegalStateException("AI_CHAT_MODEL must fit enrichment metadata (128 characters)");
         if (worker.leaseDuration().compareTo(chat.timeout().plusSeconds(15)) < 0) throw new IllegalStateException("KNOWLEDGE_LEASE_DURATION must cover the chat timeout");
-        return new EnrichmentWorker(store, new KnowledgeEnricher(model, json, extractConcepts), chat.model());
     }
 }

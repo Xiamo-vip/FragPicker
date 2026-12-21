@@ -38,6 +38,12 @@ management:
 
 fragpicker:
   business-zone: Asia/Shanghai
+  usage:
+    currency: ${AI_USAGE_CURRENCY:CNY}
+    pricing-model: ${AI_USAGE_PRICING_MODEL:}
+    input-per-million: ${AI_USAGE_INPUT_PER_MILLION:}
+    output-per-million: ${AI_USAGE_OUTPUT_PER_MILLION:}
+    input-token-ceiling: ${AI_USAGE_INPUT_TOKEN_CEILING:131072}
   digest:
     manual:
       cooldown: ${DIGEST_REBUILD_COOLDOWN:60s}

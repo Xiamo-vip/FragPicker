@@ -29,6 +29,12 @@ public interface EnrichmentMapper {
                 lease_owner = NULL, lease_expires_at = NULL, next_attempt_at = TIMESTAMPADD(SECOND, #{delay}, UTC_TIMESTAMP(3)) WHERE id = #{id}
             """)
     int finish(@Param("id") long id, @Param("stage") String stage, @Param("error") String error, @Param("delay") long delay);
+    @Update("""
+        UPDATE ingestion_jobs SET stage='KNOWLEDGE_PENDING',error_code=#{error},next_attempt_at=#{due},version=version+1,
+        lease_owner=NULL,lease_expires_at=NULL,knowledge_attempt_count=GREATEST(knowledge_attempt_count-1,0),attempt_count=GREATEST(attempt_count-1,0)
+        WHERE id=#{id}
+        """)
+    int defer(@Param("id")long id,@Param("error")String error,@Param("due")java.time.LocalDateTime due);
     @Select("""
             SELECT m.title, m.author_name AS author, f.note, k.summary, CAST(k.keywords AS CHAR) AS keywords
             FROM fragment_knowledge k JOIN fragments f ON f.id = k.fragment_id AND f.user_id = k.user_id

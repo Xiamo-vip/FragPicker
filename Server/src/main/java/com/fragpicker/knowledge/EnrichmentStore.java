@@ -63,6 +63,13 @@ public class EnrichmentStore {
         if (error == null || !error.matches("[A-Z_]{1,64}")) throw new IllegalArgumentException("Invalid enrichment error code");
         finish(lease.jobId(), lease.fragmentId(), lease.userId(), retryable && lease.attempt() < properties.maxAttempts() ? "KNOWLEDGE_PENDING" : "FAILED", error, properties.retryDelay(lease.attempt())); return true;
     }
+    @Transactional
+    public boolean defer(EnrichmentLease lease,String error,java.time.LocalDateTime due) {
+        if(jobs.lockValid(lease)==null)return false;
+        if(error==null || !error.matches("AI_(BUDGET_[A-Z_]+|USAGE_UNAVAILABLE)") || due==null)throw new IllegalArgumentException("Invalid budget wait");
+        if(jobs.defer(lease.jobId(),error,due)!=1)throw new IllegalStateException("Budget wait lost");
+        updateFragment(lease.fragmentId(),lease.userId(),"KNOWLEDGE_PENDING");return true;
+    }
     private void finish(long id, long fragment, long user, String stage, String error, long delay) {
         if (jobs.finish(id, stage, error, delay) != 1) throw new IllegalStateException("Missing enrichment state"); updateFragment(fragment, user, stage);
     }
