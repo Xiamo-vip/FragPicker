@@ -69,4 +69,4 @@ VISUAL_INDEX_REFRESH_ENABLED和CONCEPTS_ON_FIRST_INDEX为已有本地整理行�
 
 ## 复习卡片后端
 
-当前已提供来源绑定的手工问答卡 CRUD，详见 [复习卡片接口与验证](REVIEW_CARDS.md)。已增加 [FSRS 评分与调度](REVIEW_SCHEDULING.md)，Android 复习页面尚待实现，不把后端接口描述为完整复习闭环。
+当前已提供来源绑定的手工问答卡 CRUD，详见 [复习卡片接口与验证](REVIEW_CARDS.md)。已增加 [FSRS 评分与调度](REVIEW_SCHEDULING.md)，Android 手工制卡与复习页面已接入，真实隔离后端设备验证命令见调度文档；私有 OSS 实际回放和 AI 出题仍需单独验收。
