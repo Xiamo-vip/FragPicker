@@ -1,8 +1,8 @@
-# 模型用量与预算：知识增强、日总结、流式聊天与主动比较
+# 模型用量与预算：六类受管文本模型请求
 
 ## 当前覆盖与统计口径
 
-当前生产知识增强工作器（摘要、标题、要点及同次可选概念提取）和日总结持久工作器接入`UsageGateway`，流式聊天引擎接入`StreamingUsageGateway`。`/api/v1/usage`返回`coveredPurposes=["ENRICHMENT","DIGEST","CHAT","CLAIM_COMPARE"]`、`newRequestsOnly=true`，四类实际新调用共享当前用户的每日次数与估算金额预算。听悟、视觉服务与本地向量的计量，以及统一全应用预算，仍待后续模块接入；不把这些调用描述为已统计/限额。历史日总结不补造调用或费用。
+当前知识增强（含同次可选概念提取）、日总结、流式聊天、主动比较、AI复习出题与[费曼复述网关](FEYNMAN_METERING.md)接入受管计量。`/api/v1/usage` 返回 `coveredPurposes=["ENRICHMENT","DIGEST","CHAT","CLAIM_COMPARE","REVIEW_GENERATE","FEYNMAN_FEEDBACK"]`、`newRequestsOnly=true`，六类实际新调用共享本人每日次数与估算金额预算。费曼目前只有内部网关，没有公共执行入口或自动 worker，覆盖列表不表示功能已开启。听悟、视觉服务和本地向量计量及统一全应用预算仍待接入，不把这些描述为已统计/限额。历史调用不补造费用。
 
 V32只增加`model_usage`和`model_budgets`，不创建历史费用、不调用模型、不清除原数据。原有增强默认继续工作，预算默认关闭；开启预算不启用任何原先关闭的供应商或新增付费功能。两个生产工作器Bean及聊天引擎强制接入对应计量网关，独立构造器保留给已有功能测试。
 
@@ -59,7 +59,7 @@ $token=Read-Host '输入当前账号登录令牌'
 $headers=@{Authorization="Bearer $token"}
 $budget=Invoke-RestMethod "$base/api/v1/usage/budget" -Headers $headers
 $budget # 核对coveredPurposes、当前模型/报价与今日占用
-if((Read-Host '输入 YES 确认每日最多20次受管知识增强，并恢复符合条件的等待任务') -ceq 'YES') {
+if((Read-Host '输入 YES 确认每日最多20次受管文本模型请求，并恢复符合条件的等待任务') -ceq 'YES') {
     $body=@{expectedRevision=$budget.policy.revision;enabled=$true;dailyCallLimit=20;dailyCostLimit=$null;pricingFingerprint=$budget.currentQuote.fingerprint;acknowledgeOverrun=$false}|ConvertTo-Json
     Invoke-RestMethod -Method Put "$base/api/v1/usage/budget" -Headers $headers -ContentType 'application/json' -Body $body
 }
@@ -131,3 +131,5 @@ V37新增默认关闭的CLAIMS_MANUAL_COMPARE_ENABLED。主动比较通过UsageG
 同一事务提交账本预留与比较任务STARTED栅栏后才请求供应商，每任务最多一次调用尝试，SDK不重试。超时、500或进程中断保留UNKNOWN占用，不退款或自动重新请求。原调用真实晚响应可补齐同用途token；不能跨用途错误结算。有效分析缺失用量时仍UNKNOWN；超预留按OVERRUN处理，暂停后续受管请求。
 
 job.usageId关联账本，账本读取结构兼容。取消或删源视频不抹去已准入用量；删账号清理本人数据。账本只存数量/状态、不存提示词；比较任务另存本人确认的证据快照及原始响应以便可靠恢复，接口仅本人可读，不输出供应商密钥。Android现有用量页可读取新增用途，友好标签及主动发起UI随客户端模块补齐。
+
+费曼计量加入后报价指纹为 managed-text-v6，已开启的旧指纹预算须刷新并明确确认新覆盖范围；不会静默授权。费曼公共入口及执行器仍待接入，详见[费曼计量边界](FEYNMAN_METERING.md)。

@@ -230,4 +230,5 @@ class UsageScreenTest {
         ui.onNodeWithTag("usage_pending").assertDoesNotExist(); ui.onNodeWithTag("usage_record_1").assertDoesNotExist(); assertEquals(1,writes)
     }
     @org.junit.Test fun reviewGenerationPurposeHasExplicitChineseLabel(){org.junit.Assert.assertEquals("AI复习出题",com.fragpicker.android.feature.usage.purpose("REVIEW_GENERATE"))}
+    @org.junit.Test fun feynmanPurposeHasExplicitChineseLabel(){org.junit.Assert.assertEquals("费曼复述反馈",com.fragpicker.android.feature.usage.purpose("FEYNMAN_FEEDBACK"))}
 }

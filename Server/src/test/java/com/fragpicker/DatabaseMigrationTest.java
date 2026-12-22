@@ -38,7 +38,7 @@ class DatabaseMigrationTest {
     void migratesEmptyMySqlAndSecondMigrationIsNoOp() {
         assertThat(dataSource.getMaximumPoolSize()).isEqualTo(4);
         assertThat(dataSource.getMinimumIdle()).isZero();
-        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("44");
+        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("45");
         assertThat(flyway.migrate().migrationsExecuted).isZero();
         assertThat(jdbc.queryForObject("SELECT COUNT(DISTINCT index_name) FROM information_schema.statistics WHERE table_schema=DATABASE() AND index_name IN ('ix_review_recap_date','ix_segment_recap_date')",Integer.class)).isEqualTo(2);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM information_schema.tables "
@@ -305,6 +305,11 @@ class DatabaseMigrationTest {
                 assertThat(v43.migrate().migrationsExecuted).isOne();assertThat(v43.migrate().migrationsExecuted).isZero();
                 var v44=Flyway.configure().dataSource(url,username,password).target("44").load();
                 assertThat(v44.migrate().migrationsExecuted).isOne();assertThat(v44.migrate().migrationsExecuted).isZero();
+                try(var c=java.sql.DriverManager.getConnection(url,username,password);var s=c.createStatement()) {
+                    s.execute("INSERT INTO feynman_generation_jobs(user_id,segment_id,fragment_id,request_key,input_hash,pricing_hash,input_json,algorithm_version,due_at,created_at,updated_at) SELECT 1,id,1,UUID(),REPEAT('a',64),REPEAT('b',64),JSON_OBJECT('learnerText','升级前复述'), 'EVIDENCE_FEYNMAN_V1',UTC_TIMESTAMP(3),UTC_TIMESTAMP(3),UTC_TIMESTAMP(3) FROM knowledge_segments WHERE user_id=1 AND fragment_id=1 LIMIT 1");
+                }
+                var v45=Flyway.configure().dataSource(url,username,password).target("45").load();
+                assertThat(v45.migrate().migrationsExecuted).isOne();assertThat(v45.migrate().migrationsExecuted).isZero();
                 try(var connection=java.sql.DriverManager.getConnection(url,username,password);var statement=connection.createStatement()) {
                     try(var row=statement.executeQuery("SELECT note,source_origin,start_ms,end_ms FROM knowledge_segments WHERE user_id=1 AND fragment_id=1")){
                         assertThat(row.next()).isTrue();assertThat(row.getString("note")).isEqualTo("旧时间笔记");
@@ -316,7 +321,7 @@ class DatabaseMigrationTest {
                     try(var row=statement.executeQuery("SELECT claim_comparison_json,claim_compared_at FROM fragment_knowledge WHERE fragment_id=1")){
                         assertThat(row.next()).isTrue();assertThat(row.getObject(1)).isNull();assertThat(row.getObject(2)).isNull();
                     }
-                    for(String table:java.util.List.of("knowledge_claims","claim_segment_exclusions","claim_relations","claim_comparison_jobs","review_cards","review_card_evidence","review_states","review_events","review_generation_jobs","review_card_content","feynman_generation_jobs"))try(var row=statement.executeQuery("SELECT COUNT(*) FROM "+table)){
+                    for(String table:java.util.List.of("knowledge_claims","claim_segment_exclusions","claim_relations","claim_comparison_jobs","review_cards","review_card_evidence","review_states","review_events","review_generation_jobs","review_card_content"))try(var row=statement.executeQuery("SELECT COUNT(*) FROM "+table)){
                         assertThat(row.next()).isTrue();assertThat(row.getInt(1)).isZero();
                     }
                     try(var row=statement.executeQuery("SELECT digest_id,state,purpose,model,reserved_cost,input_tokens FROM model_usage WHERE user_id=1")){
@@ -326,6 +331,9 @@ class DatabaseMigrationTest {
                     }
                     try(var row=statement.executeQuery("SELECT enabled,daily_call_limit,pricing_fingerprint FROM model_budgets WHERE user_id=1")){
                         assertThat(row.next()).isTrue();assertThat(row.getBoolean(1)).isTrue();assertThat(row.getInt(2)).isEqualTo(10);assertThat(row.getString(3)).isEqualTo("a".repeat(64));
+                    }
+                    try(var row=statement.executeQuery("SELECT JSON_UNQUOTE(JSON_EXTRACT(input_json,'$.learnerText')),state,call_state,revision,usage_id,model FROM feynman_generation_jobs")){
+                        assertThat(row.next()).isTrue();assertThat(row.getString(1)).isEqualTo("升级前复述");assertThat(row.getString(2)).isEqualTo("PENDING");assertThat(row.getString(3)).isEqualTo("NOT_STARTED");assertThat(row.getLong(4)).isOne();assertThat(row.getObject(5)).isNull();assertThat(row.getObject(6)).isNull();assertThat(row.next()).isFalse();
                     }
                     try(var row=statement.executeQuery("SELECT COUNT(*) FROM model_usage")){assertThat(row.next()).isTrue();assertThat(row.getInt(1)).isOne();}
                     try(var row=statement.executeQuery("SELECT COUNT(*) FROM model_budgets")){assertThat(row.next()).isTrue();assertThat(row.getInt(1)).isOne();}

@@ -111,6 +111,11 @@ public class FeynmanGenerationQueue {
         try{return previews.preview(row.userId(),row.segmentId(),frozen.learnerText()).inputFingerprint().equals(row.inputHash());}
         catch(ApiException e){if(e.status()!=HttpStatus.NOT_FOUND && e.status()!=HttpStatus.CONFLICT)throw e;return false;}
     }
+    /** Internal admission/gateway helper; joins the caller transaction, never admits or performs I/O. */
+    @Transactional(readOnly=true,isolation=Isolation.READ_COMMITTED,noRollbackFor=ApiException.class)
+    public FeynmanPreviewService.Snapshot confirmedInput(FeynmanGenerationMapper.Row row){
+        var frozen=snapshot(row);if(!current(row,frozen))throw fail(HttpStatus.CONFLICT,"FEYNMAN_INPUT_CHANGED");return frozen;
+    }
     private FeynmanPreviewService.Snapshot snapshot(FeynmanGenerationMapper.Row row){
         try{
             var frozen=json.readValue(row.inputJson(),FeynmanPreviewService.Snapshot.class);
