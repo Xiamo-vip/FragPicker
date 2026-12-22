@@ -27,6 +27,10 @@ if ($AndroidTestClass -eq 'com.fragpicker.android.FeynmanDeviceIntegrationTest' 
     (-not $AndroidAuth -or -not $AndroidKnowledgeFixture -or $Gradle -or $AndroidPreviewFixture -or $AndroidChatLive -or $AndroidDigestLive)) {
     throw 'Feynman device verification requires AndroidAuth, AndroidKnowledgeFixture, Maven and disabled live providers'
 }
+if ($AndroidTestClass -eq 'com.fragpicker.android.TopicDeviceIntegrationTest' -and
+    (-not $AndroidAuth -or -not $AndroidKnowledgeFixture -or $Gradle -or $AndroidPreviewFixture -or $AndroidChatLive -or $AndroidDigestLive)) {
+    throw 'Topic device verification requires AndroidAuth, AndroidKnowledgeFixture, Maven and disabled live providers'
+}
 if (-not $MySqlBin) {
     $MySqlBin = Split-Path (Get-Command mysqld.exe -ErrorAction Stop).Source
 }

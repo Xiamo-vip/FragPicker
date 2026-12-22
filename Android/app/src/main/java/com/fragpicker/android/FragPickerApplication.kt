@@ -8,5 +8,6 @@ class FragPickerApplication : Application() {
     val authRepository by lazy { AuthRepository(AuthApi(), SessionVault(applicationContext)) {
         com.fragpicker.android.feature.claims.ComparisonPendingStore.clearAll(applicationContext)
         com.fragpicker.android.feature.review.ReviewPendingStore.clearAll(applicationContext)
+        com.fragpicker.android.feature.topic.TopicStore.clearAll(applicationContext)
     } }
 }
