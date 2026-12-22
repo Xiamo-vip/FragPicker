@@ -35,6 +35,7 @@ fun DetailRoute(api: JsonApi, target: VideoDestination, onBack: () -> Unit, onDe
     val id = target.fragmentId
     var discovery by rememberSaveable(api.userId, id) { mutableStateOf(false) }
     var upgrading by rememberSaveable(api.userId, id) { mutableStateOf(false) }
+    var comparingClaims by rememberSaveable(api.userId, id) { mutableStateOf(false) }
     val openVideo = com.fragpicker.android.core.ui.LocalOpenVideo.current
     var match by rememberSaveable(id) { mutableStateOf(target) }
     val store = remember(id, api.userId) { ViewModelStore() }
@@ -71,6 +72,18 @@ fun DetailRoute(api: JsonApi, target: VideoDestination, onBack: () -> Unit, onDe
     }
     val uriHandler = LocalUriHandler.current
     fun jump(time: Long) { seekMs = time; seekVersion++; if (state.videoUrl == null) model.play() }
+    if (comparingClaims) {
+        com.fragpicker.android.feature.claims.ClaimComparisonScreen(api.userId,id,
+            { method,path,body -> api.request(method,path,body) },{ comparingClaims=false },{ next ->
+                comparingClaims=false
+                if(next.fragmentId!=id) openVideo(next) else {
+                    match=next; clipStart=next.startMs; clipEnd=next.endMs
+                    if(next.startMs!=null) { jump(next.startMs); replay=seekVersion }
+                    scope.launch { list.scrollToItem(0) }
+                }
+            })
+        return
+    }
     if (upgrading) {
         com.fragpicker.android.feature.backfill.BackfillCenter(api.userId,
             { method, path, body, key -> api.request(method, path, body, key) },
@@ -121,6 +134,7 @@ fun DetailRoute(api: JsonApi, target: VideoDestination, onBack: () -> Unit, onDe
                             TextButton(onClick = { discovery = true }, modifier = Modifier.testTag("discovery_entry")) {
                                 Text("相似视频")
                             }
+                            TextButton(onClick = { comparingClaims=true },modifier = Modifier.testTag("claims_entry")) { Text("关联观点") }
                         }
                         FilledTonalButton(onClick = { runCatching { uriHandler.openUri(content.getString("sourceUrl")) } },
                             modifier = Modifier.fillMaxWidth().testTag("detail_source")) {

@@ -31,7 +31,7 @@ fun VideoPlayer(url: String, seekMs: Long, seekVersion: Int, onRefresh: () -> Un
                 chapters: List<VideoChapter> = emptyList(), knownDurationMs: Long = 0,
                 clipStartMs: Long? = null, clipEndMs: Long? = null,
                 playOnSeek: Boolean = false, captions: (suspend (Long) -> org.json.JSONObject)? = null,
-                onMark: ((Long, Long) -> Unit)? = null) {
+                onMark: ((Long, Long) -> Unit)? = null, onClipFinished: (() -> Unit)? = null) {
     var view by remember { mutableStateOf<VideoView?>(null) }
     var media by remember { mutableStateOf<MediaPlayer?>(null) }
     var prepared by remember(url, revision) { mutableStateOf(false) }
@@ -46,6 +46,9 @@ fun VideoPlayer(url: String, seekMs: Long, seekVersion: Int, onRefresh: () -> Un
     var fullscreen by rememberSaveable { mutableStateOf(false) }
     var foreground by remember { mutableStateOf(true) }
     var playerMessage by remember { mutableStateOf<String?>(null) }
+    var ended by remember(url, revision, seekVersion, clipStartMs, clipEndMs) { mutableStateOf(false) }
+    var validBounds by remember(url, revision) { mutableStateOf(true) }
+    val latestFinish by rememberUpdatedState(onClipFinished)
     val latestClipStart by rememberUpdatedState(clipStartMs)
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val clipEnd = clipEndMs?.coerceAtMost(duration)?.takeIf { clipStartMs != null && it > clipStartMs }
@@ -61,6 +64,9 @@ fun VideoPlayer(url: String, seekMs: Long, seekVersion: Int, onRefresh: () -> Un
         autoStart = false
         if (prepared) { position = view?.currentPosition?.toLong() ?: position; view?.pause() }
         playing = false
+    }
+    fun finishClip() {
+        if (!ended && foreground && validBounds) { ended = true; pause(); latestFinish?.invoke() }
     }
     fun leaveFullscreen() { pause(); fullscreen = false; prepared = false }
     DisposableEffect(lifecycle) {
@@ -87,8 +93,9 @@ fun VideoPlayer(url: String, seekMs: Long, seekVersion: Int, onRefresh: () -> Un
     LaunchedEffect(playing, prepared, fullscreen, clipEnd, repeatClip) {
         while (playing && prepared && foreground) {
             position = view?.currentPosition?.toLong() ?: position
+            if (latestFinish != null && clipEnd != null && position >= clipEnd) { finishClip(); break }
             if (repeatClip && clipEnd != null && clipStartMs != null && position >= clipEnd) seek(clipStartMs)
-            delay(if (repeatClip) 60 else 250)
+            delay(if (repeatClip || latestFinish != null) 60 else 250)
         }
     }
     val content: @Composable () -> Unit = {
@@ -101,7 +108,9 @@ fun VideoPlayer(url: String, seekMs: Long, seekVersion: Int, onRefresh: () -> Un
                         if (view !== this) return@setOnPreparedListener
                         media = player; prepared = true; failed = false
                         duration = player.duration.toLong().coerceAtLeast(0)
-                        val shouldPlay = autoStart && foreground && duration > 0
+                        validBounds = latestFinish == null || latestClipStart?.let { it >= 0 && it < duration } == true
+                        if (!validBounds) playerMessage = "实际视频时长与片段坐标不符，请返回并核对原视频。"
+                        val shouldPlay = autoStart && foreground && duration > 0 && validBounds
                         autoStart = false
                         position = position.coerceIn(0, if (shouldPlay) duration - 1 else duration)
                         if (clipStartMs == null) seekTo(position.toInt()) else player.seekTo(position, MediaPlayer.SEEK_CLOSEST)
@@ -114,7 +123,8 @@ fun VideoPlayer(url: String, seekMs: Long, seekVersion: Int, onRefresh: () -> Un
                             player.seekTo(loopStart, MediaPlayer.SEEK_CLOSEST)
                             start()
                             playing = true
-                        } else { playing = false; position = duration }
+                        } else if (latestFinish != null) finishClip()
+                        else { playing = false; position = duration }
                     }
                     setOnErrorListener { _, _, _ -> failed = true; prepared = false; playing = false; true }
                     // Signed OSS media receives no backend Authorization header.
@@ -130,7 +140,7 @@ fun VideoPlayer(url: String, seekMs: Long, seekVersion: Int, onRefresh: () -> Un
             if (failed) Text("视频暂时无法播放，请刷新地址重试。", color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("video_error"))
             else if (!prepared) LinearProgressIndicator(Modifier.fillMaxWidth())
             ChapterProgress(position, duration, chapters, prepared, ::seek)
-            if (prepared && clipStartMs != null && clipEnd != null) {
+            if (prepared && clipStartMs != null && clipEnd != null && onClipFinished == null) {
                 FilterChip(selected = repeatClip, onClick = {
                     repeatClip = !repeatClip
                     if (repeatClip) seek(clipStartMs)
@@ -144,7 +154,7 @@ fun VideoPlayer(url: String, seekMs: Long, seekVersion: Int, onRefresh: () -> Un
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 IconButton(enabled = prepared, onClick = { seek(position - 10_000) }, modifier = Modifier.testTag("video_rewind")) { Icon(Icons.Rounded.Replay10, "后退10秒") }
-                FilledTonalIconButton(enabled = prepared && foreground, onClick = {
+                FilledTonalIconButton(enabled = prepared && foreground && validBounds && !ended, onClick = {
                     if (playing) pause() else {
                         if (position >= duration) seek(0)
                         runCatching { media?.playbackParams = PlaybackParams().setSpeed(speed) }.onFailure { speed = 1f }

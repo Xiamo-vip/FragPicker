@@ -298,3 +298,64 @@ class VideoPlayerTest {
         } finally { file.delete() }
     }
 }
+
+
+/** Real decoder/seek/end events, using self-generated video only; no cloud playback claim. */
+class ClaimPlaybackTest {
+    @get:Rule val ui=createComposeRule()
+    @Test fun boundedPlaybackFinishesExactlyOnceAndDoesNotLoop(){
+        val ins=InstrumentationRegistry.getInstrumentation();val file=File(ins.targetContext.cacheDir,"claim-bounded-test.mp4")
+        ins.context.assets.open("player-test.mp4").use{input->file.outputStream().use{input.copyTo(it)}}
+        var finished=0
+        try{ui.setContent{VideoPlayer(file.toURI().toString(),1000,1,{},clipStartMs=1000,clipEndMs=1400,playOnSeek=true,onClipFinished={finished++})}
+            ui.waitUntil(20_000){finished==1};android.os.SystemClock.sleep(600);ui.runOnIdle{org.junit.Assert.assertEquals(1,finished)};ui.onNodeWithTag("repeat_clip").assertDoesNotExist()
+        }finally{file.delete()}
+    }
+    @Test fun outOfActualBoundsNeverAutoStartsOrAdvances(){
+        val ins=InstrumentationRegistry.getInstrumentation();val file=File(ins.targetContext.cacheDir,"claim-bounds-test.mp4")
+        ins.context.assets.open("player-test.mp4").use{input->file.outputStream().use{input.copyTo(it)}}
+        var finished=0
+        try{ui.setContent{VideoPlayer(file.toURI().toString(),9000,1,{},clipStartMs=9000,clipEndMs=9500,playOnSeek=true,onClipFinished={finished++})}
+            ui.waitUntil(20_000){ui.onAllNodesWithText("实际视频时长与片段坐标不符，请返回并核对原视频。").fetchSemanticsNodes().isNotEmpty()};ui.onNodeWithTag("video_toggle").assertIsNotEnabled();org.junit.Assert.assertEquals(0,finished)
+        }finally{file.delete()}
+    }
+    @Test fun sequentialPairActuallyDecodesBothHttpClipsWithoutForwardingAuthorization(){
+        val data=InstrumentationRegistry.getInstrumentation().context.assets.open("player-test.mp4").use{it.readBytes()}
+        ClaimVideoServer(data).use{server->
+            var metadata=0
+            ui.setContent{com.fragpicker.android.feature.claims.ClaimPairPlayback(com.fragpicker.android.feature.claims.ClaimRelation.read(claimFixture()),{method,path,_->
+                org.junit.Assert.assertEquals("GET",method)
+                if(path.contains("/media?")){metadata++;JSONObject().put("url","http://127.0.0.1:${server.port}/${if(path.contains("/7/")) "a" else "b"}.mp4?fixture-signature=not-a-real-signature")}
+                else claimFixture()
+            },{})}
+            ui.waitUntil(30_000){ui.onAllNodesWithTag("claims_sequence_done").fetchSemanticsNodes().isNotEmpty()}
+            org.junit.Assert.assertEquals(2,metadata);org.junit.Assert.assertTrue(server.paths.any{it.startsWith("/a.mp4")});org.junit.Assert.assertTrue(server.paths.any{it.startsWith("/b.mp4")});org.junit.Assert.assertFalse(server.authorization.get())
+        }
+    }
+}
+private class ClaimVideoServer(private val bytes: ByteArray): java.io.Closeable {
+    private val listener=java.net.ServerSocket(0,16,java.net.InetAddress.getByName("127.0.0.1"))
+    private val pool=java.util.concurrent.Executors.newCachedThreadPool()
+    val paths=java.util.concurrent.CopyOnWriteArrayList<String>()
+    val authorization=java.util.concurrent.atomic.AtomicBoolean(false)
+    val port get()=listener.localPort
+    init{pool.execute{
+        while(!listener.isClosed){
+            val socket=try{listener.accept()}catch(_:java.io.IOException){break}
+            pool.execute{socket.use{client->try{
+                client.soTimeout=5000;val input=client.getInputStream().bufferedReader();val request=input.readLine()?:return@execute
+                val method=request.substringBefore(' ');paths.add(request.substringAfter(' ').substringBefore(' '));var start=0;var end=bytes.lastIndex;var range=false
+                while(true){val line=input.readLine()?:break;if(line.isEmpty())break
+                    if(line.startsWith("Authorization:",true))authorization.set(true)
+                    if(line.startsWith("Range: bytes=",true)){val pair=line.substringAfter('=').split('-');start=pair[0].toInt();end=pair.getOrNull(1)?.toIntOrNull()?.coerceAtMost(bytes.lastIndex)?:bytes.lastIndex;range=true}
+                }
+                val output=client.getOutputStream()
+                if(start<0 || start>bytes.lastIndex || end<start){output.write("HTTP/1.1 416 Range Not Satisfiable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".toByteArray());return@execute}
+                val length=end-start+1;val extra=if(range)"Content-Range: bytes $start-$end/${bytes.size}\r\n" else ""
+                output.write(("HTTP/1.1 ${if(range) "206 Partial Content" else "200 OK"}\r\nContent-Type: video/mp4\r\nAccept-Ranges: bytes\r\nContent-Length: $length\r\n"+extra+"Connection: close\r\n\r\n").toByteArray())
+                if(method!="HEAD")output.write(bytes,start,length);output.flush()
+            }catch(_:java.io.IOException){ /* Expected when the real player releases a clip mid-stream. */ }}}
+        }
+    }}
+    override fun close(){listener.close();pool.shutdownNow()}
+}

@@ -32,6 +32,10 @@ class AndroidKnowledgeFixtureTest {
     @Autowired JdbcTemplate jdbc;
     @Autowired org.springframework.beans.factory.ObjectProvider<com.fragpicker.integration.visual.VisualClient> visual;
     @Autowired com.fragpicker.digest.DigestStore digests;
+    @Autowired com.fragpicker.knowledge.claim.ClaimService claims;
+    @Autowired com.fragpicker.knowledge.claim.ClaimMapper claimData;
+    @Autowired com.fragpicker.knowledge.claim.ClaimRelationService comparisons;
+    @Autowired com.fragpicker.knowledge.EnrichmentStore enrichment;
     @DynamicPropertySource static void database(DynamicPropertyRegistry registry) {
         registry.add("spring.datasource.url", () -> System.getenv("DB_TEST_URL"));
         registry.add("spring.datasource.username", () -> System.getenv("DB_TEST_USERNAME"));
@@ -106,6 +110,31 @@ class AndroidKnowledgeFixtureTest {
             jdbc.update("UPDATE visual_jobs SET source_sha256=REPEAT('d',64) WHERE fragment_id=?", second);
             assertThat(worker.runOnce()).isTrue();
         }
+        if ("true".equals(System.getenv("ANDROID_CLAIMS_FIXTURE"))) {
+            comparison(owner,fragment,worker);
+            comparison(foreign,foreignFragment,worker);
+            assertThat(comparisons.page(owner,null,null,null,0,20,false).items()).hasSize(1);
+            assertThat(comparisons.page(foreign,null,null,null,0,20,false).items()).hasSize(1);
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM model_usage",Integer.class)).isZero();
+        }
+    }
+    private void comparison(long owner,long original,IndexWorker worker) {
+        var source=jdbc.queryForObject("SELECT content FROM fragment_sentences WHERE fragment_id=? AND user_id=? AND ordinal=0",String.class,original,owner);
+        var content=new com.fragpicker.knowledge.claim.ClaimContent("导数与变化率","导数描述函数的瞬时变化率",List.of(),List.of("曲线切线斜率"),"TRANSCRIPT",0,source);
+        var old=claims.create(owner,new com.fragpicker.knowledge.claim.ClaimService.Create(original,content,"测试笔记，不作为视频原文")).claim();
+        long second=source(owner,"另一位作者谈导数");
+        jdbc.update("UPDATE fragment_video_metadata SET author_name='作者甲' WHERE fragment_id=?",original);
+        jdbc.update("UPDATE fragment_video_metadata SET author_name='作者乙' WHERE fragment_id=?",second);
+        jdbc.update("UPDATE ingestion_jobs SET stage='KNOWLEDGE_PENDING',next_attempt_at='2000-01-01' WHERE fragment_id=?",second);
+        jdbc.update("UPDATE fragments SET status='KNOWLEDGE_PENDING' WHERE id=?",second);
+        var lease=enrichment.claim().orElseThrow();assertThat(lease.fragmentId()).isEqualTo(second);
+        var prior=enrichment.priorClaims(lease,enrichment.source(lease));assertThat(prior.items()).anyMatch(p->p.id()==old.id());
+        var relation=new com.fragpicker.knowledge.claim.ClaimComparison.Candidate(0,old.id(),com.fragpicker.knowledge.claim.ClaimComparison.Kind.COMPLEMENTARY,
+            "教学夹具分析候选：两侧围绕变化率与切线相互补充，原文没有明确条件，仍需人工核对。",source,source);
+        var result=new com.fragpicker.knowledge.EnrichmentResult("导数与变化率",List.of("核对两位作者的原文"),List.of(com.fragpicker.knowledge.EnrichmentResult.Category.LEARNING),"导数原文对照","核对适用条件",List.of(),
+            new com.fragpicker.knowledge.EnrichmentResult.ClaimExtraction(List.of(content),List.of(relation)));
+        assertThat(enrichment.complete(lease,result,"device-fixture-not-a-live-model",enrichment.evidence(lease),prior)).isTrue();assertThat(worker.runOnce()).isTrue();
+        assertThat(comparisons.page(owner,original,second,null,0,20,false).items()).hasSize(1);
     }
     private void digest(long owner,long fragment,String summary) {
         var day=jdbc.queryForObject("SELECT business_date FROM fragments WHERE id=?",java.time.LocalDate.class,fragment);
