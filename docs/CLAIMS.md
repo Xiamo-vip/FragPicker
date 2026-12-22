@@ -180,3 +180,30 @@ $d | ConvertTo-Json -Depth 20
 ```
 
 测试采用真实隔离MySQL、认证HTTP、真实SDK至本机兼容HTTP服务，覆盖同键并发、预算、取消、晚响应、发布失败和删除。模型标签与费率是合成夹具，不替代云模型质量或四组真实视频实验。Android发起页面、AI只读工具仍待独立交付。
+
+
+### Android主动比较客户端协议组件
+
+客户端增加ComparisonJobsApi、严格响应模型与ComparisonJobState，作为后续发起页面共享的数据基础。此模块不新增可见页面，不把协议组件描述为已完成Android发起闭环。既有关联观点浏览及播放不变，用量页新增CLAIM_COMPARE中文标签。
+
+ComparisonJobsApi复用当前账号JsonApi，并在保留精确十进制字面量的同时传递原Idempotency-Key；401刷新认证时复用同一UUID及body，不重新生成付费意图。预览严格检查所选视频、缺失证据、最大一次调用、notExhaustive以及预算用途；canSubmit不被客户端解读为保证准入。任务页/详情模型检查状态组合、片段归属、整数ID、引文、报告来源与分页顺序；保留模型候选和RETAINED_USER_CHOICE区别，不把空报告当成无冲突结论。
+
+状态组件要求页面宿主提供按账号隔离的pending保存回调。创建请求在网络发送前保存owner、视频ID、输入与价格指纹、UUID，不保存证据文字或访问令牌。未收到可靠回执时阻止新创建；恢复、load、open、poll只读取，不隐式重发。用户明确手动重试原创建时才复用原body与UUID；错误成功响应同样保留待核对记录，不能换键重试。收到可靠创建回执后，即使后续详情读取失败也不保留创建重试意图。
+
+取消/恢复确认绑定当前任务revision。未开始的恢复须读取同一视频集合的新报价，来源已变更或UNKNOWN不得恢复；已保存响应的本地恢复仍须显式确认，不重新调用模型。控制结果不确定时只GET核对，服务器已有进展就结束原控制意图，不自动重发resume；原版本未变化时保留待核对状态，用户可继续读取或明确放弃本地核对。放弃不撤销服务器任务、不退款。后台暂停使预览及详情不再可用于确认，重新前台须刷新；页面宿主必须在STARTED范围内启动/停止轮询并取消离开后的协程，使用账号key丢弃旧状态。
+
+组件测试在真实Android运行时验证JSON、状态恢复和loopback HTTP；本机HTTP模拟认证过期/刷新，检查两次网络发送的相同UUID/body及8位小数报价。此类契约测试不替代真实Java/MySQL页面联调、云模型质量或Android多选页面验收；这些仍属于后续交付。
+
+复用方式（实际应用页面下一模块接入）：
+
+```kotlin
+val transport = ComparisonJobsApi(api)
+val state = ComparisonJobState(api.userId, transport::request, readPending, writePending)
+// 明确选定2～4条本人视频后仅读取预览：
+state.preview(selectedVideoIds.sorted())
+// 页面展示证据与报价后取得确认意图，只有用户最终确认按钮执行submit：
+val confirmation = state.confirmation()
+// state.submit(confirmation!!) // 用户确认事件中执行，非LaunchedEffect/恢复/轮询
+// 不确定创建：仅在用户选择手动重试原请求时执行：
+// state.pendingCreate?.let { state.submit(it, retry = true) }
+```

@@ -23,8 +23,8 @@ class JsonApi(val auth: AuthRepository, val userId: Long, val baseUrl: String = 
         auth.authorized(userId) { bearer -> raw(method, path, body, key, bearer) }
 
     /** Use only when a response contains exact decimal amounts; other endpoint parsing stays unchanged. */
-    suspend fun requestExact(method: String, path: String, body: JSONObject? = null): JSONObject =
-        auth.authorized(userId) { bearer -> raw(method, path, body, null, bearer, true) }
+    suspend fun requestExact(method: String, path: String, body: JSONObject? = null, key: String? = null): JSONObject =
+        auth.authorized(userId) { bearer -> raw(method, path, body, key, bearer, true) }
 
     fun connection(path: String, bearer: String): HttpURLConnection {
         require(path.startsWith("/api/v1/") && !path.contains(".."))
