@@ -5,12 +5,14 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $previous = @{}
+$disabledByDefault = @('VISUAL_CLIENT_ENABLED','VISUAL_WORKER_ENABLED','VISUAL_SEMANTIC_ENABLED',
+    'CONCEPTS_EXTRACT_WITH_ENRICHMENT','CLAIMS_EXTRACT_WITH_ENRICHMENT','CLAIMS_COMPARE_WITH_ENRICHMENT','CLAIMS_MANUAL_COMPARE_ENABLED')
 function Need([string]$Name) {
     if ([string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($Name))) { throw "Missing environment variable: $Name" }
 }
 function Enabled([string]$Name) {
     $value = [Environment]::GetEnvironmentVariable($Name)
-    if ([string]::IsNullOrWhiteSpace($value)) { return $true }
+    if ([string]::IsNullOrWhiteSpace($value)) { return $Name -notin $disabledByDefault }
     if ($value -notin @('true','false')) { throw "Expected true or false: $Name" }
     return $value -eq 'true'
 }
@@ -21,7 +23,7 @@ try {
             if ([string]::IsNullOrWhiteSpace($line) -or $line.TrimStart().StartsWith('#')) { continue }
             if ($line -notmatch '^\s*([A-Z][A-Z0-9_]*)\s*=(.*)$') { throw 'Invalid environment file assignment; values were not logged' }
             $name = $Matches[1]; $value = $Matches[2].Trim()
-            if ($name -notmatch '^(DB_|JWT_|PARSEVIDEO_|INGESTION_|TRANSCRIPTION_|OSS_|TINGWU_|ALIBABA_CLOUD_|AI_CHAT_|KNOWLEDGE_|DIGEST_|MEDIA_|INDEX_|SEARCH_|CHAT_|SCHEDULER_|SERVER_PORT$)') {
+            if ($name -notmatch '^(DB_|JWT_|PARSEVIDEO_|INGESTION_|TRANSCRIPTION_|OSS_|TINGWU_|ALIBABA_CLOUD_|AI_CHAT_|AI_USAGE_|KNOWLEDGE_|CONCEPTS_|CLAIMS_|VISUAL_|IMAGE_SEARCH_|DIGEST_|MEDIA_|INDEX_|SEARCH_|CHAT_|SCHEDULER_|SERVER_PORT$)') {
                 throw "Unsupported application variable: $name"
             }
             if ($seen.ContainsKey($name)) { throw "Duplicate environment variable: $name" }; $seen[$name] = $true
@@ -41,6 +43,7 @@ try {
     foreach ($name in @('AI_CHAT_ENABLED','PARSEVIDEO_ENABLED','OSS_ENABLED','TINGWU_ENABLED','INGESTION_WORKER_ENABLED',
             'MEDIA_WORKER_ENABLED','TRANSCRIPTION_WORKER_ENABLED','KNOWLEDGE_ENRICHMENT_ENABLED','KNOWLEDGE_INDEX_ENABLED',
             'DIGEST_WORKER_ENABLED','DIGEST_SCHEDULE_ENABLED','MEDIA_CLEANUP_ENABLED')) { $null = Enabled $name }
+    foreach ($name in ($disabledByDefault + @('VISUAL_INDEX_REFRESH_ENABLED','VISUAL_OCR_ENABLED','CONCEPTS_ON_FIRST_INDEX'))) { $null = Enabled $name }
     if (Enabled 'AI_CHAT_ENABLED') { Need 'AI_CHAT_API_KEY'; Need 'AI_CHAT_MODEL' }
     if (Enabled 'PARSEVIDEO_ENABLED') { Need 'PARSEVIDEO_BASE_URL' }
     if ((Enabled 'OSS_ENABLED') -or (Enabled 'TINGWU_ENABLED')) {
@@ -48,6 +51,7 @@ try {
     }
     if (Enabled 'OSS_ENABLED') { Need 'OSS_BUCKET'; Need 'OSS_ENDPOINT' }
     if (Enabled 'TINGWU_ENABLED') { Need 'TINGWU_APP_KEY' }
+    if (Enabled 'VISUAL_CLIENT_ENABLED') { Need 'MEDIA_WORKER_TOKEN' }
     $dependencies = @{
         INGESTION_WORKER_ENABLED = @('PARSEVIDEO_ENABLED')
         MEDIA_WORKER_ENABLED = @('PARSEVIDEO_ENABLED','OSS_ENABLED')
@@ -61,6 +65,16 @@ try {
         if (Enabled $worker) { foreach ($required in $dependencies[$worker]) {
             if (-not (Enabled $required)) { throw "$worker requires $required=true" }
         } }
+    }
+    if (Enabled 'VISUAL_WORKER_ENABLED') {
+        if (-not (Enabled 'VISUAL_CLIENT_ENABLED')) { throw 'VISUAL_WORKER_ENABLED requires VISUAL_CLIENT_ENABLED=true' }
+        if (-not (Enabled 'OSS_ENABLED')) { throw 'VISUAL_WORKER_ENABLED requires OSS_ENABLED=true' }
+    }
+    if ((Enabled 'CLAIMS_COMPARE_WITH_ENRICHMENT') -and -not (Enabled 'CLAIMS_EXTRACT_WITH_ENRICHMENT')) {
+        throw 'CLAIMS_COMPARE_WITH_ENRICHMENT requires CLAIMS_EXTRACT_WITH_ENRICHMENT=true'
+    }
+    if ((Enabled 'CLAIMS_MANUAL_COMPARE_ENABLED') -and -not (Enabled 'AI_CHAT_ENABLED')) {
+        throw 'CLAIMS_MANUAL_COMPARE_ENABLED requires AI_CHAT_ENABLED=true'
     }
     if ($Check) { Write-Output 'Application configuration validated; database/cloud connectivity was not checked.'; return }
     $resolvedJar = (Resolve-Path -LiteralPath $JarPath -ErrorAction Stop).Path

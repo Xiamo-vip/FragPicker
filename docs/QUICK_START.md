@@ -1,6 +1,6 @@
 # FragPicker 可用版本启动
 
-当前版本提供账号、分享投喂、处理状态与人工重试、日历回顾与每日总结、语义检索和 AI 对话、详情/原文/播放器、删除及设置。按最新要求，所有服务开关默认 true；启动前需补齐解析、数据库、聊天和阿里云配置。若暂时显式关闭云工作器，解析后的任务会等待媒体阶段。
+当前主线提供账号、分享投喂、人工重试、历史与日总结、片段检索/字幕定位/笔记、多模态证据、知识星图、观点对比和有来源的 AI 对话。先保障收集—理解—检索—回放—可信问答核心链路，附加功能后置。原有12个基础服务默认 true；新增视觉处理和新增模型分析能力仍按下面的独立开关显式开启。云工作器关闭时，任务停留在相应阶段，不代表完整处理成功。
 
 ## Android
 
@@ -17,9 +17,9 @@ $env:JAVA_HOME = '<本机 JDK 21 目录>'
 
 ## Windows 后端
 
-需要 JDK 21 与 MySQL 8.0/8.4。先用本机管理员执行 Server/scripts/init-local-mysql.sql，按注释单独建立 fragpicker 账号及授权；脚本不会清空已有数据库。表结构由 Flyway 自动迁移到 V14。
+需要 JDK 21 与 MySQL 8.0/8.4。先用本机管理员执行 Server/scripts/init-local-mysql.sql，按注释单独建立 fragpicker 账号及授权；脚本不会清空已有数据库。表结构由 Flyway 增量迁移；当前主线最新为 V37，以 `Server/src/main/resources/db/migration/` 为准，不清空旧数据库。先做好现有数据库备份，不手工重建旧表。
 
-1. 将 Server/.env.example 复制为 Server/.env；填写本机数据库密码、稳定的 JWT_SIGNING_KEY 和阿里云/听悟凭据，所有流程开关已经为 true。凭据文件被 Git 忽略，不要提交。
+1. 将 Server/.env.example 复制为 Server/.env；填写本机数据库密码、稳定的 JWT_SIGNING_KEY 和阿里云/听悟凭据，原有基础流程默认启用，新增分析能力仍默认关闭。凭据文件被 Git 忽略，不要提交。
 2. 保留现有 AI_CHAT_API_KEY 环境变量，或在本机 .env 填写。聊天模型示例使用已验证的 deepseek-flash，可替换成供应商实际支持的模型。
 3. 在仓库根目录执行下面命令。已有进程环境变量优先于 .env；值按字面读取，不执行表达式，也不支持行末注释。Java 进程启动后修改变量需重启生效。
 
@@ -40,6 +40,29 @@ Linux 使用同一 JAR，向服务进程注入 .env.example 所列环境变量�
 
 源码默认值、.env.example 与启动脚本均默认启用全部12个服务开关：AI_CHAT_ENABLED、PARSEVIDEO_ENABLED、OSS_ENABLED、TINGWU_ENABLED、INGESTION_WORKER_ENABLED、MEDIA_WORKER_ENABLED、TRANSCRIPTION_WORKER_ENABLED、KNOWLEDGE_ENRICHMENT_ENABLED、KNOWLEDGE_INDEX_ENABLED、DIGEST_WORKER_ENABLED、DIGEST_SCHEDULE_ENABLED、MEDIA_CLEANUP_ENABLED。
 
-已有 .env 或进程环境中的 false 优先于源码默认值，更新后请检查这些配置并重启。需要正确的私有 Bucket、Endpoint、AccessKey、听悟 AppKey 和模型配置；缺少必需配置会在启动时提示错误。仅开启开关不能代替真实云联调。重新提交不确定的云转写前会要求确认可能产生的费用。
+启动器支持当前模板中的 `VISUAL_`、`CONCEPTS_`、`CLAIMS_`、`AI_USAGE_`、`IMAGE_SEARCH_` 等应用配置，不允许覆盖 PATH 等非应用变量。已有 .env 或进程环境中的 false 优先于源码默认值，更新后请检查这些配置并重启。需要正确的私有 Bucket、Endpoint、AccessKey、听悟 AppKey 和模型配置；缺少必需配置会在启动时提示错误。仅开启开关不能代替真实云联调。重新提交不确定的云转写前会要求确认可能产生的费用。
 
 真实 OSS/听悟→转写→入库→安卓播放验收按用户要求延期。现有服务健康检查不代表它已更新到本次源码；部署时应替换 JAR 并重启。已签名媒体地址过期时重新获取，删除后不再向客户端生成播放地址。
+
+
+## 新增能力保持显式开启
+
+| 配置 | 默认 | 依赖与行为 |
+|---|---|---|
+| VISUAL_CLIENT_ENABLED | false | 需要MEDIA_WORKER_TOKEN，连接内部Python媒体服务，不直接向Android开放 |
+| VISUAL_WORKER_ENABLED | false | 需要VISUAL_CLIENT_ENABLED和OSS_ENABLED；只在后台运行媒体分析 |
+| VISUAL_SEMANTIC_ENABLED | false | 可选本地CLIP，模型未准备好时保留OCR/画面结果 |
+| CONCEPTS_EXTRACT_WITH_ENRICHMENT | false | 在已有增强请求中提取有据概念，不单独启用模型 |
+| CLAIMS_EXTRACT_WITH_ENRICHMENT | false | 在已有增强请求中提取原文观点 |
+| CLAIMS_COMPARE_WITH_ENRICHMENT | false | 必须同时开启观点提取，不自行开启聊天模型 |
+| CLAIMS_MANUAL_COMPARE_ENABLED | false | 必须已有AI_CHAT_ENABLED；客户端预览并明确确认后才创建任务 |
+
+VISUAL_INDEX_REFRESH_ENABLED和CONCEPTS_ON_FIRST_INDEX为已有本地整理行为，默认true，不代表云端付费分析自动开启。`AI_USAGE_`配置的是费率估算，未配置不等于免费；预算与确认机制见[用量说明](USAGE_BUDGETS.md)。不要为通过启动检查而一次性开启所有可选能力。
+
+核心启动配置回归：
+
+```powershell
+./Server/scripts/Test-StartupConfiguration.ps1
+```
+
+该测试仅使用合成配置，验证当前`.env.example`、可选能力默认值、依赖、环境变量优先级及异常后还原。不连接数据库、听悟、OSS或聊天供应商；`Start-Server.ps1 -Check`也不是连通性、模型推理、迁移或完整核心链路验收。视觉服务运行方法见[MediaWorker说明](../MediaWorker/README.md)。

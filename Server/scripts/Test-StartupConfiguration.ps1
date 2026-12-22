@@ -124,7 +124,67 @@ try {
     Assert-EnvironmentRestored
     Write-Output 'PASS non-application variables remain forbidden'
 
-    Write-Output '9 startup configuration checks passed; no database/cloud connectivity attempted.'
+    # Use the repository template itself, not a frozen list of the original twelve switches.
+    $values = @{}
+    foreach ($line in [IO.File]::ReadAllLines((Join-Path (Split-Path $PSScriptRoot) '.env.example'))) {
+        if ($line -match '^([A-Z][A-Z0-9_]*)=(.*)$') { $values[$Matches[1]] = $Matches[2] }
+    }
+    foreach ($name in $base.Keys) { $values[$name] = $base[$name] }
+    Check-Configuration (Write-Fixture $values); Assert-EnvironmentRestored
+    Write-Output 'PASS current repository env template with synthetic required credentials'
+
+    $local = @{}
+    foreach ($name in @('DB_URL','DB_USERNAME','DB_PASSWORD','JWT_SIGNING_KEY')) { $local[$name] = $base[$name] }
+    foreach ($name in $flags) { $local[$name] = 'false' }
+    $optional = @('VISUAL_CLIENT_ENABLED','VISUAL_WORKER_ENABLED','VISUAL_SEMANTIC_ENABLED','CONCEPTS_EXTRACT_WITH_ENRICHMENT',
+        'CLAIMS_EXTRACT_WITH_ENRICHMENT','CLAIMS_COMPARE_WITH_ENRICHMENT','CLAIMS_MANUAL_COMPARE_ENABLED')
+    $values = $local.Clone(); foreach ($name in $optional) { $values[$name] = 'false' }
+    $values['VISUAL_INDEX_REFRESH_ENABLED'] = 'true'; $values['VISUAL_OCR_ENABLED'] = 'true'; $values['CONCEPTS_ON_FIRST_INDEX'] = 'true'
+    $values['AI_USAGE_CURRENCY'] = 'CNY'; $values['AI_USAGE_INPUT_PER_MILLION'] = ''; $values['AI_USAGE_OUTPUT_PER_MILLION'] = ''
+    $values['IMAGE_SEARCH_MIN_SIMILARITY'] = '0.30'
+    Check-Configuration (Write-Fixture $values); Assert-EnvironmentRestored
+    Write-Output 'PASS local optional modules and unpriced usage do not enable paid services'
+
+    $values = $local.Clone(); $values['VISUAL_CLIENT_ENABLED'] = 'true'
+    Expect-Rejection (Write-Fixture $values) 'Missing environment variable: MEDIA_WORKER_TOKEN'; Assert-EnvironmentRestored
+    Write-Output 'PASS enabled visual client requires internal token without logging it'
+
+    $values = $local.Clone(); $values['VISUAL_WORKER_ENABLED'] = 'true'
+    Expect-Rejection (Write-Fixture $values) 'VISUAL_WORKER_ENABLED requires VISUAL_CLIENT_ENABLED=true'; Assert-EnvironmentRestored
+    Write-Output 'PASS visual worker requires explicitly enabled client'
+
+    $values = $local.Clone(); $values['VISUAL_WORKER_ENABLED'] = 'true'; $values['VISUAL_CLIENT_ENABLED'] = 'true'; $values['MEDIA_WORKER_TOKEN'] = 'fixture-only-media-token'
+    Expect-Rejection (Write-Fixture $values) 'VISUAL_WORKER_ENABLED requires OSS_ENABLED=true'; Assert-EnvironmentRestored
+    Write-Output 'PASS visual worker cannot run with private storage disabled'
+
+    $values = $local.Clone(); $values['VISUAL_CLIENT_ENABLED'] = 'true'; $values['MEDIA_WORKER_TOKEN'] = 'fixture-only-media-token'; $values['VISUAL_CLIENT_ENDPOINT'] = 'http://127.0.0.1:8091'
+    Check-Configuration (Write-Fixture $values); Assert-EnvironmentRestored
+    Write-Output 'PASS local visual client can be configured without starting cloud workers'
+
+    $values = $local.Clone(); $values['CLAIMS_COMPARE_WITH_ENRICHMENT'] = 'true'
+    Expect-Rejection (Write-Fixture $values) 'CLAIMS_COMPARE_WITH_ENRICHMENT requires CLAIMS_EXTRACT_WITH_ENRICHMENT=true'; Assert-EnvironmentRestored
+    Write-Output 'PASS automatic comparison requires explicit claim extraction'
+
+    $values = $local.Clone(); $values['CLAIMS_MANUAL_COMPARE_ENABLED'] = 'true'
+    Expect-Rejection (Write-Fixture $values) 'CLAIMS_MANUAL_COMPARE_ENABLED requires AI_CHAT_ENABLED=true'; Assert-EnvironmentRestored
+    Write-Output 'PASS manual comparison does not implicitly enable a model'
+
+    $values = $local.Clone(); $values['CLAIMS_MANUAL_COMPARE_ENABLED'] = 'yes'
+    Expect-Rejection (Write-Fixture $values) 'Expected true or false: CLAIMS_MANUAL_COMPARE_ENABLED'; Assert-EnvironmentRestored
+    Write-Output 'PASS invalid optional boolean rejected'
+
+    $values = $local.Clone(); $values['VISUAL_CLIENT_ENABLED'] = 'true'
+    $env:VISUAL_CLIENT_ENABLED = 'false'
+    try { Check-Configuration (Write-Fixture $values); if ($env:VISUAL_CLIENT_ENABLED -ne 'false') { throw 'Optional process override lost' } }
+    finally { $env:VISUAL_CLIENT_ENABLED = $null }
+    Assert-EnvironmentRestored
+    Write-Output 'PASS process override wins for optional services'
+
+    $values = $base.Clone(); $values['CLAIMS_EXTRACT_WITH_ENRICHMENT'] = 'true'; $values['CLAIMS_COMPARE_WITH_ENRICHMENT'] = 'true'; $values['CLAIMS_MANUAL_COMPARE_ENABLED'] = 'true'
+    Check-Configuration (Write-Fixture $values); Assert-EnvironmentRestored
+    Write-Output 'PASS explicitly enabled comparison configuration with existing model'
+
+    Write-Output '20 startup configuration checks passed; no database/cloud connectivity attempted.'
 } finally {
     foreach ($name in $saved.Keys) { [Environment]::SetEnvironmentVariable($name, $saved[$name]) }
 }
