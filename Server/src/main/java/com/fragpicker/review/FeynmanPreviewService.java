@@ -46,7 +46,7 @@ public class FeynmanPreviewService {
             ReviewDraftPreviewService.SCOPE,rows,text.codePointCount(0,text.length()),fingerprint(snapshot),true,true,true,
             "NOT_ASSESSED",false,"FEEDBACK_EXECUTION_NOT_CONNECTED");
     }
-    private String fingerprint(Snapshot snapshot){
+    String fingerprint(Snapshot snapshot){
         try{return HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(json.writeValueAsString(snapshot).getBytes(StandardCharsets.UTF_8)));}
         catch(java.security.NoSuchAlgorithmException | com.fasterxml.jackson.core.JsonProcessingException e){throw new IllegalStateException("Feynman input fingerprint failed");}
     }
