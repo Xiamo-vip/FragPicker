@@ -138,6 +138,7 @@ internal fun SegmentNotes(api: JsonApi, id: Long, start: Long, end: Long, play: 
                 Column(Modifier.padding(12.dp)) {
                     Text(row.optionalString("note") ?: "已标记的片段", style = MaterialTheme.typography.bodyLarge)
                     TextButton(onClick = { play(a, b) }) { Text("回放 · ${timestamp(a)} – ${timestamp(b)}") }
+                    com.fragpicker.android.feature.review.CreateReviewButton(api,row.getLong("id"))
                     Row {
                         TextButton(onClick = { current = row; editing = true }, modifier = Modifier.testTag("edit_note")) { Text("编辑") }
                         TextButton(onClick = { deleting = row }, modifier = Modifier.testTag("delete_note")) { Text("删除") }

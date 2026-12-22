@@ -89,7 +89,7 @@ internal fun ReviewScreen(load: suspend () -> StudyQueue,next: suspend (StudyQue
                 if(index==queue!!.items.lastIndex && queue!!.afterId!=null) TextButton(onClick={scope.launch {
                     busy=true;error=null;try {queue=next(queue!!);index=0;revealed=false}catch(e: CancellationException){throw e}catch(e:Exception){error=failureMessage(e)}finally{busy=false}
                 }},enabled=!busy){Text("加载下一页")}
-            } else if(queue!=null && !busy) Text("暂无到期卡片。当前支持复习已有问答卡，制卡入口仍在接入。",Modifier.testTag("review_empty"))
+            } else if(queue!=null && !busy) Text("暂无到期卡片。到视频详情 → 笔记，从已保存片段制作复习卡。",Modifier.testTag("review_empty"))
             Spacer(Modifier.height(LocalNavigationInset.current+24.dp))
         }
     }

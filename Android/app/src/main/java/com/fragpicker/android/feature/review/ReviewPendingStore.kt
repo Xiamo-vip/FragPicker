@@ -19,6 +19,6 @@ internal class ReviewPendingStore(context: Context, owner: Long, base: String) {
     }
     companion object {
         private const val NAME="review_pending_v1"
-        fun clearAll(context: Context) { check(context.getSharedPreferences(NAME,Context.MODE_PRIVATE).edit().clear().commit()) }
+        fun clearAll(context: Context) { check(context.getSharedPreferences(NAME,Context.MODE_PRIVATE).edit().clear().commit());CardDraftStore.clearAll(context) }
     }
 }
