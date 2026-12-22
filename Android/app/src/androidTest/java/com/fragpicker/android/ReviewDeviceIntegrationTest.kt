@@ -71,6 +71,21 @@ class ReviewDeviceIntegrationTest {
         runBlocking{app.authRepository.logout();val foreign=app.authRepository.login("android_foreign","Android-fixture-123!")
             val denied=JsonApi(app.authRepository,foreign.id)
             try{denied.request("GET","/api/v1/reviews/cards/$id");fail("Foreign card exposed")}catch(e:com.fragpicker.android.core.auth.AuthApiFailure){assertEquals(404,e.status)}
+            app.authRepository.logout();app.authRepository.login("android_fixture","Android-fixture-123!")
         }
+        ui.onNodeWithTag("review_manage").performScrollTo().performClick();waitFor("card_edit_$id")
+        ui.onNodeWithTag("card_edit_$id").performScrollTo().performClick()
+        ui.onNodeWithTag("card_edit_question").performTextReplacement("修改后的导数问题")
+        ui.onNodeWithTag("card_edit_save").performClick();ui.waitUntil(30_000){ui.onAllNodes(hasTestTag("card_question_$id") and hasText("修改后的导数问题")).fetchSemanticsNodes().isNotEmpty()}
+        ui.onNodeWithTag("card_question_$id").assertTextEquals("修改后的导数问题")
+        assertEquals("NEW",get("/api/v1/reviews/cards/$id/state").getString("state"))
+        assertEquals(0,get("/api/v1/reviews/cards/$id/state").getInt("reviewCount"))
+        assertEquals(1,get("/api/v1/reviews/cards/$id/events").getJSONArray("items").length())
+        ui.onNodeWithTag("card_delete_$id").performScrollTo().performClick()
+        assertEquals(1,get("/api/v1/reviews/cards").getJSONArray("items").length())
+        ui.onNodeWithTag("card_delete_confirm").performClick();waitFor("cards_empty")
+        assertEquals(0,get("/api/v1/reviews/cards").getJSONArray("items").length())
+        assertEquals(segmentId,get("/api/v1/segments/$segmentId").getJSONObject("segment").getLong("id"))
+        try{get("/api/v1/reviews/cards/$id/state");fail("Deleted review state survived")}catch(e:com.fragpicker.android.core.auth.AuthApiFailure){assertEquals(404,e.status)}
     }
 }

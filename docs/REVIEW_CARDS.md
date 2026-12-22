@@ -48,4 +48,4 @@ $env:MAVEN_ARGS='-o -Dtest=ReviewCardValidationTest,ReviewCardIntegrationTest,Da
 
 ## 评分与记忆调度
 
-已增加 [FSRS 评分、到期队列与版本化记录](REVIEW_SCHEDULING.md)。编辑问答会开始新的学习周期但保留旧版本评分历史；删除卡片同时清理评分与调度。Android 手工制卡、复习评分页面已接入，并已通过真实隔离 API/MySQL 设备验证；AI 出题、卡片编辑/删除页面和真实学习效果验收仍未完成。
+已增加 [FSRS 评分、到期队列与版本化记录](REVIEW_SCHEDULING.md)。编辑问答会开始新的学习周期但保留旧版本评分历史；删除卡片同时清理评分与调度。Android 手工制卡、复习评分页面已接入，并已通过真实隔离 API/MySQL 设备验证；卡片列表、编辑和删除页面已接入；编辑需提交当前版本，开始新的学习周期但保留旧评分历史，删除需二次确认并保留原视频和笔记。AI 出题和真实学习效果验收仍未完成。
