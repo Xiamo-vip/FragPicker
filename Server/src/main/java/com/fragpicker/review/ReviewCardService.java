@@ -45,8 +45,9 @@ public class ReviewCardService {
     private final SegmentMapper segments;
     private final UserAccountMapper users;
     private final ObjectMapper json;
-    public ReviewCardService(ReviewCardMapper data,SegmentMapper segments,UserAccountMapper users,ObjectMapper json){
-        this.data=data;this.segments=segments;this.users=users;this.json=json;
+    private final ReviewScheduleMapper schedules;
+    public ReviewCardService(ReviewCardMapper data,SegmentMapper segments,UserAccountMapper users,ObjectMapper json,ReviewScheduleMapper schedules){
+        this.data=data;this.segments=segments;this.users=users;this.json=json;this.schedules=schedules;
     }
     @Transactional
     public Created create(long owner,Create input){
@@ -83,6 +84,7 @@ public class ReviewCardService {
         String question=text(input.question(),500),answer=text(input.answer(),2000);
         lockOwner(owner);existing(owner,id);
         if(data.edit(owner,id,input.revision(),question,answer)!=1)throw conflict();
+        schedules.deleteState(owner,id);
         return detail(owner,existing(owner,id));
     }
     @Transactional
@@ -92,6 +94,7 @@ public class ReviewCardService {
         if(row.deleted())return;
         if(data.remove(owner,id,revision)!=1)throw conflict();
         data.removeEvidence(owner,id);
+        schedules.deleteEvents(owner,id);schedules.deleteState(owner,id);
     }
     private ReviewCardMapper.Row existing(long owner,long id){
         if(id<1)throw invalid();var row=data.get(owner,id);if(row==null || row.deleted())throw missing();return row;
@@ -101,7 +104,7 @@ public class ReviewCardService {
         String status=evidence.isEmpty()?"NO_EVIDENCE":evidence.stream().allMatch(ReviewCardMapper.Evidence::current)?"CURRENT":"STALE";
         return new Detail(card(row),evidence,status,"NOT_ASSESSED","SNAPSHOT_MAX_32_TRANSCRIPT_60_OCR");
     }
-    private Card card(ReviewCardMapper.Row r){return new Card(r.id(),r.fragmentId(),r.segmentId(),r.startMs(),r.endMs(),r.question(),r.answer(),r.revision(),"QUESTION_ANSWER","USER",r.createdAt(),r.updatedAt());}
+    Card card(ReviewCardMapper.Row r){return new Card(r.id(),r.fragmentId(),r.segmentId(),r.startMs(),r.endMs(),r.question(),r.answer(),r.revision(),"QUESTION_ANSWER","USER",r.createdAt(),r.updatedAt());}
     private void lockOwner(long owner){
         var user=owner>0?users.lockById(owner):null;
         if(user==null || !Boolean.TRUE.equals(user.getEnabled()))throw new ApiException(HttpStatus.UNAUTHORIZED,"SESSION_INVALID","请重新登录");
