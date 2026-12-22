@@ -10,7 +10,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.*;
 
-/** Durable queue component only. No public submission endpoint, poller, or model invocation until metering is integrated. */
+/** Durable owner-scoped queue. Model calls occur outside queue transactions. */
 @Service
 @Profile("database")
 @Transactional(isolation=Isolation.READ_COMMITTED,timeout=10)
@@ -63,8 +63,38 @@ public class ReviewGenerationQueue {
         if(!current.inputFingerprint().equals(row.inputHash()) || !row.algorithmVersion().equals(ReviewDrafts.VERSION)){
             jobs.stop(row.userId(),row.id(),"FAILED","REVIEW_INPUT_CHANGED");return Optional.empty();
         }
-        if(!current.budget().currentQuote().fingerprint().equals(row.pricingHash())){jobs.stop(row.userId(),row.id(),"FAILED","MODEL_PRICING_CHANGED");return Optional.empty();}
+        if(row.callState().equals("NOT_STARTED") && !current.budget().currentQuote().fingerprint().equals(row.pricingHash())){jobs.stop(row.userId(),row.id(),"FAILED","MODEL_PRICING_CHANGED");return Optional.empty();}
         String token=UUID.randomUUID().toString();jobs.claim(row.userId(),row.id(),token);return Optional.of(new Lease(row.userId(),row.id(),token,row.callState().equals("RESPONSE_SAVED")));
+    }
+    /** Revalidate current evidence after the network call; cancellation or a replaced lease wins. */
+    public boolean complete(Lease lease){
+        var row=leased(lease);if(row==null)return false;
+        if(!row.callState().equals("RESPONSE_SAVED"))throw new IllegalStateException("Review checkpoint required");
+        try{
+            var current=previews.preview(lease.owner(),row.segmentId());
+            if(!current.inputFingerprint().equals(row.inputHash())){jobs.stop(lease.owner(),lease.id(),"FAILED","REVIEW_INPUT_CHANGED");return false;}
+            new ReviewDrafts(json).parse(row.responseText(),current.sources().stream().map(ReviewDraftSourceMapper.Source::sample).toList());
+        }catch(ApiException e){
+            if(e.status()!=HttpStatus.NOT_FOUND && e.status()!=HttpStatus.CONFLICT)throw e;
+            jobs.stop(lease.owner(),lease.id(),"FAILED","REVIEW_INPUT_CHANGED");return false;
+        }
+        jobs.stop(lease.owner(),lease.id(),"SUCCEEDED",null);return true;
+    }
+    public void failed(Lease lease,String admissionCode,LocalDateTime retryAt){
+        var row=leased(lease);if(row==null)return;
+        if(row.callState().equals("STARTED")){jobs.stop(lease.owner(),lease.id(),"UNKNOWN","CALL_OUTCOME_UNKNOWN");return;}
+        if(row.callState().equals("RESPONSE_SAVED")){jobs.stop(lease.owner(),lease.id(),"FAILED","REVIEW_RESPONSE_OR_PERSISTENCE_FAILED");return;}
+        if(admissionCode!=null && Set.of("AI_BUDGET_CALL_LIMIT","AI_BUDGET_COST_LIMIT","AI_BUDGET_OVERRUN_REVIEW","AI_BUDGET_UNPRICED_USAGE","AI_BUDGET_CURRENCY_CHANGED").contains(admissionCode)){
+            jobs.defer(lease.owner(),lease.id(),retryAt,admissionCode);return;
+        }
+        jobs.stop(lease.owner(),lease.id(),"FAILED",admissionCode==null?"REVIEW_GENERATION_FAILED":admissionCode);
+    }
+    private ReviewGenerationMapper.Row leased(Lease lease){
+        var user=users.lockById(lease.owner());var row=jobs.lock(lease.owner(),lease.id());
+        if(row==null || !row.state().equals("RUNNING") || !Objects.equals(row.leaseToken(),lease.token()))return null;
+        if(user==null || !Boolean.TRUE.equals(user.getEnabled())){jobs.stop(lease.owner(),lease.id(),"CANCELLED","ACCOUNT_DISABLED");return null;}
+        if(row.leaseExpiresAt()==null || !row.leaseExpiresAt().isAfter(LocalDateTime.now(ZoneOffset.UTC)))return null;
+        return row;
     }
     private static ApiException fail(HttpStatus status,String code){return new ApiException(status,code,"请重新预览本人来源、报价与任务状态后确认");}
 }

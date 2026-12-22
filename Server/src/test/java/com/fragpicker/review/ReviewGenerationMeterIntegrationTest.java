@@ -29,6 +29,7 @@ class ReviewGenerationMeterIntegrationTest {
     @Autowired ReviewCardService cards;
     @Autowired com.fragpicker.usage.UsageLedgerService ledger;
     @Autowired ReviewUsageGateway gateway;
+    @Autowired ReviewGenerationExecutor executor;
     @Autowired ReviewGenerationQueue queue;
     @Autowired ReviewGenerationMapper jobs;
     @Autowired ReviewDraftPreviewService previews;
@@ -69,15 +70,16 @@ class ReviewGenerationMeterIntegrationTest {
     static final java.util.concurrent.atomic.AtomicInteger calls=new java.util.concurrent.atomic.AtomicInteger(),status=new java.util.concurrent.atomic.AtomicInteger(200);
     static final java.util.concurrent.atomic.AtomicReference<Runnable> onCall=new java.util.concurrent.atomic.AtomicReference<>(()->{});
     static volatile boolean missingUsage=false;
+    static volatile String draftPayload="{\"items\":[]}";
     static synchronized com.sun.net.httpserver.HttpServer provider(){
         if(server!=null)return server;
         try{server=com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1",0),0);
             server.createContext("/",exchange->{calls.incrementAndGet();exchange.getRequestBody().readAllBytes();onCall.get().run();
-                String body="{\"id\":\"fixture\",\"object\":\"chat.completion\",\"model\":\"review-fixture\",\"choices\":[{\"index\":0,\"finish_reason\":\"stop\",\"message\":{\"role\":\"assistant\",\"content\":\"{\\\"items\\\":[]}\"}}]"+(missingUsage?"":",\"usage\":{\"prompt_tokens\":100,\"completion_tokens\":50,\"total_tokens\":150}")+"}";
+                String body="{\"id\":\"fixture\",\"object\":\"chat.completion\",\"model\":\"review-fixture\",\"choices\":[{\"index\":0,\"finish_reason\":\"stop\",\"message\":{\"role\":\"assistant\",\"content\":"+new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(draftPayload)+"}}]"+(missingUsage?"":",\"usage\":{\"prompt_tokens\":100,\"completion_tokens\":50,\"total_tokens\":150}")+"}";
                 byte[] bytes=body.getBytes(java.nio.charset.StandardCharsets.UTF_8);exchange.getResponseHeaders().set("Content-Type","application/json");exchange.sendResponseHeaders(status.get(),bytes.length);try(var out=exchange.getResponseBody()){out.write(bytes);}});server.start();return server;
         }catch(java.io.IOException e){throw new IllegalStateException(e);}
     }
-    @BeforeEach void resetProvider(){calls.set(0);status.set(200);missingUsage=false;onCall.set(()->{});}
+    @BeforeEach void resetProvider(){calls.set(0);status.set(200);missingUsage=false;draftPayload="{\"items\":[]}";onCall.set(()->{});}
     @AfterAll static void stopProvider(){if(server!=null)server.stop(0);}
     record Input(long owner,ReviewGenerationMapper.Row job,ReviewGenerationQueue.Lease lease,String price){}
     Input ready(){long owner=owner();var p=previews.preview(owner,source(owner,TEXT).id());var job=queue.enqueue(owner,UUID.randomUUID().toString(),new ReviewGenerationQueue.Confirmation(p.segmentId(),p.inputFingerprint(),p.budget().currentQuote().fingerprint(),true));return new Input(owner,job,queue.claim().orElseThrow(),p.budget().currentQuote().fingerprint());}
@@ -139,4 +141,45 @@ class ReviewGenerationMeterIntegrationTest {
         var i=ready();jdbc.update("UPDATE review_generation_jobs SET input_json=JSON_SET(input_json,'$.sources[0].text','不属于已确认原文') WHERE id=?",i.job().id());
         assertThatThrownBy(()->gateway.generate(i.lease(),i.price())).isInstanceOf(IllegalStateException.class);assertThat(calls.get()).isZero();assertThat(usageCount(i.owner())).isZero();
     }
+    Input pending(){var i=ready();jdbc.update("UPDATE review_generation_jobs SET lease_expires_at='2000-01-01' WHERE id=?",i.job().id());return i;}
+    @Test void executorPublishesOnlyDraftsAndNeverCreatesCards(){
+        var i=pending();assertThat(executor.runOnce()).isTrue();var row=jobs.get(i.owner(),i.job().id());
+        assertThat(row.state()).isEqualTo("SUCCEEDED");assertThat(row.leaseToken()).isNull();assertThat(row.callState()).isEqualTo("RESPONSE_SAVED");assertThat(calls.get()).isOne();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM review_cards WHERE user_id=?",Integer.class,i.owner())).isZero();assertThat(executor.runOnce()).isFalse();
+    }
+    @Test void executorBudgetWaitDoesNotCallAndRechecksWhenDue(){
+        var i=pending();var b=ledger.budget(i.owner());ledger.update(i.owner(),new com.fragpicker.usage.UsageLedgerService.Change(0L,true,0,null,b.currentQuote().fingerprint(),false));
+        assertThat(executor.runOnce()).isTrue();assertThat(jobs.get(i.owner(),i.job().id()).state()).isEqualTo("BUDGET_WAIT");assertThat(calls.get()).isZero();assertThat(usageCount(i.owner())).isZero();assertThat(executor.runOnce()).isFalse();
+        b=ledger.budget(i.owner());ledger.update(i.owner(),new com.fragpicker.usage.UsageLedgerService.Change(b.policy().revision(),true,2,null,b.currentQuote().fingerprint(),false));
+        jdbc.update("UPDATE review_generation_jobs SET due_at='2000-01-01' WHERE id=?",i.job().id());assertThat(executor.runOnce()).isTrue();assertThat(jobs.get(i.owner(),i.job().id()).state()).isEqualTo("SUCCEEDED");assertThat(calls.get()).isOne();
+    }
+    @Test void executorUnknownOutcomeNeverRetriesProvider(){
+        var i=pending();status.set(500);assertThat(executor.runOnce()).isTrue();assertThat(jobs.get(i.owner(),i.job().id()).state()).isEqualTo("UNKNOWN");assertThat(calls.get()).isOne();assertThat(executor.runOnce()).isFalse();assertThat(calls.get()).isOne();
+    }
+    @Test void executorRejectsSourceChangedDuringRequestButStillSettlesUsage(){
+        var i=pending();onCall.set(()->jdbc.update("UPDATE fragment_sentences SET content=CONCAT(content,'变化') WHERE fragment_id=?",i.job().fragmentId()));
+        assertThat(executor.runOnce()).isTrue();var row=jobs.get(i.owner(),i.job().id());assertThat(row.state()).isEqualTo("FAILED");assertThat(row.errorCode()).isEqualTo("REVIEW_INPUT_CHANGED");assertThat(ledger.get(i.owner(),row.usageId()).state()).isEqualTo("REPORTED");assertThat(calls.get()).isOne();
+    }
+    @Test void executorCancellationDuringRequestWins(){
+        var i=pending();onCall.set(()->{var row=jobs.get(i.owner(),i.job().id());queue.cancel(i.owner(),row.id(),row.revision());});assertThat(executor.runOnce()).isTrue();assertThat(jobs.get(i.owner(),i.job().id()).state()).isEqualTo("CANCELLED");assertThat(calls.get()).isOne();assertThat(executor.runOnce()).isFalse();
+    }
+    @Test void savedResponseRecoversLocallyEvenWhenPricingChanges(){
+        var i=ready();gateway.generate(i.lease(),i.price());jdbc.update("UPDATE review_generation_jobs SET lease_expires_at='2000-01-01',pricing_hash=? WHERE id=?","a".repeat(64),i.job().id());
+        assertThat(executor.runOnce()).isTrue();assertThat(jobs.get(i.owner(),i.job().id()).state()).isEqualTo("SUCCEEDED");assertThat(calls.get()).isOne();assertThat(usageCount(i.owner())).isOne();
+    }
+    @Test void invalidSavedResponseFailsWithoutAnotherCallAndOldLeaseCannotPublish(){
+        var i=ready();gateway.generate(i.lease(),i.price());jdbc.update("UPDATE review_generation_jobs SET response_text='invalid',lease_expires_at='2000-01-01' WHERE id=?",i.job().id());
+        assertThat(queue.complete(i.lease())).isFalse();assertThat(executor.runOnce()).isTrue();assertThat(jobs.get(i.owner(),i.job().id()).state()).isEqualTo("FAILED");assertThat(calls.get()).isOne();assertThat(executor.runOnce()).isFalse();
+    }
+
+    @Test void executorValidatesNonemptyDraftAgainstCurrentServerEvidence(){
+        var i=pending();draftPayload="""
+            {"items":[{"kind":"QUESTION_ANSWER","question":"如何安排复习？","answer":"根据回忆表现安排。","options":[],"correctIndex":null,"code":null,"sourceIndex":0,"quote":"间隔重复需要根据回忆表现安排下一次复习。"}]}
+            """;
+        assertThat(executor.runOnce()).isTrue();assertThat(jobs.get(i.owner(),i.job().id()).state()).isEqualTo("SUCCEEDED");assertThat(calls.get()).isOne();
+    }
+    @Test void executorInvalidProviderResponseIsTerminalAndStillMetered(){
+        var i=pending();draftPayload="not json";assertThat(executor.runOnce()).isTrue();var row=jobs.get(i.owner(),i.job().id());assertThat(row.state()).isEqualTo("FAILED");assertThat(row.callState()).isEqualTo("RESPONSE_SAVED");assertThat(ledger.get(i.owner(),row.usageId()).state()).isEqualTo("REPORTED");assertThat(executor.runOnce()).isFalse();assertThat(calls.get()).isOne();
+    }
+
 }

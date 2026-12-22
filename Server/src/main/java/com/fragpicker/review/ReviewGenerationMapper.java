@@ -22,7 +22,7 @@ public interface ReviewGenerationMapper {
         VALUES(#{owner},#{p.segmentId},#{p.fragmentId},#{key},#{p.inputFingerprint},#{price},#{input},#{p.draftVersion},UTC_TIMESTAMP(3),UTC_TIMESTAMP(3),UTC_TIMESTAMP(3))
         """) void insert(@Param("owner")long owner,@Param("key")String key,@Param("p")ReviewDraftPreviewService.Preview preview,@Param("price")String price,@Param("input")String input);
     @Select("SELECT id,user_id FROM review_generation_jobs WHERE (state IN ('PENDING','BUDGET_WAIT') AND due_at<=UTC_TIMESTAMP(3)) OR (state='RUNNING' AND lease_expires_at<=UTC_TIMESTAMP(3)) ORDER BY due_at,id LIMIT 1") Ref next();
-    @Update("UPDATE review_generation_jobs SET state='RUNNING',lease_token=#{token},lease_expires_at=TIMESTAMPADD(SECOND,60,UTC_TIMESTAMP(3)),revision=revision+1,updated_at=UTC_TIMESTAMP(3),error_code=NULL WHERE user_id=#{owner} AND id=#{id}")
+    @Update("UPDATE review_generation_jobs SET state='RUNNING',lease_token=#{token},lease_expires_at=TIMESTAMPADD(SECOND,600,UTC_TIMESTAMP(3)),revision=revision+1,updated_at=UTC_TIMESTAMP(3),error_code=NULL WHERE user_id=#{owner} AND id=#{id}")
     int claim(@Param("owner")long owner,@Param("id")long id,@Param("token")String token);
     @Update("UPDATE review_generation_jobs SET state=#{state},error_code=#{error},lease_token=NULL,lease_expires_at=NULL,revision=revision+1,updated_at=UTC_TIMESTAMP(3) WHERE user_id=#{owner} AND id=#{id}")
     int stop(@Param("owner")long owner,@Param("id")long id,@Param("state")String state,@Param("error")String error);
@@ -35,7 +35,9 @@ public interface ReviewGenerationMapper {
             AND EXISTS(SELECT 1 FROM model_usage u WHERE u.id=#{usage} AND u.user_id=#{lease.owner} AND u.purpose='REVIEW_GENERATE')
         """) int admitted(@Param("lease")ReviewGenerationQueue.Lease lease,@Param("usage")long usage,@Param("model")String model);
     @Update("""
-        UPDATE review_generation_jobs SET call_state='RESPONSE_SAVED',response_text=#{response},lease_expires_at=TIMESTAMPADD(SECOND,60,UTC_TIMESTAMP(3)),revision=revision+1,updated_at=UTC_TIMESTAMP(3)
+        UPDATE review_generation_jobs SET call_state='RESPONSE_SAVED',response_text=#{response},lease_expires_at=TIMESTAMPADD(SECOND,600,UTC_TIMESTAMP(3)),revision=revision+1,updated_at=UTC_TIMESTAMP(3)
         WHERE user_id=#{lease.owner} AND id=#{lease.id} AND lease_token=#{lease.token} AND state='RUNNING' AND call_state='STARTED'
         """) int response(@Param("lease")ReviewGenerationQueue.Lease lease,@Param("response")String response);
+    @Update("UPDATE review_generation_jobs SET state='BUDGET_WAIT',due_at=#{due},error_code=#{code},lease_token=NULL,lease_expires_at=NULL,revision=revision+1,updated_at=UTC_TIMESTAMP(3) WHERE user_id=#{owner} AND id=#{id} AND call_state='NOT_STARTED'")
+    int defer(@Param("owner")long owner,@Param("id")long id,@Param("due")LocalDateTime due,@Param("code")String code);
 }
