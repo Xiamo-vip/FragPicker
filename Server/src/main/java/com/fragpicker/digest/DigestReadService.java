@@ -22,7 +22,7 @@ public class DigestReadService {
         this.json=json.copy().enable(com.fasterxml.jackson.core.JsonParser.Feature.STRICT_DUPLICATE_DETECTION)
             .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
     }
-    @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
+    @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ,noRollbackFor=ApiException.class)
     public DailyDigestResponse get(long owner,String rawDate) {
         var date=date(rawDate); var counts=data.counts(owner,date); var row=jobs.day(owner,date); var change=data.change(owner,date);
         boolean budgetWait=row!=null && "BUDGET_WAIT".equals(row.status()) && row.errorCode()!=null

@@ -38,6 +38,11 @@ import java.util.Locale
 fun HomeRoute(api: JsonApi, user: UserProfile, onFeed: () -> Unit, onChat: () -> Unit, onHistory: () -> Unit, onOpen: (Long) -> Unit) {
     var graph by rememberSaveable(user.id) { mutableStateOf(false) }
     val openVideo = LocalOpenVideo.current
+    var recapping by rememberSaveable(user.id) { mutableStateOf(false) }
+    if(recapping){
+        com.fragpicker.android.feature.review.DailyRecapRoute(api,{recapping=false},openVideo)
+        return
+    }
     if (graph) {
         com.fragpicker.android.feature.graph.GraphScreen(
             { path -> api.request("GET", path) }, { graph = false },
@@ -80,13 +85,13 @@ fun HomeRoute(api: JsonApi, user: UserProfile, onFeed: () -> Unit, onChat: () ->
             } finally { model.pause() }
         }
     }
-    HomeScreen(api, user, state, { model.refresh() }, onFeed, onChat, onHistory, onOpen, onSearch = { searching = true }, onGraph = { graph = true })
+    HomeScreen(api, user, state, { model.refresh() }, onFeed, onChat, onHistory, onOpen, onSearch = { searching = true }, onGraph = { graph = true }, onRecap = { recapping = true })
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun HomeScreen(api: JsonApi, user: UserProfile, state: HomeState, onRefresh: () -> Unit,
-               onFeed: () -> Unit, onChat: () -> Unit, onHistory: () -> Unit, onOpen: (Long) -> Unit, onGraph: () -> Unit = {}, onSearch: () -> Unit) {
+               onFeed: () -> Unit, onChat: () -> Unit, onHistory: () -> Unit, onOpen: (Long) -> Unit, onGraph: () -> Unit = {}, onSearch: () -> Unit, onRecap: () -> Unit = {}) {
     val digest = state.digest
     val result = digest?.optJSONObject("result")
     Scaffold(containerColor = Color.Transparent, topBar = {
@@ -107,6 +112,12 @@ fun HomeScreen(api: JsonApi, user: UserProfile, state: HomeState, onRefresh: () 
                     Text("欢迎回来，${user.username}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
+            item { ElevatedCard(onClick=onRecap,modifier=Modifier.fillMaxWidth().testTag("home_recap")) {
+                Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
+                    Text("今日三分钟回顾",style=MaterialTheme.typography.titleMedium)
+                    Text("回忆知识点 · 完成复习 · 找回历史片段")
+                }
+            } }
             item { OutlinedButton(onClick = onGraph, modifier = Modifier.fillMaxWidth().testTag("home_graph")) { Text("个人知识星图") } }
             if (state.loading && digest == null) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
             item {

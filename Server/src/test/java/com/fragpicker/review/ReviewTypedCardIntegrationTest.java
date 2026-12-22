@@ -149,7 +149,7 @@ class ReviewTypedCardIntegrationTest {
                     st.execute("INSERT INTO review_cards(id,user_id,fragment_id,segment_id,request_id,creation_payload,question,answer,revision,created_at,updated_at) VALUES(1,1,1,1,'00000000-0000-0000-0000-000000000001',JSON_OBJECT('segmentId',1,'question','旧问题','answer','旧答案'),'旧问题','旧答案',3,UTC_TIMESTAMP(3),UTC_TIMESTAMP(3))");
                     try(var row=st.executeQuery("SELECT CAST(creation_payload AS CHAR) FROM review_cards WHERE id=1")){assertThat(row.next()).isTrue();before=row.getString(1);}
                 }
-                var flyway=org.flywaydb.core.Flyway.configure().dataSource(url,username,password).load();assertThat(flyway.migrate().migrationsExecuted).isOne();assertThat(flyway.migrate().migrationsExecuted).isZero();
+                var flyway=org.flywaydb.core.Flyway.configure().dataSource(url,username,password).target("42").load();assertThat(flyway.migrate().migrationsExecuted).isOne();assertThat(flyway.migrate().migrationsExecuted).isZero();
                 try(var c=java.sql.DriverManager.getConnection(url,username,password);var st=c.createStatement();var row=st.executeQuery("SELECT c.question,c.answer,c.revision,CAST(c.creation_payload AS CHAR),t.card_id FROM review_cards c LEFT JOIN review_card_content t ON t.card_id=c.id WHERE c.id=1")){
                     assertThat(row.next()).isTrue();assertThat(row.getString(1)).isEqualTo("旧问题");assertThat(row.getString(2)).isEqualTo("旧答案");assertThat(row.getLong(3)).isEqualTo(3);assertThat(row.getString(4)).isEqualTo(before);assertThat(row.getObject(5)).isNull();
                 }

@@ -55,4 +55,4 @@ $env:MAVEN_ARGS='-o -Dtest=AndroidKnowledgeFixtureTest,ReviewGenerationApiIntegr
 
 ## 仍需完成
 
-真实外部模型与云端媒体联调、内联关键帧、保存后完整选项/代码编辑器、费曼复述、每日三分钟回顾和真实用户实验。完整参赛计划未完成。
+真实外部模型与云端媒体联调、内联关键帧、保存后完整选项/代码编辑器、费曼复述和真实用户实验。[每日三分钟回顾](DAILY_RECAP.md) 已接通，但专题目标联动仍待实现。完整参赛计划未完成。
