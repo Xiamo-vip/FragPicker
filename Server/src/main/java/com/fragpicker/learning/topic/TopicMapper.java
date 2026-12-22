@@ -66,6 +66,8 @@ public interface TopicMapper {
     int remove(@Param("owner") long owner, @Param("id") long id, @Param("video") long video);
     @Delete("DELETE FROM learning_topic_fragments WHERE user_id=#{owner} AND topic_id=#{id}")
     int clear(@Param("owner") long owner, @Param("id") long id);
+    @Delete("DELETE FROM learning_plans WHERE user_id=#{owner} AND topic_id=#{id}")
+    int clearPlans(@Param("owner") long owner,@Param("id") long id);
 
     @Select("<script>" + """
         SELECT f.id fragment_id,LEFT(COALESCE(k.display_title,m.title,f.source_host),200) title,

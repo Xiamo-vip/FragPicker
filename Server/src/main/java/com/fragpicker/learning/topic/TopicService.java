@@ -114,6 +114,7 @@ public class TopicService {
         var current = lock(owner, id, true);
         checkRevision(current.revision(), revision, current.deletedAt() != null);
         if (current.deletedAt() == null) {
+            data.clearPlans(owner,id);
             data.clear(owner, id);
             data.tombstone(owner, id);
         }

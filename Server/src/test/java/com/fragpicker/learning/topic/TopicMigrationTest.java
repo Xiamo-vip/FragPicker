@@ -24,7 +24,7 @@ class TopicMigrationTest {
                     s.execute("INSERT INTO knowledge_segments(id,user_id,fragment_id,start_ms,end_ms,note,created_at,updated_at) VALUES(1,1,1,1000,3000,'迁移前的中文笔记',UTC_TIMESTAMP(3),UTC_TIMESTAMP(3))");
                     s.execute("INSERT INTO fragment_knowledge(fragment_id,user_id,duration_ms,summary,keywords,completed_at) VALUES(1,1,5000,'原始视频摘要',JSON_ARRAY('知识'),UTC_TIMESTAMP(3))");
                 }
-                var flyway=Flyway.configure().dataSource(url,user,password).load();assertThat(flyway.migrate().migrationsExecuted).isEqualTo(1);assertThat(flyway.info().current().getVersion().toString()).isEqualTo("46");assertThat(flyway.migrate().migrationsExecuted).isZero();
+                var flyway=Flyway.configure().dataSource(url,user,password).target("46").load();assertThat(flyway.migrate().migrationsExecuted).isEqualTo(1);assertThat(flyway.info().current().getVersion().toString()).isEqualTo("46");assertThat(flyway.migrate().migrationsExecuted).isZero();
                 try(var c=DriverManager.getConnection(url,user,password);var s=c.createStatement()) {
                     try(var rows=s.executeQuery("SELECT u.username,f.source_url,k.summary,s.note,s.revision FROM users u JOIN fragments f ON f.user_id=u.id JOIN fragment_knowledge k ON k.fragment_id=f.id JOIN knowledge_segments s ON s.fragment_id=f.id WHERE u.id=1")) {
                         assertThat(rows.next()).isTrue();assertThat(rows.getString(1)).isEqualTo("原有账号");assertThat(rows.getString(2)).isEqualTo("https://b23.tv/legacy");assertThat(rows.getString(3)).isEqualTo("原始视频摘要");assertThat(rows.getString(4)).isEqualTo("迁移前的中文笔记");assertThat(rows.getLong(5)).isEqualTo(1);assertThat(rows.next()).isFalse();
