@@ -7,7 +7,7 @@ import org.apache.ibatis.annotations.*;
 @Mapper
 public interface ReviewCardMapper {
     record Row(long id,long fragmentId,long segmentId,long startMs,long endMs,String question,String answer,
-               long revision,boolean deleted,String creationPayload,LocalDateTime createdAt,LocalDateTime updatedAt) {
+               long revision,boolean deleted,String creationPayload,LocalDateTime createdAt,LocalDateTime updatedAt,String kind,String contentJson) {
         @Override public String toString(){return "ReviewCardRow[id="+id+"]";}
     }
     record Evidence(String sourceKind,long sourceOrdinal,long startMs,long endMs,String excerpt,boolean truncated,boolean current) {
@@ -15,8 +15,9 @@ public interface ReviewCardMapper {
     }
     String SELECT="""
         SELECT c.id,c.fragment_id,c.segment_id,s.start_ms,s.end_ms,c.question,c.answer,c.revision,c.deleted,
-            CAST(c.creation_payload AS CHAR) AS creation_payload,c.created_at,c.updated_at
+            CAST(c.creation_payload AS CHAR) AS creation_payload,c.created_at,c.updated_at,COALESCE(t.kind,'QUESTION_ANSWER') AS kind,CAST(t.content_json AS CHAR) AS content_json
         FROM review_cards c JOIN knowledge_segments s ON s.id=c.segment_id AND s.user_id=c.user_id AND s.fragment_id=c.fragment_id
+        LEFT JOIN review_card_content t ON t.card_id=c.id AND t.user_id=c.user_id
         WHERE c.user_id=#{owner}
         """;
     @Select(SELECT+" AND c.id=#{id}") Row get(@Param("owner")long owner,@Param("id")long id);

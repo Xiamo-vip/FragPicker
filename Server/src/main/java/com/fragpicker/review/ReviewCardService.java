@@ -34,8 +34,13 @@ public class ReviewCardService {
         @Override public String toString(){return "ReviewCardEdit[REDACTED]";}
     }
     public record Card(long id,long fragmentId,long segmentId,long startMs,long endMs,String question,String answer,
-                       long revision,String kind,String origin,LocalDateTime createdAt,LocalDateTime updatedAt){
+                       long revision,String kind,String origin,LocalDateTime createdAt,LocalDateTime updatedAt,Content content){
         @Override public String toString(){return "ReviewCard[id="+id+"]";}
+    }
+    public record Content(List<String> options,Integer correctIndex,String code,com.fragpicker.knowledge.KnowledgeSample source,String quote,
+                          long generationJobId,int generationDraftIndex,String protocolVersion){
+        public Content { options=List.copyOf(options); }
+        @Override public String toString(){return "ReviewCardContent[REDACTED]";}
     }
     public record Detail(Card card,List<ReviewCardMapper.Evidence> evidence,String evidenceStatus,String semanticSupport,String evidenceScope){}
     public record Created(Detail detail,boolean reused){}
@@ -46,8 +51,9 @@ public class ReviewCardService {
     private final UserAccountMapper users;
     private final ObjectMapper json;
     private final ReviewScheduleMapper schedules;
-    public ReviewCardService(ReviewCardMapper data,SegmentMapper segments,UserAccountMapper users,ObjectMapper json,ReviewScheduleMapper schedules){
-        this.data=data;this.segments=segments;this.users=users;this.json=json;this.schedules=schedules;
+    private final ReviewCardContentMapper contents;
+    public ReviewCardService(ReviewCardMapper data,SegmentMapper segments,UserAccountMapper users,ObjectMapper json,ReviewScheduleMapper schedules,ReviewCardContentMapper contents){
+        this.data=data;this.segments=segments;this.users=users;this.json=json;this.schedules=schedules;this.contents=contents;
     }
     @Transactional
     public Created create(long owner,Create input){
@@ -69,6 +75,17 @@ public class ReviewCardService {
         data.snapshotOcr(owner,row.id(),row.fragmentId(),row.startMs(),row.endMs());
         return new Created(detail(owner,row),false);
     }
+    /** Called only after explicit owner-scoped draft approval, within the same transaction. */
+    @Transactional
+    public Created createApproved(long owner,long segmentId,String requestId,String payload,ReviewDrafts.Draft draft,long jobId,int draftIndex){
+        lockOwner(owner);var segment=segments.get(owner,segmentId);if(segment==null)throw missing();
+        data.insert(owner,segment.fragmentId(),segmentId,requestId,payload,draft.question(),draft.answer());
+        var row=data.byRequest(owner,requestId);
+        var content=new Content(draft.options(),draft.correctIndex(),draft.code(),draft.source(),draft.quote(),jobId,draftIndex,ReviewDrafts.VERSION);
+        try{contents.insert(owner,row.id(),draft.kind().name(),json.writeValueAsString(content));}catch(JsonProcessingException e){throw new IllegalStateException("Review content encoding failed");}
+        data.snapshotTranscript(owner,row.id(),row.fragmentId(),row.startMs(),row.endMs());data.snapshotOcr(owner,row.id(),row.fragmentId(),row.startMs(),row.endMs());
+        return new Created(detail(owner,data.get(owner,row.id())),false);
+    }
     @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
     public Detail get(long owner,long id){return detail(owner,existing(owner,id));}
     @Transactional(readOnly=true)
@@ -82,8 +99,21 @@ public class ReviewCardService {
     public Detail edit(long owner,long id,Edit input){
         if(input==null)throw invalid();revision(input.revision());
         String question=text(input.question(),500),answer=text(input.answer(),2000);
-        lockOwner(owner);existing(owner,id);
+        lockOwner(owner);var existing=existing(owner,id);
+        Content changedContent=null;
+        if(existing.contentJson()!=null){
+            var content=content(existing);
+            if(existing.kind().equals("MULTIPLE_CHOICE")){
+                int correct=content.options().indexOf(answer);if(correct<0)throw invalid();
+                content=new Content(content.options(),correct,content.code(),content.source(),content.quote(),content.generationJobId(),content.generationDraftIndex(),content.protocolVersion());
+            }
+            changedContent=content;var node=json.createObjectNode().put("kind",existing.kind()).put("question",question).put("answer",answer).put("sourceIndex",0).put("quote",content.quote());
+            node.set("options",json.valueToTree(content.options()));node.set("correctIndex",json.valueToTree(content.correctIndex()));node.set("code",json.valueToTree(content.code()));
+            try{var root=json.createObjectNode();root.putArray("items").add(node);new ReviewDrafts(json).parse(json.writeValueAsString(root),List.of(content.source()));}
+            catch(IllegalArgumentException | JsonProcessingException e){throw invalid();}
+        }
         if(data.edit(owner,id,input.revision(),question,answer)!=1)throw conflict();
+        if(changedContent!=null){try{if(contents.update(owner,id,json.writeValueAsString(changedContent))!=1)throw new IllegalStateException("Review content update lost");}catch(JsonProcessingException e){throw new IllegalStateException("Review content encoding failed");}}
         schedules.deleteState(owner,id);
         return detail(owner,existing(owner,id));
     }
@@ -93,7 +123,7 @@ public class ReviewCardService {
         var row=data.get(owner,id);if(row==null)throw missing();
         if(row.deleted())return;
         if(data.remove(owner,id,revision)!=1)throw conflict();
-        data.removeEvidence(owner,id);
+        data.removeEvidence(owner,id);contents.remove(owner,id);
         schedules.deleteEvents(owner,id);schedules.deleteState(owner,id);
     }
     private ReviewCardMapper.Row existing(long owner,long id){
@@ -104,7 +134,11 @@ public class ReviewCardService {
         String status=evidence.isEmpty()?"NO_EVIDENCE":evidence.stream().allMatch(ReviewCardMapper.Evidence::current)?"CURRENT":"STALE";
         return new Detail(card(row),evidence,status,"NOT_ASSESSED","SNAPSHOT_MAX_32_TRANSCRIPT_60_OCR");
     }
-    Card card(ReviewCardMapper.Row r){return new Card(r.id(),r.fragmentId(),r.segmentId(),r.startMs(),r.endMs(),r.question(),r.answer(),r.revision(),"QUESTION_ANSWER","USER",r.createdAt(),r.updatedAt());}
+    Card card(ReviewCardMapper.Row r){return new Card(r.id(),r.fragmentId(),r.segmentId(),r.startMs(),r.endMs(),r.question(),r.answer(),r.revision(),r.kind(),r.contentJson()==null?"USER":"AI_REVIEWED",r.createdAt(),r.updatedAt(),content(r));}
+    private Content content(ReviewCardMapper.Row row){
+        if(row.contentJson()==null)return null;
+        try{return json.readValue(row.contentJson(),Content.class);}catch(JsonProcessingException e){throw new IllegalStateException("Review card content invalid");}
+    }
     private void lockOwner(long owner){
         var user=owner>0?users.lockById(owner):null;
         if(user==null || !Boolean.TRUE.equals(user.getEnabled()))throw new ApiException(HttpStatus.UNAUTHORIZED,"SESSION_INVALID","请重新登录");

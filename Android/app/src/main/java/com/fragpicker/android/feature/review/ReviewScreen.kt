@@ -79,9 +79,10 @@ internal fun ReviewScreen(load: suspend () -> StudyQueue,next: suspend (StudyQue
             if(item!=null) {
                 Text("本页 ${index+1} / ${queue!!.items.size}")
                 Text(item.card.question,style=MaterialTheme.typography.titleLarge,modifier=Modifier.testTag("review_question"))
+                ReviewCardContext(item.card)
                 if(revealed) {
-                    Text(item.card.answer,Modifier.testTag("review_answer"))
-                    Text("答案由用户填写，未自动核实其正确性。")
+                    Text(if(item.card.kind=="TRUE_FALSE") {if(item.card.answer=="TRUE")"正确" else "错误"} else item.card.answer,Modifier.testTag("review_answer"))
+                    Text(if(item.card.origin=="AI_REVIEWED")"AI 草稿经用户审核保存，未自动证实语义正确性。" else "答案由用户填写，未自动核实其正确性。")
                     StudyRating.entries.forEach { rating ->
                         OutlinedButton(onClick={send(StudySubmission(item.card.id,item.card.revision,UUID.randomUUID().toString(),rating,null))},
                             enabled=!busy && journalReady && pending==null,modifier=Modifier.fillMaxWidth().testTag("review_rate_${rating.name}")){Text(rating.label)}
@@ -98,4 +99,13 @@ internal fun ReviewScreen(load: suspend () -> StudyQueue,next: suspend (StudyQue
     }
     if(discard) AlertDialog(onDismissRequest={discard=false},title={Text("放弃待确认请求？")},text={Text("服务端可能已经收到评分。放弃只清除本机待确认请求，不撤销服务器记录；请先核对复习状态，避免重新评分。")},
         confirmButton={TextButton(onClick={try {save(null);pending=null;discard=false}catch(e:Exception){error=failureMessage(e)}}){Text("确认放弃")}},dismissButton={TextButton(onClick={discard=false}){Text("保留请求")}})
+}
+
+@Composable
+internal fun ReviewCardContext(card:StudyCard){
+    val label=when(card.kind){"MULTIPLE_CHOICE"->"选择题";"TRUE_FALSE"->"判断题";"CLOZE"->"填空题";"IMAGE_QUESTION"->"看图回答";"CODE_UNDERSTANDING"->"代码理解";else->"问答题"}
+    Text(label,modifier=Modifier.testTag("review_kind"))
+    card.options.forEachIndexed{index,option->Text("${index+1}. $option",modifier=Modifier.testTag("review_option_$index"))}
+    card.code?.let{Text(it,fontFamily=androidx.compose.ui.text.font.FontFamily.Monospace,modifier=Modifier.testTag("review_code"))}
+    if(card.kind=="IMAGE_QUESTION")Text("请回看来源片段 ${card.sourceOrdinal?.div(1000)} 秒处的原始画面，再回答问题。",modifier=Modifier.testTag("review_image_source"))
 }

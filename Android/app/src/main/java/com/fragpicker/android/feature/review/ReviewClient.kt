@@ -15,13 +15,35 @@ private fun JSONObject.text(key: String, max: Int): String = (get(key) as String
 }
 
 internal data class StudyCard(val id: Long, val videoId: Long, val segmentId: Long, val revision: Long,
-    val startMs: Long, val endMs: Long, val question: String, val answer: String) {
+    val startMs: Long, val endMs: Long, val question: String, val answer: String,
+    val kind:String="QUESTION_ANSWER",val origin:String="USER",val options:List<String> = emptyList(),val correctIndex:Int?=null,
+    val code:String?=null,val sourceKind:String?=null,val sourceOrdinal:Long?=null) {
     override fun toString() = "StudyCard[id=$id]"
     companion object {
         fun read(j: JSONObject): StudyCard {
-            require(j.getString("kind") == "QUESTION_ANSWER" && j.getString("origin") == "USER")
+            val kind=j.getString("kind");val origin=j.getString("origin")
+            require(kind in setOf("QUESTION_ANSWER","MULTIPLE_CHOICE","TRUE_FALSE","CLOZE","IMAGE_QUESTION","CODE_UNDERSTANDING"))
+            require(origin in setOf("USER","AI_REVIEWED"))
+            val question=j.text("question",500);val answer=j.text("answer",2000)
+            var options=emptyList<String>();var correct:Int?=null;var code:String?=null;var sourceKind:String?=null;var ordinal:Long?=null
+            if(origin=="USER")require(kind=="QUESTION_ANSWER" && j.isNull("content"))
+            else {
+                val content=j.getJSONObject("content");require(content.getString("protocolVersion")=="EVIDENCE_REVIEW_DRAFT_V1")
+                content.integer("generationJobId");require(content.integer("generationDraftIndex",0)<=4)
+                val source=content.getJSONObject("source");sourceKind=source.getString("sourceKind");require(sourceKind in setOf("TRANSCRIPT","OCR"))
+                ordinal=source.integer("sourceOrdinal",0);val start=source.integer("startMs",0);val end=source.integer("endMs",0);require(end>=start && (sourceKind!="OCR" || start==end))
+                if(sourceKind=="OCR")require(ordinal==start && start>=j.integer("startMs",0) && start<j.integer("endMs",0))
+                val quote=content.text("quote",500);require(source.text("text",500).contains(quote))
+                val a=content.getJSONArray("options");require(a.length()<=6);options=(0 until a.length()).map{(a.get(it) as String).also{v->require(v.isNotBlank() && v.codePointCount(0,v.length)<=300 && '\u0000' !in v)}}
+                if(kind=="MULTIPLE_CHOICE") { val index=content.integer("correctIndex",0);require(index<=5);correct=index.toInt();require(options.size>=2 && options.distinct().size==options.size && correct in options.indices && answer==options[correct]) }
+                else require(options.isEmpty() && content.isNull("correctIndex"))
+                if(kind=="CODE_UNDERSTANDING") {code=content.text("code",500);require(quote.contains(code))} else require(content.isNull("code"))
+                if(kind=="IMAGE_QUESTION")require(sourceKind=="OCR")
+                if(kind=="TRUE_FALSE")require(answer in setOf("TRUE","FALSE"))
+                if(kind=="CLOZE")require(question.indexOf("{{blank}}")>=0 && question.indexOf("{{blank}}")==question.lastIndexOf("{{blank}}") && quote.contains(answer))
+            }
             return StudyCard(j.integer("id"),j.integer("fragmentId"),j.integer("segmentId"),j.integer("revision"),
-                j.integer("startMs",0),j.integer("endMs",0),j.text("question",500),j.text("answer",2000)).also { require(it.endMs > it.startMs) }
+                j.integer("startMs",0),j.integer("endMs",0),question,answer,kind,origin,options,correct,code,sourceKind,ordinal).also { require(it.endMs > it.startMs) }
         }
     }
 }

@@ -24,4 +24,4 @@ $env:MAVEN_ARGS='-o -Dtest=ReviewGenerationMeterIntegrationTest,ReviewGeneration
 
 ## 下一核心模块
 
-轮询、任务 API 及中断对账已接通；下一步是 Android 草稿审核保存、多题型持久化。完成这些模块前，不将 AI 自动出题标记为用户可用的完整功能。
+轮询、任务 API 及中断对账已接通；六题型持久化和逐题审核保存 API 已接通，见 [六题型卡片](REVIEW_TYPED_CARDS.md)；下一步是 Android 出题确认与草稿审核页面。完成这些模块前，不将 AI 自动出题标记为用户可用的完整功能。

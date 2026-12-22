@@ -17,7 +17,7 @@ $env:JAVA_HOME = '<本机 JDK 21 目录>'
 
 ## Windows 后端
 
-需要 JDK 21 与 MySQL 8.0/8.4。先用本机管理员执行 Server/scripts/init-local-mysql.sql，按注释单独建立 fragpicker 账号及授权；脚本不会清空已有数据库。表结构由 Flyway 增量迁移；当前主线最新为 V41，以 `Server/src/main/resources/db/migration/` 为准，不清空旧数据库。先做好现有数据库备份，不手工重建旧表。
+需要 JDK 21 与 MySQL 8.0/8.4。先用本机管理员执行 Server/scripts/init-local-mysql.sql，按注释单独建立 fragpicker 账号及授权；脚本不会清空已有数据库。表结构由 Flyway 增量迁移；当前主线最新为 V42，以 `Server/src/main/resources/db/migration/` 为准，不清空旧数据库。先做好现有数据库备份，不手工重建旧表。
 
 1. 将 Server/.env.example 复制为 Server/.env；填写本机数据库密码、稳定的 JWT_SIGNING_KEY 和阿里云/听悟凭据，原有基础流程默认启用，新增分析能力仍默认关闭。凭据文件被 Git 忽略，不要提交。
 2. 保留现有 AI_CHAT_API_KEY 环境变量，或在本机 .env 填写。聊天模型示例使用已验证的 deepseek-flash，可替换成供应商实际支持的模型。

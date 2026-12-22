@@ -57,6 +57,7 @@ internal fun ReviewCardsScreen(request:suspend (String,String,JSONObject?)->JSON
             rows.forEach{card->OutlinedCard(Modifier.fillMaxWidth()){
                 Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
                     Text(card.question,modifier=Modifier.testTag("card_question_${card.id}"))
+                    ReviewCardContext(card)
                     Text("版本 ${card.revision} · 来源片段 ${card.segmentId}")
                     TextButton(onClick={play(VideoDestination(card.videoId,card.startMs,card.endMs))},enabled=!busy){Text("回看来源片段")}
                     Row{TextButton(onClick={edit=card},enabled=!busy,modifier=Modifier.testTag("card_edit_${card.id}")){Text("编辑")}
@@ -71,6 +72,7 @@ internal fun ReviewCardsScreen(request:suspend (String,String,JSONObject?)->JSON
         var question by rememberSaveable{mutableStateOf(card.question)}
         var answer by rememberSaveable{mutableStateOf(card.answer)}
         AlertDialog(onDismissRequest={if(!busy)edit=null},title={Text("编辑复习卡")},text={Column(Modifier.verticalScroll(rememberScrollState())){
+            ReviewCardContext(card)
             Text("保存后重新安排本问题的学习周期，不覆盖其他设备已更新的版本。")
             OutlinedTextField(question,{if(it.codePointCount(0,it.length)<=500)question=it},enabled=!busy,label={Text("问题")},modifier=Modifier.testTag("card_edit_question"))
             OutlinedTextField(answer,{if(it.codePointCount(0,it.length)<=2000)answer=it},enabled=!busy,label={Text("答案")},modifier=Modifier.testTag("card_edit_answer"))
