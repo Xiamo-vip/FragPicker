@@ -16,8 +16,9 @@ import org.junit.Test
 
 class FeynmanScreenTest {
     @get:Rule val ui=createComposeRule()
-    private fun scroll(tag:String){ui.onNodeWithTag("feynman_list").performScrollToNode(hasTestTag(tag))}
-    private fun click(tag:String){scroll(tag);ui.onNodeWithTag(tag).performClick()}
+    // Wait for async content and IME-driven viewport changes, not a fixed sleep or a whole-test retry.
+    private fun scroll(tag:String){ui.waitUntil(10_000){runCatching{ui.onNodeWithTag("feynman_list").performScrollToNode(hasTestTag(tag));true}.getOrDefault(false)}}
+    private fun click(tag:String){scroll(tag);ui.onNodeWithTag(tag).assertIsEnabled().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick){it()}}
     private fun type(){scroll("feynman_input");ui.onNodeWithTag("feynman_input").performTextInput(FeynmanFixtures.learner)}
     private fun preview(){type();click("feynman_preview");scroll("feynman_quote");ui.onNodeWithTag("feynman_quote").assertExists()}
     @Test fun textEvidenceAndFeeConsentPrecedeJournaledSubmitAndExactSourcePlayback(){
