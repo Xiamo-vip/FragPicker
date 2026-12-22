@@ -67,7 +67,7 @@ public class UsageLedgerService {
             if(totals.currencies()>0 && (totals.currencies()!=1 || !q.currency().equals(totals.currency())))throw fail(HttpStatus.CONFLICT,"MODEL_USAGE_CURRENCY_CHANGED");
         }
         if(data.updateBudget(owner,input.enabled(),input.dailyCallLimit(),input.dailyCostLimit(),q.currency(),q.fingerprint(),now())!=1)throw new IllegalStateException("Budget update lost");
-        data.wake(owner,now());data.wakeDigests(owner,now());if(comparisons!=null)comparisons.wake(owner,now());return budget(owner);
+        data.wake(owner,now());data.wakeDigests(owner,now());if(comparisons!=null)comparisons.wake(owner,now());if(reviews!=null)reviews.wake(owner,now());return budget(owner);
     }
     public UsageMapper.Entry admit(long owner,long video,String key,long inputBytes){
         return admit(owner,video,key,inputBytes,null);

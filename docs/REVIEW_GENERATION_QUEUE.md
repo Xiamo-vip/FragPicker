@@ -1,6 +1,6 @@
 # AI 出题持久任务基础
 
-V40 新增 `review_generation_jobs`。`ReviewGenerationQueue` 是服务端内部持久队列组件，**尚无公开提交 API、定时工作线程或模型调用**。不会因部署迁移自动生成题目或升级历史资料；不能将此模块视为 AI 出题功能已经上线。
+V40 新增 `review_generation_jobs`。`ReviewGenerationQueue` 是服务端内部持久队列组件，其后续计费网关、执行器及默认关闭的任务 API/轮询现已接通，见 [出题任务 API](REVIEW_GENERATION_API.md)。不会因部署迁移自动生成题目或升级历史资料；不能将此模块视为 AI 出题功能已经上线。
 
 ## 已实现
 
@@ -18,7 +18,7 @@ V40 新增 `review_generation_jobs`。`ReviewGenerationQueue` 是服务端内部
 
 接入生成工作线程时必须使用独立 `REVIEW_GENERATE` 用量归属，在一个事务中提交预算预留与 `STARTED` 围栏，再在事务外调用模型；不能将出题伪装成 ENRICHMENT 或 CLAIM_COMPARE。需要默认关闭的开关、真实预算/次数限制、报价变更处理、响应持久化、未知结果处理、用户草稿审核和保存前来源复核。
 
-当前没有公开的收费任务入口；内部调用必须使用已接入的独立计费网关，不得绕过预算与调用围栏。状态枚举为后续恢复预留，但 `STARTED` 等模拟测试只证明队列恢复规则，不证明计费集成已经完成。
+公开提交必须先预览并显式确认，运营者也需开启 REVIEW_GENERATION_ENABLED。所有模型调用必须使用已接入的独立计费网关；队列单测中的模拟 STARTED 不代替真实 SDK 协议与预算集成测试。
 
 ## 验证
 
@@ -35,4 +35,4 @@ $env:MAVEN_ARGS='-o -Dtest=ReviewGenerationQueueIntegrationTest,ReviewDraftPrevi
 
 ## 独立计费围栏已接入
 
-V41 已增加任务用量回执关联，并提供内部 `ReviewUsageGateway`。独立 `REVIEW_GENERATE` 预算预留与 STARTED 围栏、响应保存、真实SDK及计费结算验证见 [出题用量集成](REVIEW_GENERATION_METERING.md)。本队列仍无自动轮询或公开提交 API；下一步接入默认关闭的工作线程和客户端确认。
+V41 已增加任务用量回执关联，并提供内部 `ReviewUsageGateway`。独立 `REVIEW_GENERATE` 预算预留与 STARTED 围栏、响应保存、真实SDK及计费结算验证见 [出题用量集成](REVIEW_GENERATION_METERING.md)。默认关闭的轮询、公开提交/查询/取消接口及中断收据对账已接通，见 [出题任务 API](REVIEW_GENERATION_API.md)。Android 确认审核仍待完成。

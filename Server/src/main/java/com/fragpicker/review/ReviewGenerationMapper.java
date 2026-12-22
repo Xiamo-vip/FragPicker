@@ -40,4 +40,13 @@ public interface ReviewGenerationMapper {
         """) int response(@Param("lease")ReviewGenerationQueue.Lease lease,@Param("response")String response);
     @Update("UPDATE review_generation_jobs SET state='BUDGET_WAIT',due_at=#{due},error_code=#{code},lease_token=NULL,lease_expires_at=NULL,revision=revision+1,updated_at=UTC_TIMESTAMP(3) WHERE user_id=#{owner} AND id=#{id} AND call_state='NOT_STARTED'")
     int defer(@Param("owner")long owner,@Param("id")long id,@Param("due")LocalDateTime due,@Param("code")String code);
+    @Update("UPDATE review_generation_jobs SET due_at=#{now},updated_at=#{now},revision=revision+1 WHERE user_id=#{owner} AND state='BUDGET_WAIT' AND call_state='NOT_STARTED'")
+    int wake(@Param("owner")long owner,@Param("now")LocalDateTime now);
+    @Select("""
+        SELECT u.id,u.user_id FROM model_usage u WHERE u.purpose='REVIEW_GENERATE' AND u.state='STARTED'
+          AND u.created_at<=TIMESTAMPADD(MINUTE,-10,UTC_TIMESTAMP(3))
+          AND NOT EXISTS(SELECT 1 FROM review_generation_jobs j WHERE j.usage_id=u.id AND j.state='RUNNING' AND j.lease_expires_at>UTC_TIMESTAMP(3))
+        ORDER BY u.id LIMIT 10
+        """) List<Ref> interruptedUsage();
+
 }

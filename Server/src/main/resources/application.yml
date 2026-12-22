@@ -37,6 +37,10 @@ management:
         enabled: true
 
 fragpicker:
+  review:
+    generation:
+      enabled: ${REVIEW_GENERATION_ENABLED:false}
+      poll-delay: ${REVIEW_GENERATION_POLL_DELAY:10s}
   business-zone: Asia/Shanghai
   usage:
     currency: ${AI_USAGE_CURRENCY:CNY}

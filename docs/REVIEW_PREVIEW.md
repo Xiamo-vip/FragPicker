@@ -10,7 +10,7 @@
 
 返回固定 `confirmationRequired=true`、`reviewRequired=true`、`semanticSupport=NOT_ASSESSED`。这表示需要用户确认模型调用与核对草稿，不表示生成任务已经启动或答案已被验证。
 
-**当前尚无生成任务公开提交接口、默认能力开关、异步工作线程或 Android 生成确认页。** 内部持久队列和独立 REVIEW_GENERATE 计费围栏已接入，见 [出题用量集成](REVIEW_GENERATION_METERING.md)。 既有报价用于前置预览，不将出题调用冒充其他已计费业务。后续生成工作线程必须使用独立费用归属、事务调用围栏、未知结果处理和来源复核，不会借此预览触发未计费云调用。
+生成任务公开提交/查询/取消、默认关闭的能力开关及异步轮询已接通，见 [出题任务 API](REVIEW_GENERATION_API.md)；Android 生成确认页仍待完成。 内部持久队列和独立 REVIEW_GENERATE 计费围栏已接入，见 [出题用量集成](REVIEW_GENERATION_METERING.md)。 既有报价用于前置预览，不将出题调用冒充其他已计费业务。生成工作线程使用独立费用归属、事务调用围栏、未知结果处理和来源复核，不会借此预览触发未计费云调用。
 
 ```powershell
 $env:MAVEN_ARGS='-o -Dtest=ReviewDraftPreviewIntegrationTest,ReviewDraftsTest,ReviewCardIntegrationTest'

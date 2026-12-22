@@ -41,7 +41,7 @@ $names = @($configNames + @($base.Keys) + @($tuning.Keys) + @('INDEX_RUNTIME_DIR
 $saved = @{}
 foreach ($name in $names) {
     $saved[$name] = [Environment]::GetEnvironmentVariable($name)
-    [Environment]::SetEnvironmentVariable($name, $null)
+    Remove-Item -LiteralPath "Env:$name" -ErrorAction SilentlyContinue
 }
 
 function Write-Fixture([hashtable]$Values) {
@@ -137,7 +137,7 @@ try {
     foreach ($name in @('DB_URL','DB_USERNAME','DB_PASSWORD','JWT_SIGNING_KEY')) { $local[$name] = $base[$name] }
     foreach ($name in $flags) { $local[$name] = 'false' }
     $optional = @('VISUAL_CLIENT_ENABLED','VISUAL_WORKER_ENABLED','VISUAL_SEMANTIC_ENABLED','CONCEPTS_EXTRACT_WITH_ENRICHMENT',
-        'CLAIMS_EXTRACT_WITH_ENRICHMENT','CLAIMS_COMPARE_WITH_ENRICHMENT','CLAIMS_MANUAL_COMPARE_ENABLED')
+        'CLAIMS_EXTRACT_WITH_ENRICHMENT','CLAIMS_COMPARE_WITH_ENRICHMENT','CLAIMS_MANUAL_COMPARE_ENABLED','REVIEW_GENERATION_ENABLED')
     $values = $local.Clone(); foreach ($name in $optional) { $values[$name] = 'false' }
     $values['VISUAL_INDEX_REFRESH_ENABLED'] = 'true'; $values['VISUAL_OCR_ENABLED'] = 'true'; $values['CONCEPTS_ON_FIRST_INDEX'] = 'true'
     $values['AI_USAGE_CURRENCY'] = 'CNY'; $values['AI_USAGE_INPUT_PER_MILLION'] = ''; $values['AI_USAGE_OUTPUT_PER_MILLION'] = ''
@@ -184,7 +184,19 @@ try {
     Check-Configuration (Write-Fixture $values); Assert-EnvironmentRestored
     Write-Output 'PASS explicitly enabled comparison configuration with existing model'
 
-    Write-Output '20 startup configuration checks passed; no database/cloud connectivity attempted.'
+    $values = $local.Clone(); $values['REVIEW_GENERATION_ENABLED'] = 'true'
+    Expect-Rejection (Write-Fixture $values) 'REVIEW_GENERATION_ENABLED requires AI_CHAT_ENABLED=true'; Assert-EnvironmentRestored
+    Write-Output 'PASS review generation requires explicitly enabled chat provider'
+    $values = $base.Clone(); $values['REVIEW_GENERATION_ENABLED'] = 'true'; $values['REVIEW_GENERATION_POLL_DELAY'] = '10s'
+    Check-Configuration (Write-Fixture $values); Assert-EnvironmentRestored
+    Write-Output 'PASS explicit review generation environment variables accepted'
+    $values = $local.Clone(); $values['REVIEW_GENERATION_ENABLED'] = 'yes'
+    Expect-Rejection (Write-Fixture $values) 'Expected true or false: REVIEW_GENERATION_ENABLED'; Assert-EnvironmentRestored
+    Write-Output 'PASS review generation invalid boolean rejected'
+    Write-Output '23 startup configuration checks passed; no database/cloud connectivity attempted.'
 } finally {
-    foreach ($name in $saved.Keys) { [Environment]::SetEnvironmentVariable($name, $saved[$name]) }
+    foreach ($name in $saved.Keys) {
+        if ($null -eq $saved[$name]) { Remove-Item -LiteralPath "Env:$name" -ErrorAction SilentlyContinue }
+        else { [Environment]::SetEnvironmentVariable($name, $saved[$name]) }
+    }
 }

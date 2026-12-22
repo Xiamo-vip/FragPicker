@@ -34,6 +34,7 @@ class ReviewDraftPreviewIntegrationTest {
     @Autowired UserAccountMapper users;
     @Autowired JdbcTemplate jdbc;
     @Autowired TestRestTemplate http;
+    @Autowired org.springframework.context.ApplicationContext context;
     final List<Long> owners=new ArrayList<>();
     @DynamicPropertySource static void database(DynamicPropertyRegistry r){
         String original=System.getenv("DB_TEST_URL"),u=System.getenv("DB_TEST_USERNAME"),p=System.getenv("DB_TEST_PASSWORD");
@@ -99,4 +100,14 @@ class ReviewDraftPreviewIntegrationTest {
         long owner=owner();var s=source(owner," ".repeat(600)+"尾部知识");
         code(()->previews.preview(owner,s.id()),HttpStatus.CONFLICT,"REVIEW_EVIDENCE_UNAVAILABLE");
     }
+    @Test void generationDefaultsOffAndPublicSubmissionCannotEnableIt(){
+        assertThat(context.containsBean("reviewGenerationWorker")).isFalse();
+        var credentials=Map.of("username","rd_off_"+UUID.randomUUID().toString().substring(0,8),"password","Integration-password-123");
+        long owner=http.postForEntity("/api/v1/auth/register",credentials,JsonNode.class).getBody().path("id").asLong();owners.add(owner);var source=source(owner,TEXT);var p=previews.preview(owner,source.id());
+        var token=http.postForEntity("/api/v1/auth/login",credentials,JsonNode.class).getBody().path("accessToken").asText();var h=new HttpHeaders();h.setBearerAuth(token);h.setContentType(MediaType.APPLICATION_JSON);h.set("Idempotency-Key",UUID.randomUUID().toString());
+        var cap=http.exchange("/api/v1/reviews/drafts/capabilities",HttpMethod.GET,new HttpEntity<>(h),JsonNode.class);assertThat(cap.getBody().path("enabled").asBoolean()).isFalse();
+        var response=http.exchange("/api/v1/reviews/drafts/jobs",HttpMethod.POST,new HttpEntity<>(Map.of("segmentId",source.id(),"inputFingerprint",p.inputFingerprint(),"pricingFingerprint",p.budget().currentQuote().fingerprint(),"confirmed",true,"enabled",true),h),JsonNode.class);
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);assertThat(response.getBody().path("code").asText()).isEqualTo("REVIEW_GENERATION_DISABLED");assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM review_generation_jobs WHERE user_id=?",Integer.class,owner)).isZero();
+    }
+
 }
