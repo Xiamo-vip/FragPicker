@@ -50,7 +50,7 @@ $env:MAVEN_ARGS='-o -Dtest=FeynmanGenerationQueueIntegrationTest,FeynmanFeedback
 
 ## 尚待接入
 
-1. 默认关闭执行配置、执行器与 worker 已接通；Android 入口仍待实现。
+1. 默认关闭执行配置、执行器与 worker 已接通；Android 文字入口已接通，语音仍待实现。
 2. 原子准入、响应检查点、SDK 网关、结算与孤立用量恢复已实现，worker 已串联，真实外部服务验证仍待完成。
 3. 当前账号任务公共提交/读取/取消及过期屏蔽已接通；参见任务 API 文档。
-4. Android 文字/主动语音复述、费用确认、反馈核对、原片回看和真实模型质量验证。
+4. [Android 文字复述、费用确认、反馈核对与原片回看](FEYNMAN_ANDROID.md)已接通；主动语音和真实模型质量验证仍待完成。

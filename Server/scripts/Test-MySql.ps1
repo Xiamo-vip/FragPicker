@@ -23,6 +23,10 @@ if ($AndroidTestClass -eq 'com.fragpicker.android.DailyRecapDeviceIntegrationTes
     (-not $AndroidAuth -or -not $AndroidKnowledgeFixture -or $Gradle -or $AndroidPreviewFixture -or $AndroidChatLive -or $AndroidDigestLive)) {
     throw 'Daily recap device verification requires AndroidAuth, AndroidKnowledgeFixture, Maven and disabled live providers'
 }
+if ($AndroidTestClass -eq 'com.fragpicker.android.FeynmanDeviceIntegrationTest' -and
+    (-not $AndroidAuth -or -not $AndroidKnowledgeFixture -or $Gradle -or $AndroidPreviewFixture -or $AndroidChatLive -or $AndroidDigestLive)) {
+    throw 'Feynman device verification requires AndroidAuth, AndroidKnowledgeFixture, Maven and disabled live providers'
+}
 if (-not $MySqlBin) {
     $MySqlBin = Split-Path (Get-Command mysqld.exe -ErrorAction Stop).Source
 }
@@ -44,7 +48,7 @@ $testServiceFlags = @('AI_CHAT_ENABLED','PARSEVIDEO_ENABLED','OSS_ENABLED','TING
     'MEDIA_WORKER_ENABLED','VISUAL_CLIENT_ENABLED','VISUAL_WORKER_ENABLED','TRANSCRIPTION_WORKER_ENABLED','MEDIA_CLEANUP_ENABLED','KNOWLEDGE_ENRICHMENT_ENABLED',
     'KNOWLEDGE_INDEX_ENABLED','DIGEST_WORKER_ENABLED','DIGEST_SCHEDULE_ENABLED','CLAIMS_MANUAL_COMPARE_ENABLED','REVIEW_GENERATION_ENABLED','FEYNMAN_GENERATION_ENABLED')
 foreach ($name in (@('DB_TEST_URL','DB_TEST_USERNAME','DB_TEST_PASSWORD','MYSQL_PWD','JWT_SIGNING_KEY',
-        'DB_URL','DB_USERNAME','DB_PASSWORD','SERVER_PORT','ANDROID_KNOWLEDGE_FIXTURE','ANDROID_GRAPH_FIXTURE','ANDROID_CLAIMS_FIXTURE','ANDROID_COMPARISON_FIXTURE','ANDROID_RETRY_FIXTURE','ANDROID_PREVIEW_FIXTURE','ANDROID_REVIEW_GENERATION_FIXTURE') + $testServiceFlags)) {
+        'DB_URL','DB_USERNAME','DB_PASSWORD','SERVER_PORT','ANDROID_KNOWLEDGE_FIXTURE','ANDROID_GRAPH_FIXTURE','ANDROID_CLAIMS_FIXTURE','ANDROID_COMPARISON_FIXTURE','ANDROID_RETRY_FIXTURE','ANDROID_PREVIEW_FIXTURE','ANDROID_REVIEW_GENERATION_FIXTURE','ANDROID_FEYNMAN_FIXTURE') + $testServiceFlags)) {
     $savedEnvironment[$name] = [Environment]::GetEnvironmentVariable($name)
 }
 $testProcess = $null
@@ -85,6 +89,7 @@ try {
     if ($AndroidTestClass -in @('com.fragpicker.android.ClaimsDeviceIntegrationTest','com.fragpicker.android.ComparisonJobsDeviceIntegrationTest') -and -not $AndroidKnowledgeFixture) { throw 'ClaimsDeviceIntegrationTest requires AndroidKnowledgeFixture' }
     $env:ANDROID_CLAIMS_FIXTURE = if ($AndroidTestClass -in @('com.fragpicker.android.ClaimsDeviceIntegrationTest','com.fragpicker.android.ComparisonJobsDeviceIntegrationTest')) { 'true' } else { 'false' }
     $env:ANDROID_REVIEW_GENERATION_FIXTURE = if ($AndroidTestClass -eq 'com.fragpicker.android.ReviewGenerationDeviceIntegrationTest') { 'true' } else { 'false' }
+    $env:ANDROID_FEYNMAN_FIXTURE = if ($AndroidTestClass -eq 'com.fragpicker.android.FeynmanDeviceIntegrationTest') { 'true' } else { 'false' }
     $env:ANDROID_COMPARISON_FIXTURE = if ($AndroidTestClass -eq 'com.fragpicker.android.ComparisonJobsDeviceIntegrationTest') { 'true' } else { 'false' }
     $env:ANDROID_KNOWLEDGE_FIXTURE = if ($AndroidKnowledgeFixture) { 'true' } else { 'false' }
     $env:ANDROID_RETRY_FIXTURE = if ($AndroidRetryFixture) { 'true' } else { 'false' }
@@ -114,7 +119,11 @@ try {
         $jar = Join-Path $serverRoot "$jarDirectory/fragpicker-server-0.1.0-SNAPSHOT.jar"
         $javaExe = Join-Path $env:JAVA_HOME 'bin/java.exe'
         $javaArguments = @('-jar', "`"$jar`"")
-        if ($env:ANDROID_REVIEW_GENERATION_FIXTURE -eq 'true') {
+        if ($env:ANDROID_FEYNMAN_FIXTURE -eq 'true') {
+            $javaArguments = @("-Dloader.path=$serverRoot/target/test-classes",
+                '-Dloader.main=com.fragpicker.FeynmanDeviceBackend', '-cp', "`"$jar`"",
+                'org.springframework.boot.loader.launch.PropertiesLauncher')
+        } elseif ($env:ANDROID_REVIEW_GENERATION_FIXTURE -eq 'true') {
             $javaArguments = @("-Dloader.path=$serverRoot/target/test-classes",
                 '-Dloader.main=com.fragpicker.ReviewGenerationDeviceBackend', '-cp', "`"$jar`"",
                 'org.springframework.boot.loader.launch.PropertiesLauncher')
@@ -157,6 +166,11 @@ try {
             $calls = @(Select-String -LiteralPath (Join-Path $testRoot 'api-stdout.log') -Pattern '^REVIEW_DEVICE_PROVIDER_CALL [0-9]+$')
             if ($calls.Count -ne 1) { throw 'Review fixture expected exactly one local provider request' }
             Write-Output 'Verified exactly one local review provider request; no external cloud provider contacted.'
+        }
+        if ($env:ANDROID_FEYNMAN_FIXTURE -eq 'true') {
+            $calls = @(Select-String -LiteralPath (Join-Path $testRoot 'api-stdout.log') -Pattern '^FEYNMAN_DEVICE_PROVIDER_CALL [0-9]+$')
+            if ($calls.Count -ne 1) { throw 'Feynman fixture expected exactly one local provider request' }
+            Write-Output 'Verified exactly one local Feynman provider request; no external cloud provider contacted.'
         }
     }
 } finally {

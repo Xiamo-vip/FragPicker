@@ -96,7 +96,7 @@ internal fun SegmentEditor(api: JsonApi, id: Long, start: Long, end: Long, exist
 }
 
 @Composable
-internal fun SegmentNotes(api: JsonApi, id: Long, start: Long, end: Long, play: (Long, Long) -> Unit) {
+internal fun SegmentNotes(api: JsonApi, id: Long, start: Long, end: Long, play: (Long, Long?) -> Unit) {
     val scope = rememberCoroutineScope()
     val openVideo=com.fragpicker.android.core.ui.LocalOpenVideo.current
     var rows by remember(id) { mutableStateOf(emptyList<JSONObject>()) }
@@ -142,6 +142,10 @@ internal fun SegmentNotes(api: JsonApi, id: Long, start: Long, end: Long, play: 
                     com.fragpicker.android.feature.review.CreateReviewButton(api,row.getLong("id"))
                     com.fragpicker.android.feature.review.GenerateReviewButton(api,row.getLong("id")){destination->
                         if(destination.fragmentId==id){val at=destination.startMs?:a;play(at,destination.endMs?:Math.addExact(at,1))}
+                        else openVideo(destination)
+                    }
+                    com.fragpicker.android.feature.review.FeynmanButton(api,row.getLong("id")){destination->
+                        if(destination.fragmentId==id){val at=destination.startMs?:a;play(at,destination.endMs)}
                         else openVideo(destination)
                     }
                     Row {

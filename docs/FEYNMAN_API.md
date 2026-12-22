@@ -1,6 +1,6 @@
 # 费曼复述：默认关闭的后台执行与任务 API
 
-已串联[来源预览/协议](FEYNMAN_RECALL.md)、[持久队列](FEYNMAN_QUEUE.md)和[原子费用网关](FEYNMAN_METERING.md)。Android 复述页面、主动语音采集与真实外部模型质量验证仍未完成；本模块不是整个参赛计划的完成声明。
+已串联[来源预览/协议](FEYNMAN_RECALL.md)、[持久队列](FEYNMAN_QUEUE.md)和[原子费用网关](FEYNMAN_METERING.md)。[Android 文字复述页面](FEYNMAN_ANDROID.md)已接通；主动语音采集与真实外部模型质量验证仍未完成；本模块不是整个参赛计划的完成声明。
 
 ## 开关与默认行为
 
@@ -66,4 +66,4 @@ $env:MAVEN_ARGS='-o -Dtest=FeynmanApiIntegrationTest,FeynmanGenerationSettingsTe
 & ./Server/scripts/Test-StartupConfiguration.ps1
 ```
 
-使用真实 MySQL、认证 HTTP、真实调度注册与实际 SDK→本地 HTTP 模型夹具，覆盖默认关闭、显式开启、完整确认/执行/查询、账号隔离、取消、未知结果、预算等待、损坏/过期来源、检查点和结算异常。模型夹具不代表真实外部模型理解质量或用户学习效果；Android 设备流程尚待下一模块。无新增数据库迁移，生产仍为 V45。
+使用真实 MySQL、认证 HTTP、真实调度注册与实际 SDK→本地 HTTP 模型夹具，覆盖默认关闭、显式开启、完整确认/执行/查询、账号隔离、取消、未知结果、预算等待、损坏/过期来源、检查点和结算异常。模型夹具不代表真实外部模型理解质量或用户学习效果；Android 文字设备流程见客户端验证文档；主动语音仍待完成。无新增数据库迁移，生产仍为 V45。

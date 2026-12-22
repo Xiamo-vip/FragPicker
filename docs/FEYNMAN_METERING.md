@@ -40,4 +40,4 @@ $env:MAVEN_ARGS='-o -Dtest=FeynmanMeterIntegrationTest,FeynmanGenerationQueueInt
 
 真实 MySQL、实际 OpenAI 兼容 SDK 与本地 HTTP 模型夹具验证提交后预留/STARTED 可见性、并发限额、调用前证据竞争、事务回滚、取消/删除、检查点/结算失败、未知结果、孤立回执和费率快照。这不是外部模型语义质量、供应商账单或用户学习效果证明。
 
-执行配置、worker 和公共 API/当前来源投影已接通；仍待 Android 文字/主动语音及发送/费用确认、真实原视频与模型质量评测。
+执行配置、worker 和公共 API/当前来源投影已接通；Android 文字与发送/费用确认已接通；仍待主动语音、真实原视频与模型质量评测，详见[客户端说明](FEYNMAN_ANDROID.md)。
