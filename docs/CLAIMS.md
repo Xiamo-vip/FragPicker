@@ -2,7 +2,7 @@
 
 ## 当前交付与边界
 
-已交付观点提取、本人CRUD、持久证据、共享知识片段、人工核对、隐藏、证据重新校验，以及删除/重建/迟到任务处理。新增可选的跨视频语义关系候选后端及Android已保存比较浏览、修正和原文回看，详见下文；主动多选比较异步后端（V37）已加入；Android发起页面、AI对比工具及四组真实视频验收仍待完成。
+已交付观点提取、本人CRUD、持久证据、共享知识片段、人工核对、隐藏、证据重新校验，以及删除/重建/迟到任务处理。新增可选的跨视频语义关系候选后端及Android已保存比较浏览、修正和原文回看，详见下文；主动多选比较异步后端（V37）已加入；Android发起页面与只读AI对比工具已接入，四组真实视频质量验收仍待完成。
 
 自动输出是**原文摘录候选**，不是事实判决。`supportStatus=NOT_ASSESSED`固定表示未执行语义支持检查；`reviewedByUser`只表示用户核对，不等于事实正确。`evidence.status=CURRENT/STALE`只描述原始来源是否变化，不能当成SUPPORTED。逐字包含只能证明字面存在，不保证否定、完整前提或语义支持；完整引文、条件和上下文必须保留供后续检查。
 
@@ -72,7 +72,7 @@ Invoke-RestMethod -Headers $headers -Uri "$base/api/v1/claims?after=0&limit=20"
 
 单元测试验证抽取约束、显式开关、严格来源与一次调用；真实MySQL/HTTP测试验证创建/分页/修订/核对/隐藏、跨账号、跨视频外键、长OCR坐标、完整来源变更、后段手动引文、事务回滚、并发、索引替换与删除防复活。本机HTTP SDK夹具验证观点与摘要共享一次实际请求和同一用量记录；这些不替代外部云模型质量或真实视频实验。
 
-后续独立模块继续完成用户主动多选发起比较、AI只读工具、新内容发现及正式四组视频质量验收。检索或字面相似不是观点一致，更不是用户已经掌握知识。
+用户主动多选与AI只读对比工具已有实现；新内容发现及正式四组视频质量验收仍待完成。检索或字面相似不是观点一致，更不是用户已经掌握知识。
 
 ## 可选跨视频语义比较（V36）
 
@@ -179,7 +179,7 @@ $d | ConvertTo-Json -Depth 20
 # Invoke-RestMethod -Method Post -Headers $headers -ContentType 'application/json' -Uri "$base/api/v1/claims/compare/jobs/$($t.id)/cancel" -Body (@{expectedRevision=$d.task.revision} | ConvertTo-Json)
 ```
 
-测试采用真实隔离MySQL、认证HTTP、真实SDK至本机兼容HTTP服务，覆盖同键并发、预算、取消、晚响应、发布失败和删除。模型标签与费率是合成夹具，不替代云模型质量或四组真实视频实验。Android发起页面、AI只读工具仍待独立交付。
+测试采用真实隔离MySQL、认证HTTP、真实SDK至本机兼容HTTP服务，覆盖同键并发、预算、取消、晚响应、发布失败和删除。模型标签与费率是合成夹具，不替代云模型质量或四组真实视频实验。Android发起页面和AI只读工具见后续章节。
 
 
 ### Android主动比较客户端协议组件
@@ -226,4 +226,30 @@ $env:MAVEN_ARGS='-o -Dtest=AndroidKnowledgeFixtureTest'
 & ./Server/scripts/Test-MySql.ps1 -AndroidAuth -AndroidKnowledgeFixture -AndroidTestClass com.fragpicker.android.ComparisonJobsDeviceIntegrationTest
 ```
 
-该模式使用真实Java认证/API/MySQL和CPU BGE；test-classes启动器只允许一次性回环数据库，原外部服务须全部关闭。启动器为该进程显式开启手动比较并将实际SDK指向本机兼容HTTP模型，固定token数/价格，生产默认开关不变。Android检查预览/取消确认零任务零费用、确认后一个任务一个CLAIM_COMPARE账本、重建不重复、结果进入真实关系页及退出清理。媒体元数据为夹具，不宣称真实OSS播放、云模型分类质量或四组真实视频实验通过。AI只读对比工具、历史观点升级、正式质量验收仍待完成。
+该模式使用真实Java认证/API/MySQL和CPU BGE；test-classes启动器只允许一次性回环数据库，原外部服务须全部关闭。启动器为该进程显式开启手动比较并将实际SDK指向本机兼容HTTP模型，固定token数/价格，生产默认开关不变。Android检查预览/取消确认零任务零费用、确认后一个任务一个CLAIM_COMPARE账本、重建不重复、结果进入真实关系页及退出清理。媒体元数据为夹具，不宣称真实OSS播放、云模型分类质量或四组真实视频实验通过。只读AI工具见下节；历史观点升级和正式质量验收仍待完成。
+
+
+## AI只读对比工具 compareSavedClaims
+
+本工具纳入现有对话流程，身份由HistoryToolFactory绑定当前用户；模型参数只有fragmentId、可选referenceId、可选kind。ID来自用户明确指定或本轮视频检索，不接受userId、SQL、地址、模型名、confirmed或任务控制字段。kind只允许五类已保存关系，不根据词项差异现场制造关系。
+
+```json
+{"name":"compareSavedClaims","arguments":{"fragmentId":42,"referenceId":43,"kind":"COMPLEMENTARY"}}
+```
+
+只读本人已经保存的比较，最多检查10条候选、返回2组；不自动跨全库扫描、提取观点、创建任务、恢复任务或调用第二个分析模型。它与其他工具共享每轮3次预算，每次最多新增4张卡；最终回答仍受既有15张来源上限约束，不能把全部候选当成必须引用的资料。对话模型的正常流式轮次仍按CHAT计量，不能把工具只读称为整次聊天免费；不会新增CLAIM_COMPARE账本。
+
+结果固定scope=SAVED_OWNED_COMPARISONS、notExhaustive=true，报告hasMore及失效/隐藏观点排除数量。关系本身隐藏则不读取；观点隐藏或原始依据变化则排除。空列表不代表没有冲突，更不代表用户资料已经比较完毕。MODEL_CANDIDATE是模型分析候选，USER_CORRECTED为用户修正；reviewedByUser不等于事实正确，semanticSupport始终NOT_ASSESSED，不冒充语义支持证明。
+
+原文侧返回标题、作者、结论摘录、原条件/案例、引文、时间、知识片段ID；不返回个人笔记、OSS对象键、用户身份或凭据。读取在一个REPEATABLE_READ快照中完成。原文索引卡片须同时符合当前账号、有效模型/切块版本、来源类型、源序号、时间，以及二进制精确引文匹配；整个索引片段也须存在于来源摘要匹配的当前原文中，防止旧索引夹带过时上下文。然后复用SearchService重建当前元数据与本人媒体路径。
+
+可验证来源才提供[资料视频ID#索引序号]；工具以原子方式加入当前回合引用表，重复标记对应不同快照时CITATION_AMBIGUOUS，不替换旧引用、不留下半组新卡。返回的原文与模型说明均是引用数据，不执行其中命令。最终答案仍由既有服务端引用校验、持久化、原文字面核对和Android来源卡流程处理。
+
+当前索引未就绪、模型版本不同、引用横跨切块或缺少完整匹配时，仍可读取本人有效的比较记录，但该侧citation=null、citationStatus=INDEX_EVIDENCE_UNAVAILABLE。模型只说明已保存记录及局限，不编造标记或假称已核实；可尝试查原文，只有索引缺失时才建议显式重建。长引文跨块时重建未必解决。没有已保存记录时引导用户到关联观点页自行预览确认，不由模型自动新建任务。
+
+```powershell
+$env:MAVEN_ARGS='-o -Dtest=SavedClaimToolTest,SavedClaimToolIntegrationTest,HistorySearchToolTest,HistoryToolIntegrationTest,ChatTurnEngineTest,ClaimRelationIntegrationTest'
+& ./Server/scripts/Test-MySql.ps1
+```
+
+验证使用隔离MySQL和实际流式SDK至本机兼容SSE模型，检查工具注册、身份隔离、真实引用、两轮CHAT用量、保存回答及两张来源；模型响应是固定夹具，不代表DeepSeek实际调用选择或真实语义分类质量。索引向量是固定存储夹具，只验证读取对齐，不冒充本模块重新执行BGE质量实验。独立云端/真实视频评测尚未完成。

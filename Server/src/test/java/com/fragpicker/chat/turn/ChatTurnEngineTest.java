@@ -40,8 +40,8 @@ class ChatTurnEngineTest {
         var result = stream(List.of(new ConversationExchange("旧问题", "旧答案")), "新问题", new TurnCancellation(), new ChatTurnListener() { @Override public void delta(int round, String text) { chunks.add(text); } });
         assertThat(chunks).containsExactly("这是", "回答"); assertThat(result.answer()).isEqualTo("这是回答"); assertThat(result.cards()).isEmpty(); assertThat(result.modelRounds()).isEqualTo(1);
         assertThat(request.get().messages()).extracting(ChatMessage::type).containsExactly(ChatMessageType.SYSTEM, ChatMessageType.USER, ChatMessageType.AI, ChatMessageType.USER);
-        assertThat(request.get().toolSpecifications()).extracting(spec -> spec.name()).containsExactlyInAnyOrder(HistorySearchTool.NAME, HistorySearchTool.SEGMENTS_NAME, HistorySearchTool.DIGEST_NAME, HistorySearchTool.SIMILAR_NAME, HistorySearchTool.GRAPH_NAME);
-        assertThat(((SystemMessage)request.get().messages().getFirst()).text()).contains("北京时间今天是", "getDailyDigest", "Markdown 正文", "先直接给结论", "不复述问题", "搜索候选", "只返回那个视频", "不汇报检索和筛选过程");
+        assertThat(request.get().toolSpecifications()).extracting(spec -> spec.name()).containsExactlyInAnyOrder(HistorySearchTool.NAME, HistorySearchTool.SEGMENTS_NAME, HistorySearchTool.DIGEST_NAME, HistorySearchTool.SIMILAR_NAME, HistorySearchTool.GRAPH_NAME, HistorySearchTool.COMPARE_NAME);
+        assertThat(((SystemMessage)request.get().messages().getFirst()).text()).contains("北京时间今天是", "getDailyDigest", "Markdown 正文", "先直接给结论", "不复述问题", "搜索候选", "只返回那个视频", "不汇报检索和筛选过程", "compareSavedClaims", "INDEX_EVIDENCE_UNAVAILABLE", "不生成新分析", "semanticSupport=NOT_ASSESSED");
         assertThat(result.toString()).doesNotContain("回答", "private-reasoning");
     }
     @Test void dispatchesOwnedToolAndKeepsOriginalReasoningForProviderContinuationAndTrustedCards() {

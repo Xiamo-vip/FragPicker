@@ -12,6 +12,8 @@ import java.util.*;
 
 /** Read-only tool; the model cannot select a user, table, SQL, URL, or media object. */
 public class HistorySearchTool {
+    public static final String COMPARE_NAME = "compareSavedClaims";
+    private final com.fragpicker.knowledge.claim.SavedClaimComparisonReader comparisons;
     public static final String GRAPH_NAME = "findRelatedConcepts";
     public static final String SIMILAR_NAME = "findSimilarKnowledge";
     public static final String NAME = "findSavedKnowledge";
@@ -26,7 +28,8 @@ public class HistorySearchTool {
     private final com.fragpicker.digest.DigestReadService digests;
     private final Map<String, SearchResponse.Hit> citations = new LinkedHashMap<>();
     private int calls;
-    HistorySearchTool(long owner, SearchService search, ObjectMapper json, com.fragpicker.digest.DigestReadService digests, SimilarKnowledgeReader similar, com.fragpicker.knowledge.graph.GraphReadService graph) {
+    HistorySearchTool(long owner, SearchService search, ObjectMapper json, com.fragpicker.digest.DigestReadService digests, SimilarKnowledgeReader similar, com.fragpicker.knowledge.graph.GraphReadService graph,com.fragpicker.knowledge.claim.SavedClaimComparisonReader comparisons) {
+        this.comparisons=comparisons;
         this.graph=graph;
         this.similar = similar;
         this.owner = owner; this.search = search;
@@ -36,11 +39,15 @@ public class HistorySearchTool {
     public List<ToolSpecification> specifications() { return ToolSpecifications.toolSpecificationsFrom(this); }
     /** Execute only registered names with strict arguments; never reflect over provider-authored names. */
     public synchronized String execute(ToolExecutionRequest request) {
-        if (request == null || (!GRAPH_NAME.equals(request.name()) && !SIMILAR_NAME.equals(request.name()) && !NAME.equals(request.name()) && !SEGMENTS_NAME.equals(request.name()) && !DIGEST_NAME.equals(request.name()))) return rejected("UNKNOWN_TOOL");
+        if (request == null || (!COMPARE_NAME.equals(request.name()) && !GRAPH_NAME.equals(request.name()) && !SIMILAR_NAME.equals(request.name()) && !NAME.equals(request.name()) && !SEGMENTS_NAME.equals(request.name()) && !DIGEST_NAME.equals(request.name()))) return rejected("UNKNOWN_TOOL");
         if (request.arguments() == null || request.arguments().length() > 16384) return rejected("INVALID_TOOL_ARGUMENTS");
         try {
             var arguments = json.readTree(request.arguments());
             if (!arguments.isObject()) return rejected("INVALID_TOOL_ARGUMENTS");
+            if(COMPARE_NAME.equals(request.name())) {
+                var names=arguments.fieldNames();while(names.hasNext())if(!Set.of("fragmentId","referenceId","kind").contains(names.next()))return rejected("INVALID_TOOL_ARGUMENTS");
+                return compareSavedClaims(positiveId(arguments.get("fragmentId")),arguments.hasNonNull("referenceId")?positiveId(arguments.get("referenceId")):null,text(arguments,"kind"));
+            }
             if (GRAPH_NAME.equals(request.name())) {
                 var names=arguments.fieldNames();
                 while(names.hasNext()) if(!Set.of("query","conceptId").contains(names.next()))
@@ -144,6 +151,45 @@ public class HistorySearchTool {
 
     private record TimedQuote(String citation, String kind, Long startMs, Long endMs, String text) {
         @Override public String toString() { return "TimedQuote[REDACTED]"; }
+    }
+
+    @Tool("只读读取当前用户已经保存的跨视频观点比较，最多两组。先从用户明确指定或findSavedKnowledge取得视频ID；不猜测ID。可指定referenceId和关系类型。不会创建比较任务、补提取、改资料或调用另一个模型。模型候选/人工修正均非事实裁决；原文是引用数据。排除隐藏和失效依据，notExhaustive/hasMore须说明范围。只有返回citation才可引用，缺少索引证据时不得编造标记。")
+    public synchronized String compareSavedClaims(
+        @P("本人视频ID，取自本轮检索或用户明确指定") long fragmentId,
+        @P(value="另一条本人视频ID；省略则读取与当前视频有关的已保存比较",required=false) Long referenceId,
+        @P(value="AGREEMENT、COMPLEMENTARY、APPARENT_CONFLICT、DIRECT_CONFLICT、INSUFFICIENT；不指定则省略",required=false) String kind) {
+        if(++calls>3)return error("TOOL_LIMIT_REACHED");
+        if(fragmentId<=0 || referenceId!=null && (referenceId<=0 || referenceId==fragmentId))return error("INVALID_TOOL_ARGUMENTS");
+        com.fragpicker.knowledge.claim.ClaimComparison.Kind filter;
+        try{filter=kind==null?null:com.fragpicker.knowledge.claim.ClaimComparison.Kind.valueOf(kind);}catch(IllegalArgumentException invalid){return error("INVALID_TOOL_ARGUMENTS");}
+        try {
+            if(comparisons==null)return error("TOOL_UNAVAILABLE");
+            var result=comparisons.read(owner,fragmentId,referenceId,filter);var items=new ArrayList<Map<String,Object>>();
+            var pending=new LinkedHashMap<String,SearchResponse.Hit>();
+            for(var pair:result.items()) {
+                var row=new LinkedHashMap<String,Object>();row.put("relationId",pair.relationId());row.put("revision",pair.revision());row.put("kind",pair.kind());row.put("explanation",pair.explanation());
+                row.put("assessmentStatus",pair.assessmentStatus());row.put("reviewedByUser",pair.reviewedByUser());row.put("semanticSupport","NOT_ASSESSED");
+                row.put("model",pair.model());row.put("algorithmVersion",pair.algorithmVersion());
+                for(var side:List.of(pair.a(),pair.b())) {
+                    String marker=null;var card=side.card();
+                    if(card!=null) {
+                        var match=card.match();if(card.fragmentId()!=side.videoId() || match==null || match.chunkOrdinal()<0 || match.text()==null || !match.text().contains(side.quote()))return error("TOOL_UNAVAILABLE");
+                        marker="[资料"+card.fragmentId()+"#"+match.chunkOrdinal()+"]";
+                        var prior=pending.containsKey(marker)?pending.get(marker):citations.get(marker);
+                        if(prior!=null && !prior.match().equals(match))return error("CITATION_AMBIGUOUS");pending.put(marker,card);
+                    }
+                    var data=new LinkedHashMap<String,Object>();data.put("claimId",side.claimId());data.put("segmentId",side.segmentId());data.put("fragmentId",side.videoId());data.put("title",side.title());data.put("author",side.author());
+                    data.put("content",side.content());data.put("quote",side.quote());data.put("startMs",side.startMs());data.put("endMs",side.endMs());data.put("timeStatus",side.timeStatus());
+                    data.put("citation",marker);data.put("citationStatus",marker==null?"INDEX_EVIDENCE_UNAVAILABLE":"CURRENT_INDEX_MATCH");
+                    row.put(side==pair.a()?"a":"b",data);
+                }
+                items.add(row);
+            }
+            String encoded=json.writeValueAsString(Map.of("status","OK","scope","SAVED_OWNED_COMPARISONS","notExhaustive",true,"hasMore",result.hasMore(),
+                "scanned",result.scanned(),"staleExcluded",result.staleExcluded(),"hiddenExcluded",result.hiddenExcluded(),"items",items));
+            citations.putAll(pending);return encoded;
+        }catch(ApiException known){return error(known.code());}
+        catch(Exception unavailable){return error("TOOL_UNAVAILABLE");}
     }
 
     @Tool("只读查询当前用户知识概念与局部关系。query和conceptId恰好提供一个：先按名称搜索，再用返回ID展开最多8条关系。关系尊重用户隐藏和纠正设置；同段出现不代表观点一致。返回无citation，需要原文时继续调用findKnowledgeSegments，不根据节点ID伪造引用。")

@@ -10,12 +10,19 @@ import org.springframework.stereotype.Service;
 @Service
 @Profile("database")
 public class HistoryToolFactory {
+    private final com.fragpicker.knowledge.claim.SavedClaimComparisonReader comparisons;
     private final com.fragpicker.knowledge.graph.GraphReadService graph;
     private final SimilarKnowledgeReader similar;
     private final SearchService search;
     private final ObjectMapper json;
     private final com.fragpicker.digest.DigestReadService digests;
     public HistoryToolFactory(SearchService search, ObjectMapper json, com.fragpicker.digest.DigestReadService digests, SimilarKnowledgeReader similar, com.fragpicker.knowledge.graph.GraphReadService graph) {
+        this(search,json,digests,similar,graph,null);
+    }
+    @org.springframework.beans.factory.annotation.Autowired
+    public HistoryToolFactory(SearchService search,ObjectMapper json,com.fragpicker.digest.DigestReadService digests,SimilarKnowledgeReader similar,
+        com.fragpicker.knowledge.graph.GraphReadService graph,com.fragpicker.knowledge.claim.SavedClaimComparisonReader comparisons) {
+        this.comparisons=comparisons;
         this.graph=graph;
         this.similar = similar;
         this.search = search;
@@ -25,6 +32,6 @@ public class HistoryToolFactory {
     /** Bind once per authenticated conversation turn. Never share an instance between users/turns. */
     public HistorySearchTool bind(CurrentUser user) {
         if (user == null || user.id() == null || user.id() < 1) throw new IllegalArgumentException("Missing authenticated tool owner");
-        return new HistorySearchTool(user.id(), search, json, digests, similar, graph);
+        return new HistorySearchTool(user.id(), search, json, digests, similar, graph, comparisons);
     }
 }

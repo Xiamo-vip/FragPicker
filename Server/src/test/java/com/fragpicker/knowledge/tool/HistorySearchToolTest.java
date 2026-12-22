@@ -24,7 +24,7 @@ class HistorySearchToolTest {
     private com.fragpicker.digest.DigestReadService digests;
     @BeforeEach void setup() { search = mock(SearchService.class); digests=mock(com.fragpicker.digest.DigestReadService.class); factory = new HistoryToolFactory(search, json, digests, reader, graph); when(search.search(anyLong(), any())).thenReturn(new SearchResponse(List.of(), 0)); }
     @Test void registersOnlyReadOnlyArgumentsAndBindsOwnerOutsideModelSchema() {
-        var tool = factory.bind(new CurrentUser(9L)); var specs = tool.specifications(); assertThat(specs).hasSize(5);
+        var tool = factory.bind(new CurrentUser(9L)); var specs = tool.specifications(); assertThat(specs).hasSize(6);
         var graphSpec=specs.stream().filter(s->s.name().equals("findRelatedConcepts")).findFirst().orElseThrow();
         assertThat(graphSpec.parameters().properties().keySet()).containsExactlyInAnyOrder("query","conceptId");
         var similar = specs.stream().filter(s -> s.name().equals("findSimilarKnowledge")).findFirst().orElseThrow();
