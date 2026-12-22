@@ -1,0 +1,129 @@
+package com.fragpicker.review;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.JsonParser;
+import com.fasterxml.jackson.databind.DeserializationContext;
+import com.fasterxml.jackson.databind.JsonDeserializer;
+import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fragpicker.common.api.ApiException;
+import com.fragpicker.knowledge.segment.SegmentMapper;
+import com.fragpicker.user.UserAccountMapper;
+import java.time.LocalDateTime;
+import java.util.*;
+import org.springframework.context.annotation.Profile;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.*;
+
+@Service
+@Profile("database")
+public class ReviewCardService {
+    public static class ExactLong extends JsonDeserializer<Long> {
+        @Override public Long deserialize(JsonParser p,DeserializationContext context) throws java.io.IOException {
+            var node=p.getCodec().readTree(p);
+            if(!(node instanceof com.fasterxml.jackson.databind.JsonNode n) || !n.isIntegralNumber() || !n.canConvertToLong())
+                return (Long)context.handleUnexpectedToken(Long.class,p);
+            return n.longValue();
+        }
+    }
+    public record Create(@JsonDeserialize(using=ExactLong.class) Long segmentId,String requestId,String question,String answer){
+        @Override public String toString(){return "ReviewCardCreate[REDACTED]";}
+    }
+    public record Edit(@JsonDeserialize(using=ExactLong.class) Long revision,String question,String answer){
+        @Override public String toString(){return "ReviewCardEdit[REDACTED]";}
+    }
+    public record Card(long id,long fragmentId,long segmentId,long startMs,long endMs,String question,String answer,
+                       long revision,String kind,String origin,LocalDateTime createdAt,LocalDateTime updatedAt){
+        @Override public String toString(){return "ReviewCard[id="+id+"]";}
+    }
+    public record Detail(Card card,List<ReviewCardMapper.Evidence> evidence,String evidenceStatus,String semanticSupport,String evidenceScope){}
+    public record Created(Detail detail,boolean reused){}
+    public record Page(List<Card> items,Long nextBefore){}
+    private record Payload(long segmentId,String question,String answer){}
+    private final ReviewCardMapper data;
+    private final SegmentMapper segments;
+    private final UserAccountMapper users;
+    private final ObjectMapper json;
+    public ReviewCardService(ReviewCardMapper data,SegmentMapper segments,UserAccountMapper users,ObjectMapper json){
+        this.data=data;this.segments=segments;this.users=users;this.json=json;
+    }
+    @Transactional
+    public Created create(long owner,Create input){
+        if(input==null || input.segmentId()==null || input.segmentId()<1)throw invalid();
+        String request=request(input.requestId()),question=text(input.question(),500),answer=text(input.answer(),2000);
+        lockOwner(owner);
+        String payload=encode(new Payload(input.segmentId(),question,answer));
+        var prior=data.byRequest(owner,request);
+        if(prior!=null){
+            if(prior.deleted())throw new ApiException(HttpStatus.CONFLICT,"REVIEW_CARD_DELETED","卡片已删除，请使用新的请求标识主动创建");
+            if(!samePayload(payload,prior.creationPayload()))throw conflict();
+            return new Created(detail(owner,prior),true);
+        }
+        var segment=segments.get(owner,input.segmentId());
+        if(segment==null)throw missing();
+        data.insert(owner,segment.fragmentId(),segment.id(),request,payload,question,answer);
+        var row=data.byRequest(owner,request);
+        data.snapshotTranscript(owner,row.id(),row.fragmentId(),row.startMs(),row.endMs());
+        data.snapshotOcr(owner,row.id(),row.fragmentId(),row.startMs(),row.endMs());
+        return new Created(detail(owner,row),false);
+    }
+    @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
+    public Detail get(long owner,long id){return detail(owner,existing(owner,id));}
+    @Transactional(readOnly=true)
+    public Page page(long owner,Long segment,Long before,int limit){
+        if((segment!=null && segment<1) || (before!=null && before<1) || limit<1 || limit>50)throw invalid();
+        var rows=data.page(owner,segment,before,limit+1);
+        boolean more=rows.size()>limit;
+        return new Page(rows.stream().limit(limit).map(this::card).toList(),more?rows.get(limit-1).id():null);
+    }
+    @Transactional
+    public Detail edit(long owner,long id,Edit input){
+        if(input==null)throw invalid();revision(input.revision());
+        String question=text(input.question(),500),answer=text(input.answer(),2000);
+        lockOwner(owner);existing(owner,id);
+        if(data.edit(owner,id,input.revision(),question,answer)!=1)throw conflict();
+        return detail(owner,existing(owner,id));
+    }
+    @Transactional
+    public void remove(long owner,long id,Long revision){
+        revision(revision);lockOwner(owner);if(id<1)throw invalid();
+        var row=data.get(owner,id);if(row==null)throw missing();
+        if(row.deleted())return;
+        if(data.remove(owner,id,revision)!=1)throw conflict();
+        data.removeEvidence(owner,id);
+    }
+    private ReviewCardMapper.Row existing(long owner,long id){
+        if(id<1)throw invalid();var row=data.get(owner,id);if(row==null || row.deleted())throw missing();return row;
+    }
+    private Detail detail(long owner,ReviewCardMapper.Row row){
+        var evidence=data.evidence(owner,row.id());
+        String status=evidence.isEmpty()?"NO_EVIDENCE":evidence.stream().allMatch(ReviewCardMapper.Evidence::current)?"CURRENT":"STALE";
+        return new Detail(card(row),evidence,status,"NOT_ASSESSED","SNAPSHOT_MAX_32_TRANSCRIPT_60_OCR");
+    }
+    private Card card(ReviewCardMapper.Row r){return new Card(r.id(),r.fragmentId(),r.segmentId(),r.startMs(),r.endMs(),r.question(),r.answer(),r.revision(),"QUESTION_ANSWER","USER",r.createdAt(),r.updatedAt());}
+    private void lockOwner(long owner){
+        var user=owner>0?users.lockById(owner):null;
+        if(user==null || !Boolean.TRUE.equals(user.getEnabled()))throw new ApiException(HttpStatus.UNAUTHORIZED,"SESSION_INVALID","请重新登录");
+    }
+    private String encode(Payload value){try{return json.writeValueAsString(value);}catch(JsonProcessingException e){throw new IllegalStateException("Review payload encoding failed");}}
+    private boolean samePayload(String a,String b){try{return json.readTree(a).equals(json.readTree(b));}catch(JsonProcessingException e){throw new IllegalStateException("Review payload decoding failed");}}
+    private static void revision(Long value){if(value==null || value<1 || value==Long.MAX_VALUE)throw invalid();}
+    private static String request(String value){
+        if(value==null || !value.matches("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"))throw invalid();
+        return UUID.fromString(value).toString();
+    }
+    static String text(String value,int limit){
+        if(value==null)throw invalid();String s=value.strip();
+        if(s.isEmpty() || s.codePointCount(0,s.length())>limit || s.indexOf(0)>=0)throw invalid();
+        for(int i=0;i<s.length();i++){
+            char c=s.charAt(i);
+            if(Character.isHighSurrogate(c)){if(++i>=s.length() || !Character.isLowSurrogate(s.charAt(i)))throw invalid();}
+            else if(Character.isLowSurrogate(c))throw invalid();
+        }
+        return s;
+    }
+    private static ApiException invalid(){return new ApiException(HttpStatus.BAD_REQUEST,"INVALID_REVIEW_CARD","请检查卡片、请求标识与版本，问题限500字，答案限2000字");}
+    private static ApiException missing(){return new ApiException(HttpStatus.NOT_FOUND,"REVIEW_CARD_UNAVAILABLE","卡片或来源片段不可用");}
+    private static ApiException conflict(){return new ApiException(HttpStatus.CONFLICT,"REVIEW_CARD_CHANGED","卡片或请求内容已变化，请刷新后重试");}
+}
