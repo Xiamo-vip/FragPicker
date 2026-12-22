@@ -23,12 +23,14 @@ public class FeynmanPreviewService {
     public record Preview(long segmentId,long fragmentId,long segmentRevision,long startMs,long endMs,
                           String version,String evidenceScope,List<ReviewDraftSourceMapper.Source> sources,
                           int learnerCodePoints,String inputFingerprint,boolean notExhaustive,boolean confirmationRequired,
-                          boolean reviewRequired,String evidenceValidation,boolean generationAvailable,String unavailableReason){
+                          boolean reviewRequired,String evidenceValidation,boolean generationAvailable,String unavailableReason,
+                          com.fragpicker.usage.UsageLedgerService.BudgetView budget){
         public Preview{sources=List.copyOf(sources);}
         @Override public String toString(){return "FeynmanPreview[segment="+segmentId+"]";}
     }
     private final SegmentMapper segments;private final ReviewDraftSourceMapper evidence;private final UserAccountMapper users;private final ObjectMapper json;
-    public FeynmanPreviewService(SegmentMapper segments,ReviewDraftSourceMapper evidence,UserAccountMapper users,ObjectMapper json){this.segments=segments;this.evidence=evidence;this.users=users;this.json=json;}
+    private final FeynmanGenerationSettings settings;private final com.fragpicker.usage.UsageLedgerService usage;
+    public FeynmanPreviewService(SegmentMapper segments,ReviewDraftSourceMapper evidence,UserAccountMapper users,ObjectMapper json,FeynmanGenerationSettings settings,com.fragpicker.usage.UsageLedgerService usage){this.segments=segments;this.evidence=evidence;this.users=users;this.json=json;this.settings=settings;this.usage=usage;}
     @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ,noRollbackFor=ApiException.class)
     public Preview preview(long owner,long segmentId,String explanation){
         var account=owner>0?users.selectById(owner):null;
@@ -42,9 +44,10 @@ public class FeynmanPreviewService {
         // Validate before exposing an apparently usable preview, including invalid Unicode/control characters.
         try{new FeynmanFeedback(json).request(text,rows.stream().map(ReviewDraftSourceMapper.Source::sample).toList());}catch(IllegalArgumentException e){throw fail(HttpStatus.CONFLICT,"FEYNMAN_EVIDENCE_UNAVAILABLE","当前片段没有有效原文或OCR依据，请回看或补充资料");}
         var snapshot=new Snapshot(owner,segment.id(),segment.fragmentId(),segment.revision(),segment.startMs(),segment.endMs(),FeynmanFeedback.VERSION,ReviewDraftPreviewService.SCOPE,text,rows);
+        var budget=usage.budget(owner);boolean available=settings.enabled() && budget.currentQuote().providerEnabled();
         return new Preview(segment.id(),segment.fragmentId(),segment.revision(),segment.startMs(),segment.endMs(),FeynmanFeedback.VERSION,
             ReviewDraftPreviewService.SCOPE,rows,text.codePointCount(0,text.length()),fingerprint(snapshot),true,true,true,
-            "NOT_ASSESSED",false,"FEEDBACK_EXECUTION_NOT_CONNECTED");
+            "NOT_ASSESSED",available,!settings.enabled()?"FEYNMAN_GENERATION_DISABLED":available?null:"FEYNMAN_PROVIDER_DISABLED",budget);
     }
     String fingerprint(Snapshot snapshot){
         try{return HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(json.writeValueAsString(snapshot).getBytes(StandardCharsets.UTF_8)));}

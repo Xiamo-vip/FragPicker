@@ -1,6 +1,6 @@
 # 费曼式复述：证据预览与反馈协议
 
-这是主动学习闭环中费曼复述的后端基础模块，**尚不是完整的复述产品入口**。已经实现当前账号/片段/复述原文的只读证据预览，以及可由 LangChain4j 调用的结构化反馈请求和严格解析器。[持久队列](FEYNMAN_QUEUE.md)与[费用准入/SDK 网关](FEYNMAN_METERING.md)已实现；执行器/公共任务 API、Android 文字/语音页面和真实模型质量验收仍需继续实现。
+这是主动学习闭环中费曼复述的后端基础模块，**尚不是完整的复述产品入口**。已经实现当前账号/片段/复述原文的只读证据预览，以及可由 LangChain4j 调用的结构化反馈请求和严格解析器。[持久队列](FEYNMAN_QUEUE.md)与[费用准入/SDK 网关](FEYNMAN_METERING.md)已实现；[默认关闭的执行器与公共任务 API](FEYNMAN_API.md)已接通；Android 文字/语音页面和真实模型质量验收仍需继续实现。
 
 本模块不新增模型调用开关、不占用用量额度、不保存复述文本、不更改卡片或 FSRS 调度。现有出题开关不能开启费曼反馈；不复用 `REVIEW_GENERATE` 出题任务承载不同类型请求。
 
@@ -25,7 +25,7 @@
 - `evidenceScope=CURRENT_RANGE_FIRST_6_TRANSCRIPT_6_OCR_500_CHARS`：沿用服务端当前范围选取，最多六条转写和六条 OCR，每条最多500字；转写取与片段重叠的原句，保留原句真实时间，不伪造裁剪后时间。OCR 必须属于当前 READY/PARTIAL 视觉任务且识别成功。
 - `notExhaustive=true`：摘录不是全片穷尽分析；第一段截断后无有效文本或含无效字符时不提供可用预览。
 - `confirmationRequired=true`、`reviewRequired=true`、`evidenceValidation=NOT_ASSESSED`。
-- `generationAvailable=false`、`unavailableReason=FEEDBACK_EXECUTION_NOT_CONNECTED`：本接口只准备来源，不表示已生成反馈。当前没有可提交反馈任务的公共 API。
+- `generationAvailable` 反映独立功能开关与供应商状态，默认 false；原因是 FEYNMAN_GENERATION_DISABLED 或 FEYNMAN_PROVIDER_DISABLED。`budget` 返回本人当前报价/预算。预览仍只准备来源，不生成反馈；确认提交入口见[任务 API](FEYNMAN_API.md)。
 
 指纹绑定账号、片段及其版本/范围、协议和选取版本、用户原样复述、当前来源摘录以及**原始全文哈希**。复述仅增加一个空格、片段笔记换版或摘录之外的来源尾部变化，都使旧确认失效。未来反馈任务需在提交、执行和读取时重新核对来源，不得仅凭一个客户端指纹信任旧证据。
 
@@ -70,7 +70,7 @@ $env:MAVEN_ARGS='-o -Dtest=FeynmanFeedbackTest,FeynmanPreviewIntegrationTest,Rev
 
 ## 接下来仍须完成
 
-1. 默认关闭的费曼执行配置与公共入口、当次发送/费用确认。独立用量目的与原子准入已接入计量网关。
-2. [任务幂等、取消、崩溃恢复、删除清理与过期证据阻断的内部队列](FEYNMAN_QUEUE.md) 已实现；原子付费栅栏/响应检查点及 SDK 工程回路已接入计量网关；执行器、公共 API 与真实外部验证仍待完成。
+1. 默认关闭的费曼执行配置和公共任务入口已接通；Android 当次发送/费用确认界面仍待实现。
+2. [任务幂等、取消、崩溃恢复、删除清理与过期证据阻断的内部队列](FEYNMAN_QUEUE.md) 已实现；原子付费栅栏/响应检查点及 SDK 工程回路已接入计量网关；执行器和公共 API 已接通，真实外部验证仍待完成。
 3. Android 复述输入、反馈核对及原片回看；语音需按需麦克风权限和主动采集。
 4. 使用真实模型/原视频核验覆盖、遗漏、待核对与引用质量，再接入每日回顾。不能把本协议的绿色测试当成以上模块已完成。

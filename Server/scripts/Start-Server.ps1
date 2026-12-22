@@ -6,7 +6,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $previous = @{}
 $disabledByDefault = @('VISUAL_CLIENT_ENABLED','VISUAL_WORKER_ENABLED','VISUAL_SEMANTIC_ENABLED',
-    'CONCEPTS_EXTRACT_WITH_ENRICHMENT','CLAIMS_EXTRACT_WITH_ENRICHMENT','CLAIMS_COMPARE_WITH_ENRICHMENT','CLAIMS_MANUAL_COMPARE_ENABLED','REVIEW_GENERATION_ENABLED')
+    'CONCEPTS_EXTRACT_WITH_ENRICHMENT','CLAIMS_EXTRACT_WITH_ENRICHMENT','CLAIMS_COMPARE_WITH_ENRICHMENT','CLAIMS_MANUAL_COMPARE_ENABLED','REVIEW_GENERATION_ENABLED','FEYNMAN_GENERATION_ENABLED')
 function Need([string]$Name) {
     if ([string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($Name))) { throw "Missing environment variable: $Name" }
 }
@@ -23,7 +23,7 @@ try {
             if ([string]::IsNullOrWhiteSpace($line) -or $line.TrimStart().StartsWith('#')) { continue }
             if ($line -notmatch '^\s*([A-Z][A-Z0-9_]*)\s*=(.*)$') { throw 'Invalid environment file assignment; values were not logged' }
             $name = $Matches[1]; $value = $Matches[2].Trim()
-            if ($name -notmatch '^(DB_|JWT_|PARSEVIDEO_|INGESTION_|TRANSCRIPTION_|OSS_|TINGWU_|ALIBABA_CLOUD_|AI_CHAT_|AI_USAGE_|KNOWLEDGE_|CONCEPTS_|CLAIMS_|REVIEW_|VISUAL_|IMAGE_SEARCH_|DIGEST_|MEDIA_|INDEX_|SEARCH_|CHAT_|SCHEDULER_|SERVER_PORT$)') {
+            if ($name -notmatch '^(DB_|JWT_|PARSEVIDEO_|INGESTION_|TRANSCRIPTION_|OSS_|TINGWU_|ALIBABA_CLOUD_|AI_CHAT_|AI_USAGE_|KNOWLEDGE_|CONCEPTS_|CLAIMS_|REVIEW_|FEYNMAN_|VISUAL_|IMAGE_SEARCH_|DIGEST_|MEDIA_|INDEX_|SEARCH_|CHAT_|SCHEDULER_|SERVER_PORT$)') {
                 throw "Unsupported application variable: $name"
             }
             if ($seen.ContainsKey($name)) { throw "Duplicate environment variable: $name" }; $seen[$name] = $true
@@ -78,6 +78,9 @@ try {
     }
     if ((Enabled 'REVIEW_GENERATION_ENABLED') -and -not (Enabled 'AI_CHAT_ENABLED')) {
         throw 'REVIEW_GENERATION_ENABLED requires AI_CHAT_ENABLED=true'
+    }
+    if ((Enabled 'FEYNMAN_GENERATION_ENABLED') -and -not (Enabled 'AI_CHAT_ENABLED')) {
+        throw 'FEYNMAN_GENERATION_ENABLED requires AI_CHAT_ENABLED=true'
     }
     if ($Check) { Write-Output 'Application configuration validated; database/cloud connectivity was not checked.'; return }
     $resolvedJar = (Resolve-Path -LiteralPath $JarPath -ErrorAction Stop).Path

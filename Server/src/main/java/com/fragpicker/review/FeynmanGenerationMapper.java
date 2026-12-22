@@ -57,4 +57,6 @@ public interface FeynmanGenerationMapper {
             AND NOT EXISTS(SELECT 1 FROM feynman_generation_jobs j WHERE j.usage_id=u.id AND j.state='RUNNING' AND j.lease_expires_at>UTC_TIMESTAMP(3))
         ORDER BY u.id LIMIT 10
         """) java.util.List<Ref> interruptedUsage();
+    @Select("SELECT "+FIELDS+" FROM feynman_generation_jobs WHERE user_id=#{owner} AND id>#{after} ORDER BY id LIMIT #{limit}")
+    java.util.List<Row> page(@Param("owner")long owner,@Param("after")long after,@Param("limit")int limit);
 }

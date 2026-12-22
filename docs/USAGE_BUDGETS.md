@@ -2,7 +2,7 @@
 
 ## 当前覆盖与统计口径
 
-当前知识增强（含同次可选概念提取）、日总结、流式聊天、主动比较、AI复习出题与[费曼复述网关](FEYNMAN_METERING.md)接入受管计量。`/api/v1/usage` 返回 `coveredPurposes=["ENRICHMENT","DIGEST","CHAT","CLAIM_COMPARE","REVIEW_GENERATE","FEYNMAN_FEEDBACK"]`、`newRequestsOnly=true`，六类实际新调用共享本人每日次数与估算金额预算。费曼目前只有内部网关，没有公共执行入口或自动 worker，覆盖列表不表示功能已开启。听悟、视觉服务和本地向量计量及统一全应用预算仍待接入，不把这些描述为已统计/限额。历史调用不补造费用。
+当前知识增强（含同次可选概念提取）、日总结、流式聊天、主动比较、AI复习出题与[费曼复述网关](FEYNMAN_METERING.md)接入受管计量。`/api/v1/usage` 返回 `coveredPurposes=["ENRICHMENT","DIGEST","CHAT","CLAIM_COMPARE","REVIEW_GENERATE","FEYNMAN_FEEDBACK"]`、`newRequestsOnly=true`，六类实际新调用共享本人每日次数与估算金额预算。费曼执行器与任务 API 默认关闭，覆盖列表不表示功能已开启。听悟、视觉服务和本地向量计量及统一全应用预算仍待接入，不把这些描述为已统计/限额。历史调用不补造费用。
 
 V32只增加`model_usage`和`model_budgets`，不创建历史费用、不调用模型、不清除原数据。原有增强默认继续工作，预算默认关闭；开启预算不启用任何原先关闭的供应商或新增付费功能。两个生产工作器Bean及聊天引擎强制接入对应计量网关，独立构造器保留给已有功能测试。
 
@@ -132,4 +132,4 @@ V37新增默认关闭的CLAIMS_MANUAL_COMPARE_ENABLED。主动比较通过UsageG
 
 job.usageId关联账本，账本读取结构兼容。取消或删源视频不抹去已准入用量；删账号清理本人数据。账本只存数量/状态、不存提示词；比较任务另存本人确认的证据快照及原始响应以便可靠恢复，接口仅本人可读，不输出供应商密钥。Android现有用量页可读取新增用途，友好标签及主动发起UI随客户端模块补齐。
 
-费曼计量加入后报价指纹为 managed-text-v6，已开启的旧指纹预算须刷新并明确确认新覆盖范围；不会静默授权。费曼公共入口及执行器仍待接入，详见[费曼计量边界](FEYNMAN_METERING.md)。
+费曼计量加入后报价指纹为 managed-text-v6，已开启的旧指纹预算须刷新并明确确认新覆盖范围；不会静默授权。费曼公共入口及执行器由独立默认关闭开关控制，详见[任务 API](FEYNMAN_API.md)与[计量边界](FEYNMAN_METERING.md)。

@@ -61,7 +61,7 @@ class FeynmanPreviewIntegrationTest {
         var a=feynman.preview(owner,s.id(),text);var b=feynman.preview(owner,s.id(),text);
         assertThat(a.inputFingerprint()).matches("[a-f0-9]{64}").isEqualTo(b.inputFingerprint());assertThat(a.sources()).hasSize(1);assertThat(a.sources().getFirst().text()).isEqualTo(TEXT);
         assertThat(a.version()).isEqualTo(FeynmanFeedback.VERSION);assertThat(a.inputFingerprint()).isNotEqualTo(previews.preview(owner,s.id()).inputFingerprint());
-        assertThat(a.notExhaustive()).isTrue();assertThat(a.confirmationRequired()).isTrue();assertThat(a.reviewRequired()).isTrue();assertThat(a.generationAvailable()).isFalse();assertThat(a.unavailableReason()).isEqualTo("FEEDBACK_EXECUTION_NOT_CONNECTED");assertThat(a.evidenceValidation()).isEqualTo("NOT_ASSESSED");
+        assertThat(a.notExhaustive()).isTrue();assertThat(a.confirmationRequired()).isTrue();assertThat(a.reviewRequired()).isTrue();assertThat(a.generationAvailable()).isFalse();assertThat(a.unavailableReason()).isEqualTo("FEYNMAN_GENERATION_DISABLED");assertThat(a.evidenceValidation()).isEqualTo("NOT_ASSESSED");assertThat(a.budget().coveredPurposes()).contains("FEYNMAN_FEEDBACK");
         assertThat(a.learnerCodePoints()).isEqualTo(text.codePointCount(0,text.length()));assertThat(a.toString()).doesNotContain(text,TEXT);
         assertThatThrownBy(()->a.sources().clear()).isInstanceOf(UnsupportedOperationException.class);assertReadOnly(owner);
     }
@@ -117,4 +117,13 @@ class FeynmanPreviewIntegrationTest {
         assertThat(new FeynmanPreviewService.Snapshot(owner,s.id(),s.fragmentId(),s.revision(),s.startMs(),s.endMs(),FeynmanFeedback.VERSION,ReviewDraftPreviewService.SCOPE,explanation,p.sources()).toString()).doesNotContain("😀",TEXT);assertReadOnly(owner);
     }
     private void assertReadOnly(long owner){for(String table:List.of("review_cards","review_events","review_states","model_usage","review_generation_jobs","daily_digests"))assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM "+table+" WHERE user_id=?",Integer.class,owner)).as(table).isZero();}
+    @Test void disabledCapabilityCannotBeEnabledByHttpBodyAndDoesNotCreateJobs(){
+        assertThat(context.containsBean("feynmanGenerationWorker")).isFalse();
+        var credentials=Map.of("username","fyoff_"+UUID.randomUUID().toString().substring(0,8),"password","Integration-password-123");
+        long owner=http.postForEntity("/api/v1/auth/register",credentials,JsonNode.class).getBody().path("id").asLong();owners.add(owner);var s=source(owner,TEXT);var p=feynman.preview(owner,s.id(),"我的复述");
+        var token=http.postForEntity("/api/v1/auth/login",credentials,JsonNode.class).getBody().path("accessToken").asText();var h=new HttpHeaders();h.setBearerAuth(token);h.setContentType(MediaType.APPLICATION_JSON);h.set("Idempotency-Key",UUID.randomUUID().toString());
+        var cap=http.exchange("/api/v1/reviews/feynman/capabilities",HttpMethod.GET,new HttpEntity<>(h),JsonNode.class);assertThat(cap.getBody().path("enabled").asBoolean()).isFalse();
+        var response=http.exchange("/api/v1/reviews/feynman/jobs",HttpMethod.POST,new HttpEntity<>(Map.of("segmentId",s.id(),"learnerText","我的复述","inputFingerprint",p.inputFingerprint(),"pricingFingerprint",p.budget().currentQuote().fingerprint(),"confirmed",true,"enabled",true),h),JsonNode.class);
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);assertThat(response.getBody().path("code").asText()).isEqualTo("FEYNMAN_GENERATION_DISABLED");assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM feynman_generation_jobs WHERE user_id=?",Integer.class,owner)).isZero();assertReadOnly(owner);
+    }
 }

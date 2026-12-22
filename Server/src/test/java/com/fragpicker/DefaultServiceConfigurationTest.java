@@ -44,6 +44,10 @@ class DefaultServiceConfigurationTest {
         SWITCHES.forEach((variable,path)->assertThat(environment.getProperty("fragpicker."+path+".enabled",Boolean.class))
             .as(variable).isTrue());
     }
+    @Test void feynmanGenerationRequiresItsOwnExplicitFlag() throws IOException {
+        assertThat(Binder.get(production(Map.of())).bind("fragpicker.feynman.generation",com.fragpicker.review.FeynmanGenerationSettings.class).get().enabled()).isFalse();
+        assertThat(Binder.get(production(Map.of("FEYNMAN_GENERATION_ENABLED","true"))).bind("fragpicker.feynman.generation",com.fragpicker.review.FeynmanGenerationSettings.class).get().enabled()).isTrue();
+    }
     @Test void eachFlagCanBeDisabledWithoutChangingOtherDefaults() throws IOException {
         for(String disabled:SWITCHES.keySet()) {
             var environment=production(Map.of(disabled,"false"));

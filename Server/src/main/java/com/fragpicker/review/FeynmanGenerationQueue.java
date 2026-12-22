@@ -97,7 +97,14 @@ public class FeynmanGenerationQueue {
             if(retryAt==null || !retryAt.isAfter(jobs.now()))throw new IllegalArgumentException("Feynman budget retry must be in the future");
             jobs.defer(lease.owner(),lease.id(),retryAt,admissionCode);return;
         }
-        jobs.stop(lease.owner(),lease.id(),"FAILED","FEYNMAN_GENERATION_FAILED");
+        String reason=switch(admissionCode==null?"":admissionCode){
+            case "AI_FEYNMAN_SOURCE_CHANGED"->"FEYNMAN_INPUT_CHANGED";
+            case "AI_BUDGET_PRICING_CHANGED"->"MODEL_PRICING_CHANGED";
+            case "AI_FEYNMAN_PROVIDER_DISABLED"->"FEYNMAN_PROVIDER_DISABLED";
+            case "AI_BUDGET_INPUT_BOUND"->"FEYNMAN_INPUT_BOUND";
+            default->"FEYNMAN_GENERATION_FAILED";
+        };
+        jobs.stop(lease.owner(),lease.id(),"FAILED",reason);
     }
     private FeynmanGenerationMapper.Row leased(Lease lease){
         if(lease==null || lease.token()==null)return null;
@@ -116,6 +123,8 @@ public class FeynmanGenerationQueue {
     public FeynmanPreviewService.Snapshot confirmedInput(FeynmanGenerationMapper.Row row){
         var frozen=snapshot(row);if(!current(row,frozen))throw fail(HttpStatus.CONFLICT,"FEYNMAN_INPUT_CHANGED");return frozen;
     }
+    @Transactional(readOnly=true,noRollbackFor=ApiException.class)
+    public FeynmanPreviewService.Snapshot frozenInput(long owner,long id){return snapshot(get(owner,id));}
     private FeynmanPreviewService.Snapshot snapshot(FeynmanGenerationMapper.Row row){
         try{
             var frozen=json.readValue(row.inputJson(),FeynmanPreviewService.Snapshot.class);
