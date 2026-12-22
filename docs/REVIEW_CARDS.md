@@ -48,4 +48,6 @@ $env:MAVEN_ARGS='-o -Dtest=ReviewCardValidationTest,ReviewCardIntegrationTest,Da
 
 ## 评分与记忆调度
 
+费曼式复述已增加[只读来源预览与证据反馈协议](FEYNMAN_RECALL.md)，尚待费用受控的异步反馈执行与 Android 文字/语音入口；不以逐字锚点校验冒充语义正确性或自动评分。
+
 已增加 [FSRS 评分、到期队列与版本化记录](REVIEW_SCHEDULING.md)。编辑问答会开始新的学习周期但保留旧版本评分历史；删除卡片同时清理评分与调度。Android 手工制卡、复习评分页面已接入，并已通过真实隔离 API/MySQL 设备验证；卡片列表、编辑和删除页面已接入；编辑需提交当前版本，开始新的学习周期但保留旧评分历史，删除需二次确认并保留原视频和笔记。AI 出题任务和逐题审核保存 API 已接入，[Android 出题确认/审核页面](REVIEW_GENERATION_ANDROID.md) 已接通，真实外部出题质量与学习效果验收仍未完成。
