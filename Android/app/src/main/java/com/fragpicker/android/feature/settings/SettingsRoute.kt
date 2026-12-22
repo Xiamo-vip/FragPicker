@@ -14,11 +14,13 @@ fun SettingsRoute(api: JsonApi, mode: ThemeMode, onMode: (ThemeMode) -> Unit, ac
     onLogout: () -> Unit) {
     var upgrading by rememberSaveable(api.userId) { mutableStateOf(false) }
     var usage by rememberSaveable(api.userId) { mutableStateOf(false) }
+    var reviewing by rememberSaveable(api.userId,api.baseUrl) { mutableStateOf(false) }
     val open = LocalOpenVideo.current
-    if (usage) com.fragpicker.android.feature.usage.UsageScreen(api.userId,
+    if (reviewing) com.fragpicker.android.feature.review.ReviewRoute(api,{reviewing=false},open)
+    else if (usage) com.fragpicker.android.feature.usage.UsageScreen(api.userId,
         { method, path, body -> api.requestExact(method, path, body) }, { usage = false })
     else if (upgrading) BackfillCenter(api.userId,
         { method, path, body, key -> api.request(method, path, body, key) },
         { upgrading = false }, { open(VideoDestination(it)) })
-    else SettingsScreen(mode, onMode, account, onLogout, onUpgrade = { upgrading = true }, onUsage = { usage = true })
+    else SettingsScreen(mode, onMode, account, onLogout, onUpgrade = { upgrading = true }, onUsage = { usage = true }, onReview={reviewing=true})
 }
