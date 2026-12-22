@@ -30,7 +30,9 @@ internal fun TopicRoute(api:JsonApi,initialVideo:Long?=null,close:()->Unit,play:
     key(api.userId,api.baseUrl,initialVideo) {
         val journal=remember{TopicStore(context,api.userId,api.baseUrl)}
         val client=remember(api){TopicClient{m,p,b->api.request(m,p,b)}}
-        TopicScreen(client,journal,initialVideo,close,play)
+        var planTopic by rememberSaveable{mutableStateOf<Long?>(null)}
+        if(planTopic!=null) com.fragpicker.android.feature.plan.PlanRoute(api,planTopic!!,{planTopic=null},play)
+        else TopicScreen(client,journal,initialVideo,close,play,{planTopic=it})
     }
 }
 internal fun topicFailure(e:Exception)=when {
@@ -42,7 +44,7 @@ internal fun topicOperation(kind:String)=when(kind){"CREATE"->"创建专题";"ED
 
 @OptIn(ExperimentalMaterial3Api::class,ExperimentalLayoutApi::class)
 @Composable
-internal fun TopicScreen(client:TopicClient,journal:TopicJournal,initialVideo:Long?,close:()->Unit,play:(VideoDestination)->Unit) {
+internal fun TopicScreen(client:TopicClient,journal:TopicJournal,initialVideo:Long?,close:()->Unit,play:(VideoDestination)->Unit,plans:(Long)->Unit={}) {
     val scope=rememberCoroutineScope();val lifecycle=LocalLifecycleOwner.current.lifecycle;val focus=LocalFocusManager.current
     var selected by rememberSaveable{mutableStateOf<Long?>(null)}
     var segmentTab by rememberSaveable{mutableStateOf(false)}
@@ -129,6 +131,7 @@ internal fun TopicScreen(client:TopicClient,journal:TopicJournal,initialVideo:Lo
                         Button(onClick={confirming=TopicPending.member(t,v,true)},enabled=writable,modifier=Modifier.testTag("topics_add_current")){Text("加入当前视频")}
                         TextButton(onClick={confirming=TopicPending.member(t,v,false)},enabled=writable,modifier=Modifier.testTag("topics_remove_current")){Text("移出当前视频")}
                     }}
+                    OutlinedButton(onClick={plans(t.id)},enabled=!busy,modifier=Modifier.testTag("topics_plans")){Text("学习计划与进度")}
                     OutlinedButton(onClick={candidateQuery="";candidates=null;choosing=true},enabled=writable,modifier=Modifier.testTag("topics_pick_video")){Text("从知识库搜索视频加入")}
                 }}
             }
