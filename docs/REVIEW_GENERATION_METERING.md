@@ -26,4 +26,4 @@ $env:MAVEN_ARGS='-o -Dtest=ReviewGenerationMeterIntegrationTest,UsageIntegration
 & ./Server/scripts/Test-MySql.ps1
 ```
 
-这不是实际云端供应商或出题质量评测。默认关闭的能力开关、公开提交/查询/取消接口、轮询工作线程及中断收据对账已接通，见 [出题任务 API](REVIEW_GENERATION_API.md)。[多题型审核保存 API](REVIEW_TYPED_CARDS.md) 已接通，Android 费用确认/草稿审核页面仍待完成。不会因开启普通聊天就自动出题；任务需要显式来源与报价确认，工作线程必须经由此网关调用。
+这不是实际云端供应商或出题质量评测。默认关闭的能力开关、公开提交/查询/取消接口、轮询工作线程及中断收据对账已接通，见 [出题任务 API](REVIEW_GENERATION_API.md)。[多题型审核保存 API](REVIEW_TYPED_CARDS.md) 已接通，[Android 费用确认/草稿审核页面](REVIEW_GENERATION_ANDROID.md) 已接通。不会因开启普通聊天就自动出题；任务需要显式来源与报价确认，工作线程必须经由此网关调用。

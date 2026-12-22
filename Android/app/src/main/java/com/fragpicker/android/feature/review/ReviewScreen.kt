@@ -25,8 +25,10 @@ internal fun ReviewRoute(api: JsonApi,close: () -> Unit,play: (VideoDestination)
         val store=remember { ReviewPendingStore(context,api.userId,api.baseUrl) }
         val client=remember(api) { ReviewClient(api) }
         var managing by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
-        if(managing) ReviewCardsScreen({m,p,b->api.request(m,p,b)},{managing=false},play)
-        else ReviewScreen(client::due,client::next,client::submit,store::read,store::save,close,play,{managing=true})
+        var generating by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+        if(generating) ReviewGenerationRoute(api,null,{generating=false},play)
+        else if(managing) ReviewCardsScreen({m,p,b->api.request(m,p,b)},{managing=false},play)
+        else ReviewScreen(client::due,client::next,client::submit,store::read,store::save,close,play,{managing=true},{generating=true})
     }
 }
 
@@ -34,7 +36,7 @@ internal fun ReviewRoute(api: JsonApi,close: () -> Unit,play: (VideoDestination)
 @Composable
 internal fun ReviewScreen(load: suspend () -> StudyQueue,next: suspend (StudyQueue) -> StudyQueue,
     submit: suspend (StudySubmission) -> StudyMemory,read: () -> StudySubmission?,save: (StudySubmission?) -> Unit,
-    close: () -> Unit,play: (VideoDestination) -> Unit,manage: () -> Unit = {}) {
+    close: () -> Unit,play: (VideoDestination) -> Unit,manage: () -> Unit = {},generate: () -> Unit = {}) {
     val scope=rememberCoroutineScope()
     var queue by remember { mutableStateOf<StudyQueue?>(null) }
     var index by remember { mutableIntStateOf(0) }
@@ -66,6 +68,7 @@ internal fun ReviewScreen(load: suspend () -> StudyQueue,next: suspend (StudyQue
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(20.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
             Text("先回忆，再看答案。记忆状态是模型估计，不代表真实掌握程度。")
             OutlinedButton(onClick=manage,enabled=!busy,modifier=Modifier.testTag("review_manage")){Text("管理复习卡片")}
+            OutlinedButton(onClick=generate,enabled=!busy,modifier=Modifier.testTag("review_generation")){Text("AI 出题与草稿")}
             if(busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             error?.let { Text(it,color=MaterialTheme.colorScheme.error,modifier=Modifier.testTag("review_error")) }
             receipt?.let { Text(it,Modifier.testTag("review_receipt")) }

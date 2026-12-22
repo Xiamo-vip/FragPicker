@@ -35,4 +35,4 @@ $env:MAVEN_ARGS='-o -Dtest=ReviewGenerationQueueIntegrationTest,ReviewDraftPrevi
 
 ## 独立计费围栏已接入
 
-V41 已增加任务用量回执关联，并提供内部 `ReviewUsageGateway`。独立 `REVIEW_GENERATE` 预算预留与 STARTED 围栏、响应保存、真实SDK及计费结算验证见 [出题用量集成](REVIEW_GENERATION_METERING.md)。默认关闭的轮询、公开提交/查询/取消接口及中断收据对账已接通，见 [出题任务 API](REVIEW_GENERATION_API.md)。Android 确认审核仍待完成。
+V41 已增加任务用量回执关联，并提供内部 `ReviewUsageGateway`。独立 `REVIEW_GENERATE` 预算预留与 STARTED 围栏、响应保存、真实SDK及计费结算验证见 [出题用量集成](REVIEW_GENERATION_METERING.md)。默认关闭的轮询、公开提交/查询/取消接口及中断收据对账已接通，见 [出题任务 API](REVIEW_GENERATION_API.md)。[Android 确认审核](REVIEW_GENERATION_ANDROID.md) 已接通。

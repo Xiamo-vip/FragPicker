@@ -60,4 +60,4 @@ ID 和 revision 只接受整数，不把小数、字符串静默转为整数；c
 
 `ReviewGenerationApiIntegrationTest` 使用真实登录 HTTP、隔离 MySQL 和实际 SDK → 本机模型协议夹具验证提交、幂等、隔离、分页、取消、执行、草稿失效、预算唤醒及孤立收据对账；`ReviewGenerationSettingsTest` 验证周期边界。Windows 启动配置检查覆盖显式开启、默认关闭和依赖关系；检查脚本恢复原先不存在的环境变量时使用删除语义，避免留下空字符串覆盖 Spring 默认值。
 
-这不是外部模型语义质量或真实云账单验收。[六题型审核保存 API 与持久化](REVIEW_TYPED_CARDS.md) 已接通；Android 题目审核页面与复述反馈仍待完成。没有新增静默历史批处理或付费重试。
+这不是外部模型语义质量或真实云账单验收。[六题型审核保存 API 与持久化](REVIEW_TYPED_CARDS.md) 已接通；[Android 来源与费用确认、任务跟踪、草稿编辑审核](REVIEW_GENERATION_ANDROID.md) 已接通；复述反馈仍待完成。没有新增静默历史批处理或付费重试。

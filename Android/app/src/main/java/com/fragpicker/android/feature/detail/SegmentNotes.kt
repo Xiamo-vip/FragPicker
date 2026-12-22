@@ -98,6 +98,7 @@ internal fun SegmentEditor(api: JsonApi, id: Long, start: Long, end: Long, exist
 @Composable
 internal fun SegmentNotes(api: JsonApi, id: Long, start: Long, end: Long, play: (Long, Long) -> Unit) {
     val scope = rememberCoroutineScope()
+    val openVideo=com.fragpicker.android.core.ui.LocalOpenVideo.current
     var rows by remember(id) { mutableStateOf(emptyList<JSONObject>()) }
     var before by remember(id) { mutableStateOf<Long?>(null) }
     var loading by remember { mutableStateOf(true) }
@@ -139,6 +140,10 @@ internal fun SegmentNotes(api: JsonApi, id: Long, start: Long, end: Long, play: 
                     Text(row.optionalString("note") ?: "已标记的片段", style = MaterialTheme.typography.bodyLarge)
                     TextButton(onClick = { play(a, b) }) { Text("回放 · ${timestamp(a)} – ${timestamp(b)}") }
                     com.fragpicker.android.feature.review.CreateReviewButton(api,row.getLong("id"))
+                    com.fragpicker.android.feature.review.GenerateReviewButton(api,row.getLong("id")){destination->
+                        if(destination.fragmentId==id){val at=destination.startMs?:a;play(at,destination.endMs?:Math.addExact(at,1))}
+                        else openVideo(destination)
+                    }
                     Row {
                         TextButton(onClick = { current = row; editing = true }, modifier = Modifier.testTag("edit_note")) { Text("编辑") }
                         TextButton(onClick = { deleting = row }, modifier = Modifier.testTag("delete_note")) { Text("删除") }
