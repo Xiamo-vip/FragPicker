@@ -11,6 +11,10 @@ if ($AndroidPreviewFixture -and (-not $AndroidAuth -or $Gradle -or $AndroidChatL
     throw 'AndroidPreviewFixture requires AndroidAuth, Maven test classes and disabled live cloud services'
 }
 if ($AndroidDigestLive -and (-not $AndroidChatLive -or -not $AndroidKnowledgeFixture)) { throw 'AndroidDigestLive requires AndroidChatLive and AndroidKnowledgeFixture' }
+if ($AndroidTestClass -eq 'com.fragpicker.android.ComparisonJobsDeviceIntegrationTest' -and
+    (-not $AndroidAuth -or -not $AndroidKnowledgeFixture -or $Gradle -or $AndroidPreviewFixture -or $AndroidChatLive -or $AndroidDigestLive)) {
+    throw 'Comparison device verification requires AndroidAuth, AndroidKnowledgeFixture, Maven and disabled live providers'
+}
 if (-not $MySqlBin) {
     $MySqlBin = Split-Path (Get-Command mysqld.exe -ErrorAction Stop).Source
 }
@@ -32,7 +36,7 @@ $testServiceFlags = @('AI_CHAT_ENABLED','PARSEVIDEO_ENABLED','OSS_ENABLED','TING
     'MEDIA_WORKER_ENABLED','VISUAL_CLIENT_ENABLED','VISUAL_WORKER_ENABLED','TRANSCRIPTION_WORKER_ENABLED','MEDIA_CLEANUP_ENABLED','KNOWLEDGE_ENRICHMENT_ENABLED',
     'KNOWLEDGE_INDEX_ENABLED','DIGEST_WORKER_ENABLED','DIGEST_SCHEDULE_ENABLED','CLAIMS_MANUAL_COMPARE_ENABLED')
 foreach ($name in (@('DB_TEST_URL','DB_TEST_USERNAME','DB_TEST_PASSWORD','MYSQL_PWD','JWT_SIGNING_KEY',
-        'DB_URL','DB_USERNAME','DB_PASSWORD','SERVER_PORT','ANDROID_KNOWLEDGE_FIXTURE','ANDROID_GRAPH_FIXTURE','ANDROID_CLAIMS_FIXTURE','ANDROID_RETRY_FIXTURE','ANDROID_PREVIEW_FIXTURE') + $testServiceFlags)) {
+        'DB_URL','DB_USERNAME','DB_PASSWORD','SERVER_PORT','ANDROID_KNOWLEDGE_FIXTURE','ANDROID_GRAPH_FIXTURE','ANDROID_CLAIMS_FIXTURE','ANDROID_COMPARISON_FIXTURE','ANDROID_RETRY_FIXTURE','ANDROID_PREVIEW_FIXTURE') + $testServiceFlags)) {
     $savedEnvironment[$name] = [Environment]::GetEnvironmentVariable($name)
 }
 $testProcess = $null
@@ -70,8 +74,9 @@ try {
         throw 'GraphDeviceIntegrationTest requires AndroidKnowledgeFixture'
     }
     $env:ANDROID_GRAPH_FIXTURE = if ($AndroidTestClass -eq 'com.fragpicker.android.GraphDeviceIntegrationTest') { 'true' } else { 'false' }
-    if ($AndroidTestClass -eq 'com.fragpicker.android.ClaimsDeviceIntegrationTest' -and -not $AndroidKnowledgeFixture) { throw 'ClaimsDeviceIntegrationTest requires AndroidKnowledgeFixture' }
-    $env:ANDROID_CLAIMS_FIXTURE = if ($AndroidTestClass -eq 'com.fragpicker.android.ClaimsDeviceIntegrationTest') { 'true' } else { 'false' }
+    if ($AndroidTestClass -in @('com.fragpicker.android.ClaimsDeviceIntegrationTest','com.fragpicker.android.ComparisonJobsDeviceIntegrationTest') -and -not $AndroidKnowledgeFixture) { throw 'ClaimsDeviceIntegrationTest requires AndroidKnowledgeFixture' }
+    $env:ANDROID_CLAIMS_FIXTURE = if ($AndroidTestClass -in @('com.fragpicker.android.ClaimsDeviceIntegrationTest','com.fragpicker.android.ComparisonJobsDeviceIntegrationTest')) { 'true' } else { 'false' }
+    $env:ANDROID_COMPARISON_FIXTURE = if ($AndroidTestClass -eq 'com.fragpicker.android.ComparisonJobsDeviceIntegrationTest') { 'true' } else { 'false' }
     $env:ANDROID_KNOWLEDGE_FIXTURE = if ($AndroidKnowledgeFixture) { 'true' } else { 'false' }
     $env:ANDROID_RETRY_FIXTURE = if ($AndroidRetryFixture) { 'true' } else { 'false' }
     $env:ANDROID_PREVIEW_FIXTURE = if ($AndroidPreviewFixture) { 'true' } else { 'false' }
@@ -100,7 +105,11 @@ try {
         $jar = Join-Path $serverRoot "$jarDirectory/fragpicker-server-0.1.0-SNAPSHOT.jar"
         $javaExe = Join-Path $env:JAVA_HOME 'bin/java.exe'
         $javaArguments = @('-jar', "`"$jar`"")
-        if ($AndroidPreviewFixture) {
+        if ($env:ANDROID_COMPARISON_FIXTURE -eq 'true') {
+            $javaArguments = @("-Dloader.path=$serverRoot/target/test-classes",
+                '-Dloader.main=com.fragpicker.ComparisonDeviceBackend', '-cp', "`"$jar`"",
+                'org.springframework.boot.loader.launch.PropertiesLauncher')
+        } elseif ($AndroidPreviewFixture) {
             $javaArguments = @("-Dloader.path=$serverRoot/target/test-classes",
                 '-Dloader.main=com.fragpicker.PreviewDeviceBackend', '-cp', "`"$jar`"",
                 'org.springframework.boot.loader.launch.PropertiesLauncher')

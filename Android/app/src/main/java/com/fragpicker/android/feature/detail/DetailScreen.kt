@@ -36,6 +36,7 @@ fun DetailRoute(api: JsonApi, target: VideoDestination, onBack: () -> Unit, onDe
     var discovery by rememberSaveable(api.userId, id) { mutableStateOf(false) }
     var upgrading by rememberSaveable(api.userId, id) { mutableStateOf(false) }
     var comparingClaims by rememberSaveable(api.userId, id) { mutableStateOf(false) }
+    var comparisonJobs by rememberSaveable(api.userId, id) { mutableStateOf(false) }
     val openVideo = com.fragpicker.android.core.ui.LocalOpenVideo.current
     var match by rememberSaveable(id) { mutableStateOf(target) }
     val store = remember(id, api.userId) { ViewModelStore() }
@@ -72,6 +73,13 @@ fun DetailRoute(api: JsonApi, target: VideoDestination, onBack: () -> Unit, onDe
     }
     val uriHandler = LocalUriHandler.current
     fun jump(time: Long) { seekMs = time; seekVersion++; if (state.videoUrl == null) model.play() }
+    if(comparisonJobs) {
+        com.fragpicker.android.feature.claims.ComparisonJobsRoute(api,id,{ comparisonJobs=false },{ next ->
+            comparisonJobs=false;comparingClaims=false
+            if(next.fragmentId!=id) openVideo(next) else { match=next;clipStart=next.startMs;clipEnd=next.endMs;if(next.startMs!=null) { jump(next.startMs);replay=seekVersion };scope.launch { list.scrollToItem(0) } }
+        })
+        return
+    }
     if (comparingClaims) {
         com.fragpicker.android.feature.claims.ClaimComparisonScreen(api.userId,id,
             { method,path,body -> api.request(method,path,body) },{ comparingClaims=false },{ next ->
@@ -81,7 +89,7 @@ fun DetailRoute(api: JsonApi, target: VideoDestination, onBack: () -> Unit, onDe
                     if(next.startMs!=null) { jump(next.startMs); replay=seekVersion }
                     scope.launch { list.scrollToItem(0) }
                 }
-            })
+            },create={ comparisonJobs=true })
         return
     }
     if (upgrading) {

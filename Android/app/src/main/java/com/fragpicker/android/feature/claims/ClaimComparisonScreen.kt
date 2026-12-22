@@ -27,16 +27,16 @@ import org.json.JSONObject
 
 @Composable
 internal fun ClaimComparisonScreen(owner: Long, video: Long, request: suspend (String,String,JSONObject?) -> JSONObject,
-    close: () -> Unit, play: (VideoDestination) -> Unit) {
-    key(owner,video) { ClaimComparisonContent(owner,video,request,close,play) }
+    close: () -> Unit, play: (VideoDestination) -> Unit, create: (() -> Unit)? = null, initialRelation: Long? = null) {
+    key(owner,video) { ClaimComparisonContent(owner,video,request,close,play,create,initialRelation) }
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun ClaimComparisonContent(owner: Long, video: Long, request: suspend (String,String,JSONObject?) -> JSONObject,
-    close: () -> Unit, play: (VideoDestination) -> Unit) {
+    close: () -> Unit, play: (VideoDestination) -> Unit, create: (() -> Unit)?, initialRelation: Long?) {
     var saved by rememberSaveable { mutableStateOf<String?>(null) }
-    var selectedId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var selectedId by rememberSaveable { mutableStateOf(initialRelation) }
     var filter by rememberSaveable { mutableStateOf<String?>(null) }
     var hidden by rememberSaveable { mutableStateOf(false) }
     var epoch by remember { mutableIntStateOf(0) }
@@ -102,6 +102,8 @@ private fun ClaimComparisonContent(owner: Long, video: Long, request: suspend (S
             verticalArrangement = Arrangement.spacedBy(16.dp)) {
             item { Text("模型分析候选，不是事实裁决。请核对两侧原文、适用条件和时间；结果不穷尽知识库。",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("claims_disclaimer")) }
+            create?.let { start -> item { FilledTonalButton(onClick=start,enabled=!state.busy && !state.writing && !state.unresolved,
+                modifier=Modifier.fillMaxWidth().testTag("claims_create")) { Text("选择视频，主动比较") } } }
             if(state.busy || state.writing) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
             state.error?.let { error -> item {
                 Text(error, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("claims_error"))

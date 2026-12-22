@@ -10,33 +10,33 @@ import org.junit.Assert.*
 import org.junit.Test
 import java.io.IOException
 
-private val CVIDEOS=listOf(7L,8L)
-private const val CQUOTE="小表可以顺序扫描，例如十行数据。"
-private fun ci():JSONObject {
+internal val CVIDEOS=listOf(7L,8L)
+internal const val CQUOTE="小表可以顺序扫描，例如十行数据。"
+internal fun ci():JSONObject {
     fun source(id: Long,video: Long)=JSONObject().put("claimId",id).put("videoId",video).put("revision",1).put("sourceHash","a".repeat(64))
         .put("startMs",100).put("endMs",2000).put("title","视频$video").put("author","作者$video")
         .put("content",JSONObject().put("topic","检索策略").put("conclusion","可以顺序扫描").put("conditions",JSONArray(listOf("小表"))).put("examples",JSONArray(listOf("例如十行数据")))
             .put("sourceKind","TRANSCRIPT").put("sourceOrdinal",0).put("quote",CQUOTE))
     return JSONObject().put("videoIds",JSONArray(CVIDEOS)).put("claims",JSONArray(listOf(source(11,7),source(12,8))))
 }
-private fun cb():JSONObject=JSONObject("""{"policy":{"enabled":false,"dailyCallLimit":0,"dailyCostLimit":null,"currency":"CNY","pricingFingerprint":"${"b".repeat(64)}","blocked":false,"revision":0},"currentQuote":{"model":"fixture-only","providerEnabled":true,"currency":"CNY","inputPerMillion":"1.00000001","outputPerMillion":"2","perRequestReserve":"0.13926401","fingerprint":"${"b".repeat(64)}","priced":true,"inputTokenCeiling":131072,"outputTokenCeiling":4096},"today":{"admitted":0,"unpriced":0,"committed":"0","currencies":0,"currency":null},"businessDate":"2026-12-22","coveredPurposes":["ENRICHMENT","DIGEST","CHAT","CLAIM_COMPARE"]}""")
-private fun cpv(enabled: Boolean=true,input: JSONObject=ci()):JSONObject {
+internal fun cb():JSONObject=JSONObject("""{"policy":{"enabled":false,"dailyCallLimit":0,"dailyCostLimit":null,"currency":"CNY","pricingFingerprint":"${"b".repeat(64)}","blocked":false,"revision":0},"currentQuote":{"model":"fixture-only","providerEnabled":true,"currency":"CNY","inputPerMillion":"1.00000001","outputPerMillion":"2","perRequestReserve":"0.13926401","fingerprint":"${"b".repeat(64)}","priced":true,"inputTokenCeiling":131072,"outputTokenCeiling":4096},"today":{"admitted":0,"unpriced":0,"committed":"0","currencies":0,"currency":null},"businessDate":"2026-12-22","coveredPurposes":["ENRICHMENT","DIGEST","CHAT","CLAIM_COMPARE"]}""")
+internal fun cpv(enabled: Boolean=true,input: JSONObject=ci()):JSONObject {
     val missing=CVIDEOS.filter { v -> input.getJSONArray("claims").objects().none { it.getLong("videoId") == v } }
     return JSONObject().put("input",input).put("unavailableVideoIds",JSONArray(missing)).put("inputFingerprint","c".repeat(64)).put("budget",cb())
         .put("enabled",enabled).put("canSubmit",enabled && missing.isEmpty()).put("notExhaustive",true).put("maxModelCalls",1)
 }
-private fun ct(id: Long=1,state: String="PENDING",call: String="NOT_STARTED",revision: Long=1,error: String?=null):JSONObject = JSONObject()
+internal fun ct(id: Long=1,state: String="PENDING",call: String="NOT_STARTED",revision: Long=1,error: String?=null):JSONObject = JSONObject()
     .put("id",id).put("fragmentIds",JSONArray(CVIDEOS)).put("state",state).put("callState",call).put("revision",revision).put("errorCode",error ?: JSONObject.NULL)
     .put("usageId",if(call == "NOT_STARTED") JSONObject.NULL else 3).put("model",if(call == "NOT_STARTED") JSONObject.NULL else "fixture-only")
     .put("algorithmVersion","SELECTED_CLAIMS_V1").put("chargesMayHaveOccurred",call != "NOT_STARTED").put("enabled",true)
     .put("dueAt","2026-12-22T01:00:00").put("leaseExpiresAt",JSONObject.NULL).put("createdAt","2026-12-22T01:00:00").put("updatedAt","2026-12-22T01:00:00")
-private fun cd(task: JSONObject=ct(),stale: Boolean=false):JSONObject {
+internal fun cd(task: JSONObject=ct(),stale: Boolean=false):JSONObject {
     val report=if(task.getString("state") != "SUCCEEDED") JSONObject.NULL else JSONObject().put("notExhaustive",true)
         .put("assessments",JSONArray(listOf(JSONObject().put("claimA",11).put("claimB",12).put("kind","COMPLEMENTARY").put("explanation","仅为模型候选").put("quoteA",CQUOTE).put("quoteB",CQUOTE))))
         .put("relations",JSONArray(listOf(JSONObject().put("id",21).put("disposition","RETAINED_USER_CHOICE"))))
     return JSONObject().put("task",task).put("input",ci()).put("inputStatus",if(stale) "STALE" else "CURRENT").put("report",report)
 }
-private fun cpage(vararg tasks: JSONObject,next: Long?=null)=JSONObject().put("items",JSONArray(tasks.toList())).put("nextAfter",next ?: JSONObject.NULL)
+internal fun cpage(vararg tasks: JSONObject,next: Long?=null)=JSONObject().put("items",JSONArray(tasks.toList())).put("nextAfter",next ?: JSONObject.NULL)
 private fun reject(block: ()->Unit)=assertTrue(runCatching(block).isFailure)
 
 class ComparisonJobsClientTest {

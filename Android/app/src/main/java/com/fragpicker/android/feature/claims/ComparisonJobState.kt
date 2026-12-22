@@ -22,7 +22,8 @@ internal data class ComparisonControl(val owner: Long, val id: Long, val revisio
 /** Lifecycle owners perform reads while STARTED; no constructor, restore or poll can write. */
 internal class ComparisonJobState(val owner: Long,
     private val request: suspend (String,String,JSONObject?,String?) -> JSONObject,
-    private val saved: () -> String?, private val save: (String?) -> Unit) {
+    private val saved: () -> String?, private val save: (String?) -> Unit,
+    private val recordReceipt: (ComparisonTask) -> Unit = {}) {
     init { require(owner > 0) }
     var preview by mutableStateOf<ComparisonPreview?>(null); private set
     var page by mutableStateOf<ComparisonPage?>(null); private set
@@ -42,6 +43,7 @@ internal class ComparisonJobState(val owner: Long,
         if(e is AuthApiFailure && e.status in setOf(401,403)) { preview=null;page=null;selected=null;lastReceipt=null }
         if(e is AuthApiFailure && e.status == 404) { selected=null;lastReceipt=null }
         error=when {
+            e is ComparisonJournalFailure -> "本地核对记录保存失败，请检查存储空间；不会自动重试。"
             e is AuthApiFailure && e.status == 409 -> "输入、计价或任务版本已变化，请重新读取核对。"
             e is AuthApiFailure && e.code == "MANUAL_COMPARISON_DISABLED" -> "主动比较尚未开启；已有结果仍可读取。"
             else -> failureMessage(e)
@@ -68,7 +70,7 @@ internal class ComparisonJobState(val owner: Long,
         save(command.saved());writing=true;previewFresh=false;detailFresh=false;error=null
         try {
             val task=ComparisonTask.read(request("POST",COMPARE_JOBS,command.body(),command.key));require(task.videos == command.videos)
-            currentCoroutineContext().ensureActive();save(null);lastReceipt=task;selected=null;notice="比较任务已提交；关闭页面不会取消服务器任务。"
+            currentCoroutineContext().ensureActive();recordReceipt(task);save(null);lastReceipt=task;selected=null;notice="比较任务已提交；关闭页面不会取消服务器任务。"
             // Receipt is known, but detail may fail. Never retain a create record after a confirmed receipt.
             readDetail(task.id)
         } catch(e: CancellationException) { throw e } catch(e: Exception) {
@@ -85,7 +87,7 @@ internal class ComparisonJobState(val owner: Long,
     }
     private suspend fun readDetail(id: Long) {
         val result=ComparisonDetail.read(request("GET","$COMPARE_JOBS/$id",null,null),id)
-        currentCoroutineContext().ensureActive();selected=result;lastReceipt=result.task;detailFresh=true
+        currentCoroutineContext().ensureActive();recordReceipt(result.task);selected=result;lastReceipt=result.task;detailFresh=true
     }
     suspend fun open(id: Long) {
         require(id > 0);if(busy || writing) return;busy=true;detailFresh=false;error=null
@@ -110,7 +112,7 @@ internal class ComparisonJobState(val owner: Long,
         try {
             val result=ComparisonTask.read(request("POST","$COMPARE_JOBS/${command.id}/${command.action}",command.body(),null));require(result.id == command.id && result.videos == task.videos && result.revision >= command.revision)
             require(if(command.action == "cancel") result.state == "CANCELLED" else result.state == "PENDING")
-            currentCoroutineContext().ensureActive();save(null);lastReceipt=result;selected=null;notice="任务状态已更新。";readDetail(result.id)
+            currentCoroutineContext().ensureActive();recordReceipt(result);save(null);lastReceipt=result;selected=null;notice="任务状态已更新。";readDetail(result.id)
         } catch(e: CancellationException) { throw e } catch(e: Exception) {
             if(e is AuthApiFailure && e.status in setOf(400,403,404,409)) save(null)
             failure(e)

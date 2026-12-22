@@ -184,7 +184,7 @@ $d | ConvertTo-Json -Depth 20
 
 ### Android主动比较客户端协议组件
 
-客户端增加ComparisonJobsApi、严格响应模型与ComparisonJobState，作为后续发起页面共享的数据基础。此模块不新增可见页面，不把协议组件描述为已完成Android发起闭环。既有关联观点浏览及播放不变，用量页新增CLAIM_COMPARE中文标签。
+客户端增加ComparisonJobsApi、严格响应模型与ComparisonJobState，作为后续发起页面共享的数据基础。协议组件本身不新增页面；可见页面接入见下节。既有关联观点浏览及播放不变，用量页新增CLAIM_COMPARE中文标签。
 
 ComparisonJobsApi复用当前账号JsonApi，并在保留精确十进制字面量的同时传递原Idempotency-Key；401刷新认证时复用同一UUID及body，不重新生成付费意图。预览严格检查所选视频、缺失证据、最大一次调用、notExhaustive以及预算用途；canSubmit不被客户端解读为保证准入。任务页/详情模型检查状态组合、片段归属、整数ID、引文、报告来源与分页顺序；保留模型候选和RETAINED_USER_CHOICE区别，不把空报告当成无冲突结论。
 
@@ -194,7 +194,7 @@ ComparisonJobsApi复用当前账号JsonApi，并在保留精确十进制字面�
 
 组件测试在真实Android运行时验证JSON、状态恢复和loopback HTTP；本机HTTP模拟认证过期/刷新，检查两次网络发送的相同UUID/body及8位小数报价。此类契约测试不替代真实Java/MySQL页面联调、云模型质量或Android多选页面验收；这些仍属于后续交付。
 
-复用方式（实际应用页面下一模块接入）：
+协议组件复用方式：
 
 ```kotlin
 val transport = ComparisonJobsApi(api)
@@ -207,3 +207,23 @@ val confirmation = state.confirmation()
 // 不确定创建：仅在用户选择手动重试原请求时执行：
 // state.pendingCreate?.let { state.submit(it, retry = true) }
 ```
+
+
+### Android主动比较页面
+
+入口：视频详情 → 关联观点 →「选择视频，主动比较」。既有浏览、人工修改及回放入口保留。默认选择当前视频，可搜索本人已保存视频，选择2～4条后读取预览。搜索最多展示20个命中，继续细化关键词选择；不是穷尽全库浏览。选择变化立即清除旧预览，缺少观点/开关关闭/报价不可用时不提供提交。预览展示两侧原文、来源类别、时间、条件、作者、候选范围、费率预留和共享预算；用户再次确认才创建异步任务。
+
+任务页提供加载、空数据、断网/失败、预算等待、未知调用及结果状态，显示UTC任务时间与算法/模型。选中活动任务仅在STARTED前台约2.5秒读取状态；进入后台取消本地读取及写请求的等待，不取消服务器任务，不自动重发。页面关闭、Activity重建和读取任务不会创建新调用。UNKNOWN不能恢复；未开始任务恢复前重新读取报价，保存响应的发布失败只确认本地重试。
+
+ComparisonPendingStore按后端地址及用户ID隔离。SharedPreferences.commit在网络写入前保存小型非秘密意图；不保存原文、密码或访问令牌。可靠回执先保存任务ID，再移除待核对意图，避免详情读取失败丢失已创建任务。页面重建读取持久ID和待核对状态，不自动重试创建。结果不确定时可明确手动复用原UUID；控制写入只GET核对，禁止自动重放resume。退出登录在本机会话清理后清理比较意图与任务ID，不取消服务器任务、不抹去费用。
+
+结果区将模型本次候选与保留的人工修正分开；空候选不宣称无冲突，输入STALE仍展示当时快照并标明不可当作当前依据。点击关系进入既有可核对的双视频关系页面，可查看当前证据及真实媒体定位；快照本身仅提供完整视频入口，不把未知媒体时长冒充可精确回放的验证。
+
+隔离设备联调命令（本机模型标签是明确夹具，不代表真实模型质量）：
+
+```powershell
+$env:MAVEN_ARGS='-o -Dtest=AndroidKnowledgeFixtureTest'
+& ./Server/scripts/Test-MySql.ps1 -AndroidAuth -AndroidKnowledgeFixture -AndroidTestClass com.fragpicker.android.ComparisonJobsDeviceIntegrationTest
+```
+
+该模式使用真实Java认证/API/MySQL和CPU BGE；test-classes启动器只允许一次性回环数据库，原外部服务须全部关闭。启动器为该进程显式开启手动比较并将实际SDK指向本机兼容HTTP模型，固定token数/价格，生产默认开关不变。Android检查预览/取消确认零任务零费用、确认后一个任务一个CLAIM_COMPARE账本、重建不重复、结果进入真实关系页及退出清理。媒体元数据为夹具，不宣称真实OSS播放、云模型分类质量或四组真实视频实验通过。AI只读对比工具、历史观点升级、正式质量验收仍待完成。

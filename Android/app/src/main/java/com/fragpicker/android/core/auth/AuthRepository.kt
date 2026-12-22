@@ -7,7 +7,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-class AuthRepository(private val api: AuthApi, private val vault: SessionVault) {
+class AuthRepository(private val api: AuthApi, private val vault: SessionVault, private val clearLocalData: () -> Unit = {}) {
     private val mutex = Mutex()
     private var activeSession: LoginSession? = null
 
@@ -65,7 +65,7 @@ class AuthRepository(private val api: AuthApi, private val vault: SessionVault) 
             false
         } finally {
             activeSession = null
-            withContext(NonCancellable + Dispatchers.IO) { vault.clear() }
+            withContext(NonCancellable + Dispatchers.IO) { vault.clear();clearLocalData() }
         }
     }
 
