@@ -4,7 +4,7 @@
 
 本模块实现专题真实来源的只读预览、确定性排程、用户确认保存、幂等进度勾选和删除。算法版本为 `EVIDENCE_TIMEBOX_V1`，增量迁移为 V47。它是完整学习计划功能的业务基础，不等同于完成了自然语言 AI 课程设计。
 
-后续独立模块仍需实现：对话 `buildLearningPlan` 只读工具、Android 预览/确认/计划页面、实践任务、学习盲区提示及端到端验收。现有 AI、卡片、专题、FSRS 接口保持不变。
+对话现已注册 `buildLearningPlan` 只读工具。后续独立模块仍需实现：Android 预览/确认/计划页面、实践任务、学习盲区提示及客户端端到端验收。现有 AI、卡片、专题、FSRS 接口保持不变。
 
 ## 资料与证据规则
 
@@ -66,6 +66,20 @@
 单次最多 50 个视频、120 个材料候选、1024 个概念提及、256 个概念、256 条前置关系；指定概念最多 32 个，草案序列化最多 750000 UTF-16 字符。超限返回 413，不静默截断。在更大的专题可显式选择最多 50 条视频。每个计划最多 600 步，数据库约束及接口共同验证。
 
 ## 验证入口
+
+### AI 对话入口
+
+`buildLearningPlan` 绑定当前会话用户，与现有检索工具共享每轮三次调用上限。工具没有用户 ID、SQL、URL、写入确认或删除参数，也不调用第二个模型。
+
+1. 未知专题 ID 时，只传 `{"topicQuery":"Redis"}` 查询最多五个真实专题；空字符串列最近五个。只返回 ID、名称和资源数量，不发送专题介绍或笔记。结果为 `TOPIC_SELECTION_REQUIRED`；`hasMore`/`notExhaustive` 明示有界结果，不能将未命中描述为全库没有资料。名称不明确时应让用户选择。
+2. 用返回或用户明确提供的 `topicId`，传入用户明确要求的目标、天数、每日分钟，以及可选日期、视频/概念范围，生成 `DRAFT_ONLY` 草案。未指定日期由服务端按北京时间补齐；天数、每日时长缺失则向用户询问，不替用户猜测。
+3. 返回规范化请求、原始证据、日程、缺口和输入指纹；`persisted=false`、`requiresClientConfirmation=true`。这不是已保存计划，模型不得声称创建了任务、完成了复习或掌握了知识。客户端应重新预览核对后调用确认 API；不可将模型复述的 JSON 视为受信任写入指令。
+
+片段引用使用当前有效索引与原始来源的精确文字、类型、序号、时间及完整原文哈希比对，再经现有搜索卡片服务重建。每次最多为前十二个实际安排的材料各检查三条证据窗口；范围外显示 `NOT_INCLUDED_TOOL_CITATION_LIMIT`，找不到完整索引依据显示 `INDEX_EVIDENCE_UNAVAILABLE`，保留真实草案但不伪造标记。索引不完整/引文跨块时，重建索引不保证产生完整引用。关系依据另保留于草案，不据此编造卡片。
+
+只有真实返回的 `citation` 被注册到本轮来源集合，和已有检索冲突时拒绝覆盖。向模型发送的数据不含私有 OSS 键、媒体路径或向量；来源卡片由服务端单独持有并验证。完整工具响应超过 48000 UTF-16 字符则返回 `PLAN_TOOL_OUTPUT_TOO_LARGE`，不静默截断或注册半份卡片；可缩小视频范围，较大计划仍可用独立业务 API。
+
+对话提示允许学习计划按天列简表，保留真实时长和缺口，不受普通问答默认短篇幅限制。它不保证模型遵从提示的语义质量，真实供应商生成质量仍需单独联调评测；本地流式兼容服务测试仅证明注册、发现、草案、来源持久化和计量协议闭环。
 
 ```powershell
 $env:MAVEN_ARGS='-o -Dtest=LearningPlanEngineTest,LearningPlanIntegrationTest,LearningPlanMigrationTest,TopicIntegrationTest,TopicMigrationTest,DatabaseMigrationTest,ReviewCardIntegrationTest,ReviewScheduleIntegrationTest'
