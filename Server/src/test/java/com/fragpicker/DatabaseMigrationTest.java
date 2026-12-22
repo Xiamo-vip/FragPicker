@@ -38,7 +38,7 @@ class DatabaseMigrationTest {
     void migratesEmptyMySqlAndSecondMigrationIsNoOp() {
         assertThat(dataSource.getMaximumPoolSize()).isEqualTo(4);
         assertThat(dataSource.getMinimumIdle()).isZero();
-        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("40");
+        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("41");
         assertThat(flyway.migrate().migrationsExecuted).isZero();
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM information_schema.tables "
                 + "WHERE table_schema = DATABASE() AND table_name IN ('users', 'refresh_tokens')", Integer.class))
@@ -296,6 +296,8 @@ class DatabaseMigrationTest {
                 assertThat(v39.migrate().migrationsExecuted).isOne();assertThat(v39.migrate().migrationsExecuted).isZero();
                 var v40=Flyway.configure().dataSource(url,username,password).target("40").load();
                 assertThat(v40.migrate().migrationsExecuted).isOne();assertThat(v40.migrate().migrationsExecuted).isZero();
+                var v41=Flyway.configure().dataSource(url,username,password).target("41").load();
+                assertThat(v41.migrate().migrationsExecuted).isOne();assertThat(v41.migrate().migrationsExecuted).isZero();
                 try(var connection=java.sql.DriverManager.getConnection(url,username,password);var statement=connection.createStatement()) {
                     try(var row=statement.executeQuery("SELECT note,source_origin,start_ms,end_ms FROM knowledge_segments WHERE user_id=1 AND fragment_id=1")){
                         assertThat(row.next()).isTrue();assertThat(row.getString("note")).isEqualTo("旧时间笔记");

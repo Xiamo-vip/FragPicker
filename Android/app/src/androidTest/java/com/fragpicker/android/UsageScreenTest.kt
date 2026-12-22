@@ -229,4 +229,5 @@ class UsageScreenTest {
         ui.runOnIdle { owner.value = 2 }; ui.waitUntil(30_000){cancelled}; scroll("usage_empty")
         ui.onNodeWithTag("usage_pending").assertDoesNotExist(); ui.onNodeWithTag("usage_record_1").assertDoesNotExist(); assertEquals(1,writes)
     }
+    @org.junit.Test fun reviewGenerationPurposeHasExplicitChineseLabel(){org.junit.Assert.assertEquals("AI复习出题",com.fragpicker.android.feature.usage.purpose("REVIEW_GENERATE"))}
 }

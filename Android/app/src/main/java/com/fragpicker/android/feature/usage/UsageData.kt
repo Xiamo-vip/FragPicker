@@ -18,7 +18,7 @@ internal fun amount(value: String): BigDecimal {
 internal fun JSONObject.money(key: String): BigDecimal? = textOrNull(key)?.let(::amount)
 internal fun BigDecimal.display(): String = stripTrailingZeros().toPlainString()
 internal fun purpose(value: String): String = when(value) {
-    "ENRICHMENT" -> "知识增强"; "DIGEST" -> "日总结"; "CHAT" -> "流式聊天"; "CLAIM_COMPARE" -> "主动观点比较"; else -> "$value（服务器类型）"
+    "ENRICHMENT" -> "知识增强"; "DIGEST" -> "日总结"; "CHAT" -> "流式聊天"; "CLAIM_COMPARE" -> "主动观点比较"; "REVIEW_GENERATE" -> "AI复习出题"; else -> "$value（服务器类型）"
 }
 internal fun JSONObject.coverage(): List<String> {
     val a = getJSONArray("coveredPurposes")

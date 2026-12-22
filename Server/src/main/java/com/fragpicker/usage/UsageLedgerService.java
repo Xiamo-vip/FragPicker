@@ -16,8 +16,12 @@ import org.springframework.transaction.annotation.*;
 @Profile("database")
 @Transactional(propagation=Propagation.REQUIRES_NEW,isolation=Isolation.READ_COMMITTED,timeout=10)
 public class UsageLedgerService {
-    public static final List<String> COVERED=List.of("ENRICHMENT","DIGEST","CHAT","CLAIM_COMPARE");
+    public static final List<String> COVERED=List.of("ENRICHMENT","DIGEST","CHAT","CLAIM_COMPARE","REVIEW_GENERATE");
     private final com.fragpicker.knowledge.claim.compare.ComparisonJobMapper comparisons;
+    private com.fragpicker.review.ReviewGenerationMapper reviews;
+    private org.springframework.beans.factory.ObjectProvider<com.fragpicker.review.ReviewDraftPreviewService> reviewPreviews;
+    @org.springframework.beans.factory.annotation.Autowired
+    public void reviewSupport(com.fragpicker.review.ReviewGenerationMapper reviews,org.springframework.beans.factory.ObjectProvider<com.fragpicker.review.ReviewDraftPreviewService> previews){this.reviews=reviews;this.reviewPreviews=previews;}
     public record Change(Long expectedRevision,boolean enabled,Integer dailyCallLimit,BigDecimal dailyCostLimit,String pricingFingerprint,boolean acknowledgeOverrun) {}
     public record Policy(boolean enabled,int dailyCallLimit,BigDecimal dailyCostLimit,String currency,String pricingFingerprint,boolean blocked,long revision) {}
     public record BudgetView(Policy policy,UsageProperties.Quote currentQuote,LocalDate businessDate,UsageMapper.Totals today,List<String> coveredPurposes) {}
@@ -89,7 +93,26 @@ public class UsageLedgerService {
     }
     private UsageMapper.Entry admitManaged(long owner,Long video,String key,long inputBytes,com.fragpicker.knowledge.EnrichmentLease lease,
             com.fragpicker.digest.DigestLease digest,String hash,com.fragpicker.chat.persistence.StoredChatTurn turn,Integer round,com.fragpicker.knowledge.claim.compare.CompareLease comparison,String pricing){
+        return admitManaged(owner,video,key,inputBytes,lease,digest,hash,turn,round,comparison,pricing,null);
+    }
+    public UsageMapper.Entry admitReview(com.fragpicker.review.ReviewGenerationQueue.Lease lease,String pricing,long inputBytes){
+        if(lease==null || reviews==null || reviewPreviews==null || pricing==null)throw new IllegalArgumentException("Missing review admission scope");
+        return admitManaged(lease.owner(),null,UUID.randomUUID().toString(),inputBytes,null,null,null,null,null,null,pricing,lease);
+    }
+    private UsageMapper.Entry admitManaged(long owner,Long video,String key,long inputBytes,com.fragpicker.knowledge.EnrichmentLease lease,
+        com.fragpicker.digest.DigestLease digest,String hash,com.fragpicker.chat.persistence.StoredChatTurn turn,Integer round,
+        com.fragpicker.knowledge.claim.compare.CompareLease comparison,String pricing,com.fragpicker.review.ReviewGenerationQueue.Lease review){
         owner(owner);var q=properties.quote(chat);var b=ensure(owner,q);var instant=clock.instant();
+        Long reviewVideo=null;
+        if(review!=null){
+            var row=reviews.lock(owner,review.id());
+            if(row==null || !row.state().equals("RUNNING") || !row.callState().equals("NOT_STARTED") || !Objects.equals(row.leaseToken(),review.token()) || row.leaseExpiresAt()==null || !row.leaseExpiresAt().isAfter(now()))throw new UsageAdmissionFailure("AI_BUDGET_LEASE_CHANGED",now().plusHours(1));
+            if(!q.providerEnabled())throw new UsageAdmissionFailure("AI_REVIEW_PROVIDER_DISABLED",now().plusHours(1));
+            if(!q.fingerprint().equals(pricing) || !row.pricingHash().equals(pricing))throw new UsageAdmissionFailure("AI_BUDGET_PRICING_CHANGED",now().plusHours(1));
+            var current=reviewPreviews.getObject().preview(owner,row.segmentId());
+            if(!current.inputFingerprint().equals(row.inputHash()) || !row.algorithmVersion().equals(com.fragpicker.review.ReviewDrafts.VERSION))throw new UsageAdmissionFailure("AI_REVIEW_SOURCE_CHANGED",now().plusHours(1));
+            reviewVideo=row.fragmentId();
+        }
         if(key==null || !key.matches("[0-9a-fA-F-]{36}") || inputBytes<0)throw new IllegalArgumentException("Invalid usage admission");
         UUID.fromString(key);
         if(comparison!=null){
@@ -117,13 +140,15 @@ public class UsageLedgerService {
                 if(totals.committed().add(q.perRequestReserve()).compareTo(b.dailyCostLimit())>0)throw new UsageAdmissionFailure("AI_BUDGET_COST_LIMIT",nextDay(instant));
             }
         }
-        data.start(owner,video,digest==null?null:digest.id(),turn==null?null:turn.id(),round,comparison!=null?"CLAIM_COMPARE":turn!=null?"CHAT":digest==null?"ENRICHMENT":"DIGEST",key,q,dayOf(instant),inputBytes,now());
+        data.start(owner,review!=null?reviewVideo:video,digest==null?null:digest.id(),turn==null?null:turn.id(),round,review!=null?"REVIEW_GENERATE":comparison!=null?"CLAIM_COMPARE":turn!=null?"CHAT":digest==null?"ENRICHMENT":"DIGEST",key,q,dayOf(instant),inputBytes,now());
         long id=data.inserted();
         // Reservation and unconfirmed-call fence commit together before external I/O.
         if(digest!=null && data.beginDigest(digest,hash)!=1)throw new IllegalStateException("Digest admission fence lost");
         if(comparison!=null && comparisons.admitted(comparison,id,q.model())!=1)throw new IllegalStateException("Comparison admission fence lost");
+        if(review!=null && reviews.admitted(review,id,q.model())!=1)throw new IllegalStateException("Review admission fence lost");
         return data.get(owner,id);
     }
+    public void finishReview(long owner,long id,Long input,Long output,long elapsed,String reason){finishEntry(owner,id,input,output,elapsed,reason,"REVIEW_GENERATE");}
     public void finish(long owner,long id,Long input,Long output,long elapsed,String reason){
         finishEntry(owner,id,input,output,elapsed,reason,null);
     }
@@ -141,7 +166,7 @@ public class UsageLedgerService {
         String state=!complete?"UNKNOWN":input>entry.inputCap() || output>entry.outputCap()?"OVERRUN":"REPORTED";
         BigDecimal cost=complete && entry.inputRate()!=null?UsageProperties.cost(input,output,entry.inputRate(),entry.outputRate()):null;
         if(!complete){input=null;output=null;}
-        String why=state.equals("OVERRUN")?"TOKEN_BOUND_EXCEEDED":entry.state().equals("UNKNOWN")?(entry.purpose().equals("CLAIM_COMPARE")?"LATE_COMPARISON_USAGE":"LATE_STREAM_USAGE"):reason;
+        String why=state.equals("OVERRUN")?"TOKEN_BOUND_EXCEEDED":entry.state().equals("UNKNOWN")?(entry.purpose().equals("REVIEW_GENERATE")?"LATE_REVIEW_USAGE":entry.purpose().equals("CLAIM_COMPARE")?"LATE_COMPARISON_USAGE":"LATE_STREAM_USAGE"):reason;
         if(why!=null && !why.matches("[A-Z_]{1,64}"))throw new IllegalArgumentException("Invalid usage reason");
         if(data.finish(owner,id,entry.state(),state,input,output,cost,elapsed,why,now())!=1)throw new IllegalStateException("Usage completion lost");
         if(state.equals("OVERRUN"))data.block(owner,now());

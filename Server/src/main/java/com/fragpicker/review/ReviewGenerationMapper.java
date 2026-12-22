@@ -9,10 +9,10 @@ public interface ReviewGenerationMapper {
     record Ref(long id,long userId){}
     record Row(long id,long userId,long segmentId,long fragmentId,String requestKey,String inputHash,String pricingHash,String inputJson,
                String algorithmVersion,String state,String callState,LocalDateTime dueAt,String leaseToken,LocalDateTime leaseExpiresAt,
-               String responseText,String errorCode,long revision,LocalDateTime createdAt,LocalDateTime updatedAt){
+               String responseText,String errorCode,long revision,LocalDateTime createdAt,LocalDateTime updatedAt,Long usageId,String model){
         @Override public String toString(){return "ReviewGenerationJob[id="+id+",state="+state+"]";}
     }
-    String FIELDS="id,user_id,segment_id,fragment_id,request_key,input_hash,pricing_hash,CAST(input_json AS CHAR) AS input_json,algorithm_version,state,call_state,due_at,lease_token,lease_expires_at,response_text,error_code,revision,created_at,updated_at";
+    String FIELDS="id,user_id,segment_id,fragment_id,request_key,input_hash,pricing_hash,CAST(input_json AS CHAR) AS input_json,algorithm_version,state,call_state,due_at,lease_token,lease_expires_at,response_text,error_code,revision,created_at,updated_at,usage_id,model";
     @Select("SELECT "+FIELDS+" FROM review_generation_jobs WHERE user_id=#{owner} AND id=#{id}") Row get(@Param("owner")long owner,@Param("id")long id);
     @Select("SELECT "+FIELDS+" FROM review_generation_jobs WHERE user_id=#{owner} AND id=#{id} FOR UPDATE") Row lock(@Param("owner")long owner,@Param("id")long id);
     @Select("SELECT "+FIELDS+" FROM review_generation_jobs WHERE user_id=#{owner} AND request_key=#{key}") Row prior(@Param("owner")long owner,@Param("key")String key);
@@ -28,4 +28,14 @@ public interface ReviewGenerationMapper {
     int stop(@Param("owner")long owner,@Param("id")long id,@Param("state")String state,@Param("error")String error);
     @Select("SELECT "+FIELDS+" FROM review_generation_jobs WHERE user_id=#{owner} AND id>#{after} ORDER BY id LIMIT #{limit}")
     List<Row> page(@Param("owner")long owner,@Param("after")long after,@Param("limit")int limit);
+    @Update("""
+        UPDATE review_generation_jobs SET call_state='STARTED',usage_id=#{usage},model=#{model},revision=revision+1,updated_at=UTC_TIMESTAMP(3)
+        WHERE user_id=#{lease.owner} AND id=#{lease.id} AND lease_token=#{lease.token} AND state='RUNNING' AND call_state='NOT_STARTED'
+            AND lease_expires_at>UTC_TIMESTAMP(3)
+            AND EXISTS(SELECT 1 FROM model_usage u WHERE u.id=#{usage} AND u.user_id=#{lease.owner} AND u.purpose='REVIEW_GENERATE')
+        """) int admitted(@Param("lease")ReviewGenerationQueue.Lease lease,@Param("usage")long usage,@Param("model")String model);
+    @Update("""
+        UPDATE review_generation_jobs SET call_state='RESPONSE_SAVED',response_text=#{response},lease_expires_at=TIMESTAMPADD(SECOND,60,UTC_TIMESTAMP(3)),revision=revision+1,updated_at=UTC_TIMESTAMP(3)
+        WHERE user_id=#{lease.owner} AND id=#{lease.id} AND lease_token=#{lease.token} AND state='RUNNING' AND call_state='STARTED'
+        """) int response(@Param("lease")ReviewGenerationQueue.Lease lease,@Param("response")String response);
 }

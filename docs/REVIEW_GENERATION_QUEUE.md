@@ -16,9 +16,9 @@ V40 新增 `review_generation_jobs`。`ReviewGenerationQueue` 是服务端内部
 
 ## 下一步的调用围栏
 
-接入生成工作线程前必须增加独立 `REVIEW_GENERATE` 用量归属，在一个事务中提交预算预留与 `STARTED` 围栏，再在事务外调用模型；不能将出题伪装成 ENRICHMENT 或 CLAIM_COMPARE。需要默认关闭的开关、真实预算/次数限制、报价变更处理、响应持久化、未知结果处理、用户草稿审核和保存前来源复核。
+接入生成工作线程时必须使用独立 `REVIEW_GENERATE` 用量归属，在一个事务中提交预算预留与 `STARTED` 围栏，再在事务外调用模型；不能将出题伪装成 ENRICHMENT 或 CLAIM_COMPARE。需要默认关闭的开关、真实预算/次数限制、报价变更处理、响应持久化、未知结果处理、用户草稿审核和保存前来源复核。
 
-当前没有提供从队列直接开始收费调用的入口，因此不会绕过这些尚待实现的条件。状态枚举为后续恢复预留，但 `STARTED` 等模拟测试只证明队列恢复规则，不证明计费集成已经完成。
+当前没有公开的收费任务入口；内部调用必须使用已接入的独立计费网关，不得绕过预算与调用围栏。状态枚举为后续恢复预留，但 `STARTED` 等模拟测试只证明队列恢复规则，不证明计费集成已经完成。
 
 ## 验证
 
@@ -32,3 +32,7 @@ $env:MAVEN_ARGS='-o -Dtest=ReviewGenerationQueueIntegrationTest,ReviewDraftPrevi
 来源预览中的预期404/409不应将外层任务事务标记为仅回滚，否则无法持久化“来源失效”状态；只读预览为 `ApiException` 配置不标记回滚，数据库异常仍保持回滚语义。测试覆盖来源被删除后任务确实提交 FAILED 状态，而非被 `UnexpectedRollbackException` 覆盖。
 
 数据库回退需保留已执行迁移历史并使用备份恢复流程，源码回滚不等于生产数据库降级。
+
+## 独立计费围栏已接入
+
+V41 已增加任务用量回执关联，并提供内部 `ReviewUsageGateway`。独立 `REVIEW_GENERATE` 预算预留与 STARTED 围栏、响应保存、真实SDK及计费结算验证见 [出题用量集成](REVIEW_GENERATION_METERING.md)。本队列仍无自动轮询或公开提交 API；下一步接入默认关闭的工作线程和客户端确认。
