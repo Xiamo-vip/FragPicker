@@ -31,8 +31,10 @@ public interface ClaimRelationMapper {
             @Param("kind")String kind,@Param("explanation")String explanation,@Param("model")String model);
     @Update("""
         UPDATE claim_relations SET basis_a=#{basisA},basis_b=#{basisB},kind=#{kind},explanation=#{explanation},original_kind=#{kind},original_explanation=#{explanation},
-            model=#{model},reviewed=FALSE,revision=revision+1,updated_at=UTC_TIMESTAMP(3) WHERE user_id=#{owner} AND id=#{id} AND user_modified=FALSE
+            model=#{model},algorithm_version='SEMANTIC_CANDIDATE_V1',reviewed=FALSE,revision=revision+1,updated_at=UTC_TIMESTAMP(3) WHERE user_id=#{owner} AND id=#{id} AND user_modified=FALSE
         """) int refresh(@Param("owner")long owner,@Param("id")long id,@Param("basisA")String basisA,@Param("basisB")String basisB,@Param("kind")String kind,@Param("explanation")String explanation,@Param("model")String model);
+    @Update("UPDATE claim_relations SET algorithm_version=#{version} WHERE user_id=#{owner} AND claim_a=#{a} AND claim_b=#{b} AND user_modified=FALSE")
+    int selectedVersion(@Param("owner")long owner,@Param("a")long a,@Param("b")long b,@Param("version")String version);
     @Update("""
         UPDATE claim_relations SET kind=#{kind},explanation=#{explanation},reviewed=#{reviewed},hidden=#{hidden},user_modified=TRUE,revision=revision+1,updated_at=UTC_TIMESTAMP(3)
         WHERE user_id=#{owner} AND id=#{id} AND revision=#{revision}

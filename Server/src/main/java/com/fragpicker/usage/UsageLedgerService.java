@@ -16,7 +16,8 @@ import org.springframework.transaction.annotation.*;
 @Profile("database")
 @Transactional(propagation=Propagation.REQUIRES_NEW,isolation=Isolation.READ_COMMITTED,timeout=10)
 public class UsageLedgerService {
-    public static final List<String> COVERED=List.of("ENRICHMENT","DIGEST","CHAT");
+    public static final List<String> COVERED=List.of("ENRICHMENT","DIGEST","CHAT","CLAIM_COMPARE");
+    private final com.fragpicker.knowledge.claim.compare.ComparisonJobMapper comparisons;
     public record Change(Long expectedRevision,boolean enabled,Integer dailyCallLimit,BigDecimal dailyCostLimit,String pricingFingerprint,boolean acknowledgeOverrun) {}
     public record Policy(boolean enabled,int dailyCallLimit,BigDecimal dailyCostLimit,String currency,String pricingFingerprint,boolean blocked,long revision) {}
     public record BudgetView(Policy policy,UsageProperties.Quote currentQuote,LocalDate businessDate,UsageMapper.Totals today,List<String> coveredPurposes) {}
@@ -28,6 +29,11 @@ public class UsageLedgerService {
     private final ChatModelProperties chat;
     private final Clock clock;
     public UsageLedgerService(UsageMapper data,UserAccountMapper users,UsageProperties properties,ChatModelProperties chat,Clock clock){
+        this(data,users,properties,chat,clock,null);
+    }
+    @org.springframework.beans.factory.annotation.Autowired
+    public UsageLedgerService(UsageMapper data,UserAccountMapper users,UsageProperties properties,ChatModelProperties chat,Clock clock,com.fragpicker.knowledge.claim.compare.ComparisonJobMapper comparisons){
+        this.comparisons=comparisons;
         this.data=data;this.users=users;this.properties=properties;this.chat=chat;this.clock=clock;properties.validate();
     }
     private LocalDateTime now(){return LocalDateTime.ofInstant(clock.instant(),ZoneOffset.UTC).truncatedTo(ChronoUnit.MILLIS);}
@@ -57,7 +63,7 @@ public class UsageLedgerService {
             if(totals.currencies()>0 && (totals.currencies()!=1 || !q.currency().equals(totals.currency())))throw fail(HttpStatus.CONFLICT,"MODEL_USAGE_CURRENCY_CHANGED");
         }
         if(data.updateBudget(owner,input.enabled(),input.dailyCallLimit(),input.dailyCostLimit(),q.currency(),q.fingerprint(),now())!=1)throw new IllegalStateException("Budget update lost");
-        data.wake(owner,now());data.wakeDigests(owner,now());return budget(owner);
+        data.wake(owner,now());data.wakeDigests(owner,now());if(comparisons!=null)comparisons.wake(owner,now());return budget(owner);
     }
     public UsageMapper.Entry admit(long owner,long video,String key,long inputBytes){
         return admit(owner,video,key,inputBytes,null);
@@ -75,9 +81,21 @@ public class UsageLedgerService {
     }
     private UsageMapper.Entry admitManaged(long owner,Long video,String key,long inputBytes,com.fragpicker.knowledge.EnrichmentLease lease,
             com.fragpicker.digest.DigestLease digest,String hash,com.fragpicker.chat.persistence.StoredChatTurn turn,Integer round){
+        return admitManaged(owner,video,key,inputBytes,lease,digest,hash,turn,round,null,null);
+    }
+    public UsageMapper.Entry admitComparison(com.fragpicker.knowledge.claim.compare.CompareLease lease,String pricing,long inputBytes){
+        if(lease==null || pricing==null || comparisons==null)throw new IllegalArgumentException("Missing comparison admission scope");
+        return admitManaged(lease.userId(),null,UUID.randomUUID().toString(),inputBytes,null,null,null,null,null,lease,pricing);
+    }
+    private UsageMapper.Entry admitManaged(long owner,Long video,String key,long inputBytes,com.fragpicker.knowledge.EnrichmentLease lease,
+            com.fragpicker.digest.DigestLease digest,String hash,com.fragpicker.chat.persistence.StoredChatTurn turn,Integer round,com.fragpicker.knowledge.claim.compare.CompareLease comparison,String pricing){
         owner(owner);var q=properties.quote(chat);var b=ensure(owner,q);var instant=clock.instant();
         if(key==null || !key.matches("[0-9a-fA-F-]{36}") || inputBytes<0)throw new IllegalArgumentException("Invalid usage admission");
         UUID.fromString(key);
+        if(comparison!=null){
+            if(comparisons.validAdmission(comparison)==null)throw new UsageAdmissionFailure("AI_BUDGET_LEASE_CHANGED",now().plusHours(1));
+            if(!q.fingerprint().equals(pricing) || !pricing.equals(comparisons.pricing(comparison)))throw new UsageAdmissionFailure("AI_BUDGET_PRICING_CHANGED",now().plusHours(1));
+        }
         if(lease!=null && (lease.userId()!=owner || lease.fragmentId()!=video || data.validLease(lease)==null))
             throw new UsageAdmissionFailure("AI_BUDGET_LEASE_CHANGED",now().plusHours(1));
         if(video!=null && data.source(owner,video)==null)throw new UsageAdmissionFailure("AI_BUDGET_SOURCE_UNAVAILABLE",now().plusHours(1));
@@ -99,28 +117,31 @@ public class UsageLedgerService {
                 if(totals.committed().add(q.perRequestReserve()).compareTo(b.dailyCostLimit())>0)throw new UsageAdmissionFailure("AI_BUDGET_COST_LIMIT",nextDay(instant));
             }
         }
-        data.start(owner,video,digest==null?null:digest.id(),turn==null?null:turn.id(),round,turn!=null?"CHAT":digest==null?"ENRICHMENT":"DIGEST",key,q,dayOf(instant),inputBytes,now());
+        data.start(owner,video,digest==null?null:digest.id(),turn==null?null:turn.id(),round,comparison!=null?"CLAIM_COMPARE":turn!=null?"CHAT":digest==null?"ENRICHMENT":"DIGEST",key,q,dayOf(instant),inputBytes,now());
         long id=data.inserted();
         // Reservation and unconfirmed-call fence commit together before external I/O.
         if(digest!=null && data.beginDigest(digest,hash)!=1)throw new IllegalStateException("Digest admission fence lost");
+        if(comparison!=null && comparisons.admitted(comparison,id,q.model())!=1)throw new IllegalStateException("Comparison admission fence lost");
         return data.get(owner,id);
     }
     public void finish(long owner,long id,Long input,Long output,long elapsed,String reason){
-        finishEntry(owner,id,input,output,elapsed,reason,false);
+        finishEntry(owner,id,input,output,elapsed,reason,null);
     }
     public void finishStream(long owner,long id,Long input,Long output,long elapsed,String reason){
-        finishEntry(owner,id,input,output,elapsed,reason,true);
+        finishEntry(owner,id,input,output,elapsed,reason,"CHAT");
     }
-    private void finishEntry(long owner,long id,Long input,Long output,long elapsed,String reason,boolean lateStream){
+    public void finishComparison(long owner,long id,Long input,Long output,long elapsed,String reason){finishEntry(owner,id,input,output,elapsed,reason,"CLAIM_COMPARE");}
+    private void finishEntry(long owner,long id,Long input,Long output,long elapsed,String reason,String latePurpose){
         if(elapsed<0)throw new IllegalArgumentException("Invalid usage elapsed time");
         // Deletion wins: late responses must not recreate user/source usage.
         if(users.lockById(owner)==null)return;var entry=data.get(owner,id);
         boolean complete=input!=null && output!=null && input>=0 && output>=0;
-        if(entry==null || !(entry.state().equals("STARTED") || lateStream && complete && entry.purpose().equals("CHAT") && entry.state().equals("UNKNOWN")))return;
+        if(entry==null || latePurpose!=null && !entry.purpose().equals(latePurpose)
+            || !(entry.state().equals("STARTED") || latePurpose!=null && complete && entry.state().equals("UNKNOWN")))return;
         String state=!complete?"UNKNOWN":input>entry.inputCap() || output>entry.outputCap()?"OVERRUN":"REPORTED";
         BigDecimal cost=complete && entry.inputRate()!=null?UsageProperties.cost(input,output,entry.inputRate(),entry.outputRate()):null;
         if(!complete){input=null;output=null;}
-        String why=state.equals("OVERRUN")?"TOKEN_BOUND_EXCEEDED":entry.state().equals("UNKNOWN")?"LATE_STREAM_USAGE":reason;
+        String why=state.equals("OVERRUN")?"TOKEN_BOUND_EXCEEDED":entry.state().equals("UNKNOWN")?(entry.purpose().equals("CLAIM_COMPARE")?"LATE_COMPARISON_USAGE":"LATE_STREAM_USAGE"):reason;
         if(why!=null && !why.matches("[A-Z_]{1,64}"))throw new IllegalArgumentException("Invalid usage reason");
         if(data.finish(owner,id,entry.state(),state,input,output,cost,elapsed,why,now())!=1)throw new IllegalStateException("Usage completion lost");
         if(state.equals("OVERRUN"))data.block(owner,now());

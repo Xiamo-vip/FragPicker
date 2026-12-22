@@ -59,6 +59,23 @@ public class ClaimRelationStore {
     public boolean current(ClaimMapper.Row row,Basis basis){return row!=null && !row.hidden() && row.id()==basis.claimId() && row.revision()==basis.claimRevision()
         && row.sourceHash().equals(basis.sourceHash()) && row.startMs()==basis.startMs() && row.endMs()==basis.endMs()
         && store.current(row,claims.sourceWindow(row.userId(),row.fragmentId(),row.sourceKind(),row.sourceOrdinal(),row.evidenceQuote()));}
+    public record Applied(long id,String disposition){}
+    @Transactional(propagation=Propagation.MANDATORY)
+    public List<Applied> projectSelected(long owner,List<com.fragpicker.knowledge.claim.compare.ClaimPairComparer.Assessment> assessments,Map<Long,ClaimMapper.Row> selected,String model){
+        if(!store.lockOwner(owner))throw new IllegalStateException("Missing comparison owner");var applied=new ArrayList<Applied>();
+        for(var assessment:assessments){
+            var left=selected.get(assessment.claimA());var right=selected.get(assessment.claimB());
+            if(left==null || right==null || left.userId()!=owner || right.userId()!=owner || left.id()>=right.id() || left.fragmentId()==right.fragmentId())throw new IllegalArgumentException("Invalid selected pair");
+            var a=basis(left,assessment.quoteA());var b=basis(right,assessment.quoteB());var existing=data.pair(owner,left.id(),right.id());String disposition;
+            if(existing==null){data.insert(owner,left.id(),right.id(),encode(a),encode(b),assessment.kind().name(),assessment.explanation(),model);disposition="CREATED";}
+            else if(existing.userModified())disposition="RETAINED_USER_CHOICE";
+            else if(decode(existing.basisA()).equals(a) && decode(existing.basisB()).equals(b) && existing.kind().equals(assessment.kind().name()) && existing.explanation().equals(assessment.explanation()) && existing.model().equals(model) && existing.algorithmVersion().equals(com.fragpicker.knowledge.claim.compare.ClaimPairComparer.VERSION))disposition="RETAINED";
+            else{if(data.refresh(owner,existing.id(),encode(a),encode(b),assessment.kind().name(),assessment.explanation(),model)!=1)throw new IllegalStateException("Selected comparison refresh lost");disposition="REFRESHED";}
+            if(disposition.equals("CREATED") || disposition.equals("REFRESHED"))
+                if(data.selectedVersion(owner,left.id(),right.id(),com.fragpicker.knowledge.claim.compare.ClaimPairComparer.VERSION)!=1)throw new IllegalStateException("Selected comparison version lost");
+            applied.add(new Applied(data.pair(owner,left.id(),right.id()).id(),disposition));
+        }return List.copyOf(applied);
+    }
     @Transactional(propagation=Propagation.MANDATORY)
     public void project(long owner,long video,EnrichmentResult.ClaimExtraction extraction,ClaimComparison.Context supplied,String model){
         if(extraction==null || extraction.relations()==null)return;

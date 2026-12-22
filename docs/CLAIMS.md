@@ -2,7 +2,7 @@
 
 ## 当前交付与边界
 
-已交付观点提取、本人CRUD、持久证据、共享知识片段、人工核对、隐藏、证据重新校验，以及删除/重建/迟到任务处理。新增可选的跨视频语义关系候选后端及Android已保存比较浏览、修正和原文回看，详见下文；AI对比工具、用户主动多选发起比较及四组真实视频验收仍待完成。
+已交付观点提取、本人CRUD、持久证据、共享知识片段、人工核对、隐藏、证据重新校验，以及删除/重建/迟到任务处理。新增可选的跨视频语义关系候选后端及Android已保存比较浏览、修正和原文回看，详见下文；主动多选比较异步后端（V37）已加入；Android发起页面、AI对比工具及四组真实视频验收仍待完成。
 
 自动输出是**原文摘录候选**，不是事实判决。`supportStatus=NOT_ASSESSED`固定表示未执行语义支持检查；`reviewedByUser`只表示用户核对，不等于事实正确。`evidence.status=CURRENT/STALE`只描述原始来源是否变化，不能当成SUPPORTED。逐字包含只能证明字面存在，不保证否定、完整前提或语义支持；完整引文、条件和上下文必须保留供后续检查。
 
@@ -126,3 +126,57 @@ CLAIMS_COMPARE_WITH_ENRICHMENT=false
 「连续回看甲、乙片段」在页面内依次获取私有播放地址，两段开始前分别重新核对关系和来源。真实播放器到区间末尾停止并进入下一段，末段结束展示完成，不循环。OCR原始点仍显示时间点，回看额外最多五秒只是播放语境，不伪造原画面持续时长；播放上限按媒体实际时长处理，实际起点越界停止而不跳过。加载或签名地址失败不自动跳过。后台暂停，返回前台须主动继续并重新取址；页面关闭、账号切换或重建不会自动恢复播放，签名地址不写入保存状态。
 
 验证分层：Compose/严格JSON/状态夹具验证筛选、确认、版本、离线核对与生命周期；自制四秒视频的本地HTTP Range服务验证实际解码、两段自动切换及不转发Authorization；隔离真实MySQL/HTTP/Android验证保存关系、修正、隐藏恢复、账号隔离与时间跳转。后者视频媒体为元数据夹具，不能替代真实私有OSS播放或真实模型分类质量验收。
+
+
+## 用户主动比较任务（V37）
+
+```dotenv
+CLAIMS_MANUAL_COMPARE_ENABLED=false
+```
+
+独立默认关闭，不因浏览关系或调用预览而开启。显式开启需要文本模型已启用，租约至少大于模型超时30秒。默认单工作器、3秒轮询、5分钟租约、最多3次本地发布尝试；SDK自动重试为0。关闭开关仍能读取旧任务、结果及取消任务，不执行后台比较。
+
+选择本人2～4条不同视频。每视频从最近30条未隐藏观点选至多3条有效观点，总计最多12条。此接口不自动提取原视频观点；缺少观点的视频通过unavailableVideoIds列出并禁止提交，不悄悄忽略。历史提取升级另行实现。结果notExhaustive=true，不是逐句全片分析。
+
+预览不创建任务、不准入用量、不调用模型。返回选中证据、inputFingerprint、预算报价、enabled、canSubmit及maxModelCalls=1。canSubmit只表示开关/模型/证据具备条件，不保证稍后预算准入成功。客户端须展示输入和报价后，提交confirmed=true及两个预览指纹。算法SELECTED_CLAIMS_V1参与输入指纹并随任务保存；不兼容版本在调用前失败。来源、观点版本、标题或作者变化后需重新预览，不静默替换已确认输入。
+
+| 方法 | 路径 | 请求及结果 |
+|---|---|---|
+| POST | `/api/v1/claims/compare/preview` | `{fragmentIds:[1,2]}`，返回预览，不调用模型 |
+| POST | `/api/v1/claims/compare/jobs` | fragmentIds、inputFingerprint、pricingFingerprint、confirmed；Idempotency-Key为UUID；202返回任务 |
+| GET | `/api/v1/claims/compare/jobs?after=0&limit=20` | 本人任务升序分页，limit1～50 |
+| GET | `/api/v1/claims/compare/jobs/{id}` | task、原输入、CURRENT/STALE、成功report |
+| POST | `/api/v1/claims/compare/jobs/{id}/cancel` | `{expectedRevision:1}`，重复取消幂等 |
+| POST | `/api/v1/claims/compare/jobs/{id}/resume` | expectedRevision、confirmed、pricingFingerprint，恢复符合条件的任务 |
+
+旧GET `/api/v1/claims/compare`仍为免费读取，不影响旧客户端。新写接口拒绝分数ID及额外userId等字段，使用当前登录身份，响应no-store。同键同输入恢复同一任务，同键不同输入409；每用户最多3条PENDING/RUNNING/BUDGET_WAIT。提交结果不确定时应复用原UUID和请求，不自动创建新请求。
+
+状态：PENDING、RUNNING、BUDGET_WAIT、SUCCEEDED、FAILED、CANCELLED、UNKNOWN；独立调用状态：NOT_STARTED、STARTED、RESPONSE_SAVED。写控制需当前revision。任务返回usageId、实际准入model、algorithmVersion及chargesMayHaveOccurred；最后字段只表示已准入，不等于供应商确认收费。
+
+准入原子保存CLAIM_COMPARE账本和STARTED防重栅栏，再执行一次外部请求。模型只接收观点内容及匿名视频分组，不接收个人笔记、用户身份、作者或媒体凭据。验证双方真实ID、不同视频及引文属于实际选中原文；分类是模型候选，不是事实裁决。调用前、发布前重核输入；并发修改可能发生在两次检查之间，此时不发布陈旧结果，但已经发生的调用仍计量。
+
+先持久化响应再解析、发布。发布失败仅使用保存的响应重试本地事务，不重复调用模型；3次后FAILED/COMPARISON_PERSISTENCE_FAILED，明确确认resume只重试本地发布。已准入但无响应进入UNKNOWN，保留预算、不自动重放、不允许resume；原调用真实晚响应可以凭保留的原租约补齐对账并发布一次。取消阻止迟到发布，但不退款。NOT_STARTED的预算等待/失败可确认恢复；来源变化需新预览/任务，错误模型响应不自动重问。
+
+report保留模型assessments和canonical关系应用结果：CREATED、REFRESHED、RETAINED、RETAINED_USER_CHOICE。用户修正/隐藏关系不被覆盖，任务候选仍单独保留。删除任一选中视频清理整个任务及相关关系但保留用量；删除账号清理本人任务和账本，晚响应不恢复数据。
+
+PowerShell：预览后查看输入与报价，再明确确认；结果不确定时保留原UUID/body复用。
+
+```powershell
+$base = (Read-Host '后端地址').TrimEnd('/')
+$token = Read-Host '本人访问令牌'
+$ids = @((Read-Host '2到4个本人视频ID，逗号分隔').Split(',') | ForEach-Object { [long]$_.Trim() })
+$headers = @{ Authorization = "Bearer $token" }
+$p = Invoke-RestMethod -Method Post -Headers $headers -ContentType 'application/json' -Uri "$base/api/v1/claims/compare/preview" -Body (@{fragmentIds=$ids} | ConvertTo-Json)
+$p | ConvertTo-Json -Depth 20
+if (-not $p.canSubmit) { throw '请检查开关、模型及缺失观点' }
+if ((Read-Host '确认输入与报价，请输入 CONFIRM') -cne 'CONFIRM') { throw '已取消提交' }
+$headers['Idempotency-Key'] = [guid]::NewGuid().ToString()
+$body = @{fragmentIds=$ids;inputFingerprint=$p.inputFingerprint;pricingFingerprint=$p.budget.currentQuote.fingerprint;confirmed=$true} | ConvertTo-Json
+$t = Invoke-RestMethod -Method Post -Headers $headers -ContentType 'application/json' -Uri "$base/api/v1/claims/compare/jobs" -Body $body
+$d = Invoke-RestMethod -Headers $headers -Uri "$base/api/v1/claims/compare/jobs/$($t.id)"
+$d | ConvertTo-Json -Depth 20
+# 需要取消时，明确执行并使用最新revision：
+# Invoke-RestMethod -Method Post -Headers $headers -ContentType 'application/json' -Uri "$base/api/v1/claims/compare/jobs/$($t.id)/cancel" -Body (@{expectedRevision=$d.task.revision} | ConvertTo-Json)
+```
+
+测试采用真实隔离MySQL、认证HTTP、真实SDK至本机兼容HTTP服务，覆盖同键并发、预算、取消、晚响应、发布失败和删除。模型标签与费率是合成夹具，不替代云模型质量或四组真实视频实验。Android发起页面、AI只读工具仍待独立交付。

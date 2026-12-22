@@ -7,6 +7,7 @@ import org.apache.ibatis.annotations.*;
 
 @Mapper
 public interface UsageMapper {
+    // CLAIM_COMPARE receipts retain this compatible shape; the owned durable job holds its usage_id link.
     record Budget(long userId,boolean enabled,int dailyCallLimit,BigDecimal dailyCostLimit,String currency,String pricingFingerprint,boolean blocked,long revision) {}
     record Entry(long id,long userId,Long fragmentId,Long digestId,Long chatTurnId,Integer chatRound,String requestKey,String purpose,String model,LocalDate businessDate,String state,
         long inputBytes,int inputCap,int outputCap,Long inputTokens,Long outputTokens,BigDecimal inputRate,BigDecimal outputRate,String currency,
