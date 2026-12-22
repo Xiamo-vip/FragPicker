@@ -28,7 +28,7 @@ public class ReviewDraftPreviewService {
     private final UsageLedgerService usage;
     private final ObjectMapper json;
     public ReviewDraftPreviewService(SegmentMapper segments,ReviewDraftSourceMapper sources,UsageLedgerService usage,ObjectMapper json){this.segments=segments;this.sources=sources;this.usage=usage;this.json=json;}
-    @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
+    @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ,noRollbackFor=ApiException.class)
     public Preview preview(long owner,long id){
         if(id<1)throw new ApiException(HttpStatus.BAD_REQUEST,"INVALID_REVIEW_SEGMENT","请选择有效知识片段");
         var segment=segments.get(owner,id);
