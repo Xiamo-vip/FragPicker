@@ -12,6 +12,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -56,6 +58,8 @@ private fun UsageContent(owner: Long, request: suspend (String, String, JSONObje
     var calls by rememberSaveable { mutableStateOf("0") }
     var cost by rememberSaveable { mutableStateOf("") }
     var acknowledge by rememberSaveable { mutableStateOf(false) }
+    val focus=LocalFocusManager.current
+    val keyboard=LocalSoftwareKeyboardController.current
     var confirm by remember { mutableStateOf<BudgetIntent?>(null) }
     var discardConfirm by remember { mutableStateOf(false) }
     fun adopt(budget: UsageBudget) {
@@ -184,7 +188,7 @@ private fun UsageContent(owner: Long, request: suspend (String, String, JSONObje
                             Checkbox(acknowledge, { acknowledge = it }, enabled = !locked, modifier = Modifier.testTag("usage_ack"))
                             Text("我已核对超限记录，确认恢复受管调用。", Modifier.weight(1f))
                         }
-                        Button(onClick = { try { confirm = BudgetIntent.create(budget, enabled, calls, cost, acknowledge); notice = null }
+                        Button(onClick = { focus.clearFocus();keyboard?.hide();try { confirm = BudgetIntent.create(budget, enabled, calls, cost, acknowledge); notice = null }
                             catch(e: IllegalArgumentException) { notice = e.message ?: "请检查预算输入。" } }, enabled = !locked, modifier = Modifier.testTag("usage_review")) { Text("核对并保存") }
                         Text("不会启用新增付费服务，不自动重发聊天；日总结和知识增强等待任务可能因预算恢复而继续。", style = MaterialTheme.typography.bodySmall)
                     } }
