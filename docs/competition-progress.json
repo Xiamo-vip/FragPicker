@@ -1,6 +1,6 @@
 {
   "schema": "fragpicker-competition-progress/v1",
-  "basisCommit": "b7627a5c281326b629cdec0527508cf110bc512f",
+  "basisCommit": "0ae35229eb7acb5ae937f24a0632864d3351ea38",
   "auditedAt": "2026-12-24T04:08:26+08:00",
   "fullGoalComplete": false,
   "scope": "用户完整12阶段升级计划、跨模块约束、综合验收及参赛交付；核心优先，零碎功能可延期但不能算完成",
@@ -278,7 +278,7 @@
     },
     "Android/app/src/androidTest/java/com/fragpicker/android/VisualChatDeviceIntegrationTest.kt": {
       "kind": "file",
-      "sha256": "4537fbc5c1382c42ff7fa2820d44470108de0a31bba48165957c28687122eba2"
+      "sha256": "74dd25cb48c0b3953ed7613e5e693125bbea8b082154d2e00cdaf6ca5f88c06a"
     },
     "Server/src/main/java/com/fragpicker/review/DailyRecapService.java": {
       "kind": "file",
@@ -310,7 +310,7 @@
     },
     "Android/app/src/main/java/com/fragpicker/android/core/ui/FragmentCard.kt": {
       "kind": "file",
-      "sha256": "3305694a13ff00f505aeb411e5787444e23285fb9f7a112e47867de3ce3e1c4b"
+      "sha256": "83dc6fb5a80a37e9cc84ef7565c274055ef32ed27b235925284ab0e7e9380ea6"
     },
     "Android/app/src/androidTest/java/com/fragpicker/android/VideoPlayerTest.kt": {
       "kind": "file",
@@ -439,6 +439,18 @@
     ".gitignore": {
       "kind": "file",
       "sha256": "fc8cb4519cc6855bcba400e52da3d0b663c2ad7956060bcbd346c0dc9821a09a"
+    },
+    "Android/app/src/main/java/com/fragpicker/android/core/ui/EvidenceFramePreview.kt": {
+      "kind": "file",
+      "sha256": "d1e5ceb05830317f3e5103b7de30a782e9074b20a7c09329a2544e596f186ef9"
+    },
+    "Android/app/src/androidTest/java/com/fragpicker/android/EvidenceFramePreviewTest.kt": {
+      "kind": "file",
+      "sha256": "a551f4bcb90a99f5cc2857ca779688e9f917b8e7998d5569f68b6f54a7db5537"
+    },
+    "docs/ANDROID_EVIDENCE_FRAME_PREVIEW.md": {
+      "kind": "file",
+      "sha256": "17a1c399c686ae115c9d95975ce17a34f30d71ebd2f940f31f12fbe4d52a00cc"
     }
   },
   "requirements": [
@@ -1202,10 +1214,13 @@
       "evidence": [
         "Android/app/src/main/java/com/fragpicker/android/feature/detail/VideoPlayer.kt",
         "Android/app/src/main/java/com/fragpicker/android/core/ui/FragmentCard.kt",
-        "Android/app/src/androidTest/java/com/fragpicker/android/VideoPlayerTest.kt"
+        "Android/app/src/androidTest/java/com/fragpicker/android/VideoPlayerTest.kt",
+        "Android/app/src/main/java/com/fragpicker/android/core/ui/EvidenceFramePreview.kt",
+        "Android/app/src/androidTest/java/com/fragpicker/android/EvidenceFramePreviewTest.kt",
+        "docs/ANDROID_EVIDENCE_FRAME_PREVIEW.md"
       ],
-      "notes": "FragmentCard仍调用SignedCover，最新截图是视频封面，不是命中帧。",
-      "acceptanceNeeded": "按来源时间读取私有关键帧，错误/无帧状态和真实截图验收。",
+      "notes": "OCR与IMAGE_SIMILARITY来源卡按命中时间读取私有关键帧，严格核对视频与毫秒时间；缺帧/失败不替换成封面，支持重试。普通视频卡仍保留封面。此范围不包含转写来源自动选择最近关键帧，完整需求仍为部分实现。",
+      "acceptanceNeeded": "新增设备与真实私有帧验收记录见来源卡关键帧文档；转写片段最近关键帧、更多视频与OCR真实来源覆盖仍待完成。",
       "proofRefs": []
     },
     {

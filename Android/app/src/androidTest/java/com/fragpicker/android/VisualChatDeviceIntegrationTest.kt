@@ -88,7 +88,17 @@ class VisualChatDeviceIntegrationTest {
         ui.onAllNodesWithTag("fragment_visual_$video",useUnmergedTree=true).onFirst().assertTextContains("相似画面候选",substring=true)
         val instrumentation=InstrumentationRegistry.getInstrumentation()
         fun screenshot(name:String){val bitmap=requireNotNull(instrumentation.uiAutomation.takeScreenshot());File(app.filesDir,name).outputStream().use{bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it)};bitmap.recycle()}
-        screenshot("visual-chat-candidates.png")
+        val frameTag="evidence_frame_$expected"
+        ui.waitUntil(60000){ui.onAllNodesWithTag(frameTag,useUnmergedTree=true).fetchSemanticsNodes().isNotEmpty()}
+        ui.onAllNodesWithTag(frameTag,useUnmergedTree=true).onFirst().performScrollTo().assertIsDisplayed()
+        ui.waitUntil(10000) {
+            if(instrumentation.uiAutomation.rootInActiveWindow?.packageName?.toString()!=app.packageName)false
+            else {
+                screenshot("visual-chat-candidates.png")
+                instrumentation.uiAutomation.rootInActiveWindow?.packageName?.toString()==app.packageName
+            }
+        }
+        ui.onNodeWithTag("chat_messages").performScrollToNode(button)
         ui.onAllNodes(button).onFirst().performClick();wait("detail_page");wait("video_surface")
         fun find(v:View):VideoView? {if(v is VideoView)return v;if(v is ViewGroup)for(i in 0 until v.childCount)find(v.getChildAt(i))?.let{return it};return null}
         fun sample():Triple<Int,Int,Boolean>? {var value:Triple<Int,Int,Boolean>?=null;instrumentation.runOnMainSync{find(ui.activity.window.decorView)?.let{value=Triple(it.duration,it.currentPosition,it.isPlaying)}};return value}
