@@ -1,4 +1,5 @@
 import math
+import io
 import os
 from pathlib import Path
 import subprocess
@@ -36,6 +37,65 @@ class SemanticTests(unittest.TestCase):
     def text(self, data):
         return self.client.post(self.text_url, headers={**self.auth, "Content-Type": "text/plain; charset=utf-8"},
                                 content=data)
+
+    def image(self, data, content_type="image/jpeg"):
+        return self.client.post("/internal/v1/semantic/image", content=data,
+                                headers={**self.auth, "Content-Type": content_type})
+
+    def jpeg(self, size=(100, 80)):
+        output = io.BytesIO()
+        Image.new("RGB", size, "royalblue").save(output, format="JPEG")
+        return output.getvalue()
+
+    def test_image_auth_type_and_bounds_before_model(self):
+        self.assertEqual(401, self.client.post("/internal/v1/semantic/image").status_code)
+        with patch("semantic.model") as model:
+            self.assertEqual(415, self.image(b"", "image/png").status_code)
+            self.assertEqual(413, self.image(b"a" * (3 * 1024 * 1024 + 1)).status_code)
+            png = io.BytesIO()
+            Image.new("RGB", (30, 30), "red").save(png, format="PNG")
+            for data in (b"", b"private invalid image", self.jpeg((2049, 2049)),
+                         png.getvalue(), self.jpeg()[:-50]):
+                response = self.image(data)
+                self.assertEqual(422, response.status_code)
+                self.assertNotIn("private", response.text)
+            model.assert_not_called()
+
+    def test_image_busy_and_unavailable_are_explicit(self):
+        with patch.object(main.query_slot, "locked", return_value=True):
+            self.assertEqual(429, self.image(self.jpeg()).status_code)
+        with patch("semantic.model", return_value=None):
+            self.assertEqual(503, self.image(self.jpeg()).status_code)
+        with patch("semantic.model", side_effect=ValueError("private model path")):
+            response = self.image(self.jpeg())
+            self.assertEqual(503, response.status_code)
+            self.assertNotIn("private", response.text)
+
+    def test_image_uses_existing_encoder_and_removes_temporary_file(self):
+        seen = []
+        with patch("semantic.model") as model:
+            def encode(**kwargs):
+                seen.append(kwargs["path"])
+                self.assertTrue(kwargs["path"].is_file())
+                return {"status": "OK", "model": "fixture-only", "vector": [1.0] + [0.0]*511}
+            model.return_value.encode.side_effect = encode
+            response = self.image(self.jpeg())
+            self.assertEqual(200, response.status_code)
+            self.assertEqual(512, len(response.json()["vector"]))
+        self.assertEqual(1, len(seen))
+        self.assertFalse(seen[0].exists())
+
+    @unittest.skipUnless(os.getenv("RUN_CLIP_TESTS") == "1", "needs verified local Chinese CLIP")
+    def test_actual_cpu_image_route_matches_existing_encoder(self):
+        data = self.jpeg()
+        response = self.image(data)
+        self.assertEqual(200, response.status_code)
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "original.jpg"
+            path.write_bytes(data)
+            direct = semantic.model().encode(path=path)
+        self.assertEqual(semantic.MODEL, response.json()["model"])
+        self.assertGreater(sum(a*b for a,b in zip(direct["vector"], response.json()["vector"], strict=True)), 0.9999)
 
     def frames(self, video, query="semantic=true"):
         response = self.client.post("/internal/v1/frames?" + query,

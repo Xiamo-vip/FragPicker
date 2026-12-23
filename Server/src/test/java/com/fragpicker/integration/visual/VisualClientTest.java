@@ -21,6 +21,61 @@ import static org.junit.jupiter.api.Assertions.*;
 class VisualClientTest {
     @TempDir Path folder;
 
+    @Test void imageEmbeddingSendsOnlyBoundedJpegAndRejectsRedirectsAndMalformedVectors() throws Exception {
+        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        var count = new AtomicInteger();
+        var status = new AtomicInteger(200);
+        var payload = new java.util.concurrent.atomic.AtomicReference<>(
+                "{\"status\":\"OK\",\"model\":\"fixture:v1\",\"vector\":[1" + ",0".repeat(511) + "]}");
+        byte[] jpeg = {(byte)255, (byte)216, (byte)255, (byte)217};
+        server.createContext("/", exchange -> {
+            count.incrementAndGet();
+            assertEquals("/internal/v1/semantic/image", exchange.getRequestURI().toString());
+            assertEquals("POST", exchange.getRequestMethod());
+            assertEquals("Bearer test-only", exchange.getRequestHeaders().getFirst("Authorization"));
+            assertTrue(exchange.getRequestHeaders().getFirst("Content-Type").startsWith("image/jpeg"));
+            assertArrayEquals(jpeg, exchange.getRequestBody().readAllBytes());
+            exchange.getResponseHeaders().set("Location", "/must-not-follow");
+            byte[] body = payload.get().getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(status.get(), body.length);
+            try (var out = exchange.getResponseBody()) { out.write(body); }
+        });
+        server.start();
+        try (var client = new VisualClient(settings(URI.create("http://127.0.0.1:" + server.getAddress().getPort())))) {
+            assertEquals("fixture:v1", client.embedImage(jpeg).model());
+            for (byte[] invalid : new byte[][]{new byte[0], new byte[4], new byte[3*1024*1024+1]})
+                assertThrows(VisualClient.Failure.class, () -> client.embedImage(invalid));
+            assertThrows(VisualClient.Failure.class, () -> client.embedImage(null));
+            assertEquals(1, count.get());
+            for (int code : new int[]{401, 422, 307, 429, 503}) {
+                status.set(code);
+                var failure = assertThrows(VisualClient.Failure.class, () -> client.embedImage(jpeg));
+                assertEquals(code == 429 || code == 503, failure.retryable());
+            }
+            status.set(200);
+            for (String bad : List.of("{}", "{\"status\":\"UNAVAILABLE\"}",
+                    "{\"status\":\"OK\",\"model\":\"bad\",\"vector\":[1]}", "x".repeat(32769))) {
+                payload.set(bad);
+                assertThrows(VisualClient.Failure.class, () -> client.embedImage(jpeg));
+            }
+            assertEquals(10, count.get());
+        } finally { server.stop(0); }
+    }
+
+    @Test
+    @EnabledIfEnvironmentVariable(named = "RUN_IMAGE_EMBEDDING_HTTP", matches = "1")
+    void realCpuJpegEndpointAgreesWithPinnedTextModel() throws Exception {
+        try (var client = new VisualClient(settings(URI.create(System.getenv("VISUAL_TEST_URL"))))) {
+            var image = client.embedImage(Files.readAllBytes(Path.of(System.getenv("VISUAL_TEST_IMAGE_FILE"))));
+            var text = client.embedText("视频中的人物和画面");
+            assertEquals(VisualClient.Status.OK, image.status());
+            assertTrue(image.model().startsWith("chinese-clip-vit-base-patch16:int8:"));
+            assertEquals(text.model(), image.model());
+            assertEquals(512, image.vector().length);
+            assertTrue(Double.isFinite(text.similarity(image)));
+        }
+    }
+
     private VisualProperties settings(URI endpoint) {
         return new VisualProperties(true, endpoint, "test-only", 3, true, Duration.ofSeconds(30));
     }

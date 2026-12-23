@@ -13,6 +13,7 @@ import java.util.List;
 import org.apache.http.client.config.RequestConfig;
 import org.apache.http.client.methods.HttpPost;
 import org.apache.http.entity.ContentType;
+import org.apache.http.entity.ByteArrayEntity;
 import org.apache.http.entity.FileEntity;
 import org.apache.http.entity.StringEntity;
 import org.apache.http.impl.client.CloseableHttpClient;
@@ -109,6 +110,23 @@ public final class VisualClient implements AutoCloseable {
                 .setSocketTimeout(5000).build());
         request.setHeader("Authorization", "Bearer " + properties.token());
         request.setEntity(new StringEntity(query, ContentType.create("text/plain", StandardCharsets.UTF_8)));
+        return readEmbedding(request);
+    }
+
+    /** Existing owned JPEG bytes only; no URL/path execution and no automatic retries. */
+    public Embedding embedImage(byte[] jpeg) {
+        if (jpeg == null || jpeg.length < 4 || jpeg.length > 3 * 1024 * 1024
+                || jpeg[0] != -1 || jpeg[1] != -40 || jpeg[jpeg.length - 2] != -1
+                || jpeg[jpeg.length - 1] != -39) throw new Failure("VISUAL_IMAGE_INVALID", false);
+        var request = new HttpPost(properties.endpoint().resolve("/internal/v1/semantic/image"));
+        request.setConfig(RequestConfig.custom().setConnectionRequestTimeout(500).setConnectTimeout(1000)
+                .setSocketTimeout(5000).build());
+        request.setHeader("Authorization", "Bearer " + properties.token());
+        request.setEntity(new ByteArrayEntity(jpeg, ContentType.create("image/jpeg")));
+        return readEmbedding(request);
+    }
+
+    private Embedding readEmbedding(HttpPost request) {
         try (var response = client.execute(request)) {
             int status = response.getStatusLine().getStatusCode();
             if (status != 200) throw httpFailure(status);

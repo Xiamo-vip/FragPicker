@@ -102,3 +102,38 @@ Java 使用 VISUAL_CAPTION_LIMIT（0–8，默认 0）决定每次任务请求�
 时间按毫秒左闭右开，重叠时优先开始最晚、序号最小的记录。摘录超过 800 字时截断并标记 truncated。
 `snippets` 按 OCR 原文顺序最多保留六条疑似操作提示、公式或代码，行号从 1 开始，保留缩进，跳过超过 512 字符的行。
 这些分类来自文本规则，不保证识别正确。缺少依据时不生成笔记，不以模型画面描述补写原文。
+
+## 单张历史关键帧编码（内部接口）
+
+`POST /internal/v1/semantic/image` 接受 Java 服务已授权取得的 JPEG 原始字节，
+请求头为现有 `Authorization: Bearer ...` 和 `Content-Type: image/jpeg`。
+请求不接受用户 ID、OSS 地址、本地路径或下载 URL，也不重新处理整条视频。
+返回与文本编码相同的 `status/model/vector`，成功时为 512 维单位向量。
+
+鉴权先于读取；JPEG 流最多 3 MiB、上传最多十秒、解码最多 4,194,304 像素。
+服务先完整解码校验 JPEG，再调用现有 CPU 编码器；临时文件在完成或失败后清理。
+与文本接口共享单请求入口，繁忙返回 429，未配置或失败的模型返回 503，
+非法类型 415、非法图片 422、超限 413，不回显图片、目录或模型异常详情。
+不请求 OCR、视觉描述或云服务，不下载模型。向量是相似度特征，不是事实判断。
+
+Java `VisualClient.embedImage(byte[])` 使用固定内部路径、Bearer 和 image/jpeg，
+限制输入/响应大小，复用既有有限单位向量校验；不跟随重定向、不自动重试。
+调用者仍负责用户归属及 OSS 内容摘要检查，接口本身不保存业务数据。
+
+```powershell
+# 在仓库根目录，已有本地模型和媒体依赖时：
+$env:MEDIA_CLIP_DIR='D:/Project/FragPicker/.tools/clip'
+$env:RUN_CLIP_TESTS='1'
+& .tools/media-env/Scripts/python.exe -m unittest discover -s MediaWorker -p test_semantic.py -v
+# 在 Server 目录：
+.\mvnw.cmd -o -Dtest=VisualClientTest test
+```
+
+单张接口测试覆盖鉴权、类型/字节/像素限制、伪装 PNG、截断 JPEG、繁忙/模型失败、
+临时文件清理及与既有编码器的一致性。另有 Java 到实际 CPU 媒体进程的 HTTP 测试，
+由 RUN_IMAGE_EMBEDDING_HTTP=1、VISUAL_TEST_URL、VISUAL_TEST_IMAGE_FILE 显式启用；
+它仅使用合成内部测试令牌 test-only，服务端也须配置相同令牌，不用于生产部署。
+
+这只是历史帧补向量的内部基础：尚未提供异步历史升级任务、幂等写入、断点续跑或
+用户确认入口。端到端历史图文检索仍需完成这些业务功能并验证，不能把接口推理成功
+描述为旧知识库已经升级。

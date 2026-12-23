@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 from subprocess import TimeoutExpired
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 
 from fastapi import FastAPI, HTTPException, Query, Request
 from starlette.concurrency import run_in_threadpool
@@ -49,6 +50,46 @@ def authorize(request: Request):
     auth = request.headers.get("authorization", "")
     if not compare_digest(auth.encode(), ("Bearer " + token).encode()):
         raise HTTPException(401, "Unauthorized")
+
+
+def analyze_image(path):
+    from PIL import Image
+    from semantic import encode_frames
+    try:
+        with Image.open(path) as image:
+            if image.format != "JPEG" or image.width * image.height > 4_194_304:
+                raise ValueError("Invalid image")
+            image.load()
+    except (OSError, ValueError, Image.DecompressionBombError):
+        raise HTTPException(422, "Invalid or oversized JPEG") from None
+    return encode_frames([SimpleNamespace(ms=0, path=path)])[0]
+
+
+@app.post("/internal/v1/semantic/image")
+async def image_embedding(request: Request):
+    authorize(request)
+    if request.headers.get("content-type", "").split(";")[0].strip().lower() != "image/jpeg":
+        raise HTTPException(415, "Expected image/jpeg")
+    if query_slot.locked():
+        raise HTTPException(429, "Query busy", headers={"Retry-After": "1"})
+    async with query_slot:
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "frame.jpg"
+            size = 0
+            try:
+                async with asyncio.timeout(10):
+                    with path.open("wb") as output:
+                        async for part in request.stream():
+                            size += len(part)
+                            if size > 3 * 1024 * 1024:
+                                raise HTTPException(413, "Image too large")
+                            await run_in_threadpool(output.write, part)
+            except TimeoutError:
+                raise HTTPException(408, "Upload timeout") from None
+            result = await run_in_threadpool(analyze_image, path)
+    if result["status"] != "OK":
+        raise HTTPException(503, "Semantic model unavailable")
+    return result
 
 
 @app.post("/internal/v1/semantic/text")
