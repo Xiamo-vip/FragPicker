@@ -143,6 +143,7 @@ internal fun SegmentNotes(api: JsonApi, id: Long, start: Long, end: Long, play: 
                         if(destination.fragmentId==id){val at=destination.startMs?:a;play(at,destination.endMs)}
                         else openVideo(destination)
                     }
+                    com.fragpicker.android.feature.export.ExportButton(api,com.fragpicker.android.feature.export.ExportSelection("SEGMENTS",listOf(row.getLong("id"))),"导出此片段","segment_export_${row.getLong("id")}")
                     com.fragpicker.android.feature.review.CreateReviewButton(api,row.getLong("id"))
                     com.fragpicker.android.feature.review.GenerateReviewButton(api,row.getLong("id")){destination->
                         if(destination.fragmentId==id){val at=destination.startMs?:a;play(at,destination.endMs?:Math.addExact(at,1))}

@@ -102,4 +102,4 @@ $env:MAVEN_ARGS='-o -Dtest=ExportProtocolTest,ExportIntegrationTest,DatabaseMigr
 ./Server/scripts/Test-MySql.ps1 -AndroidAuth -AndroidKnowledgeFixture -AndroidTestClass com.fragpicker.android.ExportApiDeviceIntegrationTest
 ```
 
-该门禁运行打包后的生产 JAR 和真实导出工作器；仅为此测试显式开启免费工作器并设为一秒轮询。Android 使用正常认证 API 验证预览零任务、确认提交、完成后 JSON 下载、原请求重放、清除文件后不可下载和零模型用量。它不代表 Android 导出页面已经上线；页面与系统文件保存交互仍为下一独立模块。
+该门禁运行打包后的生产 JAR 和真实导出工作器；仅为此测试显式开启免费工作器并设为一秒轮询。Android 使用正常认证 API 验证预览零任务、确认提交、完成后 JSON 下载、原请求重放、清除文件后不可下载和零模型用量。该 API 门禁本身不覆盖页面或系统保存。Android 导出页面、系统文件回读与受控分享已接入，入口、边界和独立设备门禁见 [ANDROID_EXPORTS.md](ANDROID_EXPORTS.md)。

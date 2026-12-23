@@ -32,7 +32,7 @@ internal fun TopicRoute(api:JsonApi,initialVideo:Long?=null,close:()->Unit,play:
         val client=remember(api){TopicClient{m,p,b->api.request(m,p,b)}}
         var planTopic by rememberSaveable{mutableStateOf<Long?>(null)}
         if(planTopic!=null) com.fragpicker.android.feature.plan.PlanRoute(api,planTopic!!,{planTopic=null},play)
-        else TopicScreen(client,journal,initialVideo,close,play,{planTopic=it})
+        else TopicScreen(client,journal,initialVideo,close,play,{planTopic=it},{id->com.fragpicker.android.feature.export.ExportButton(api,com.fragpicker.android.feature.export.ExportSelection("TOPIC",listOf(id)),"导出专题","topics_export")})
     }
 }
 internal fun topicFailure(e:Exception)=when {
@@ -44,7 +44,7 @@ internal fun topicOperation(kind:String)=when(kind){"CREATE"->"创建专题";"ED
 
 @OptIn(ExperimentalMaterial3Api::class,ExperimentalLayoutApi::class)
 @Composable
-internal fun TopicScreen(client:TopicClient,journal:TopicJournal,initialVideo:Long?,close:()->Unit,play:(VideoDestination)->Unit,plans:(Long)->Unit={}) {
+internal fun TopicScreen(client:TopicClient,journal:TopicJournal,initialVideo:Long?,close:()->Unit,play:(VideoDestination)->Unit,plans:(Long)->Unit={},exportTopic:@Composable (Long)->Unit={}) {
     val scope=rememberCoroutineScope();val lifecycle=LocalLifecycleOwner.current.lifecycle;val focus=LocalFocusManager.current
     var selected by rememberSaveable{mutableStateOf<Long?>(null)}
     var segmentTab by rememberSaveable{mutableStateOf(false)}
@@ -124,6 +124,7 @@ internal fun TopicScreen(client:TopicClient,journal:TopicJournal,initialVideo:Lo
                     Text(t.name,style=MaterialTheme.typography.headlineSmall,modifier=Modifier.testTag("topics_title"));if(t.description.isNotEmpty())Text(t.description)
                     Text("${t.videos} 个视频 · ${t.segments} 个知识片段（当前库）",Modifier.testTag("topics_counts"))
                     FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                        exportTopic(t.id)
                         TextButton(onClick={editId=t.id;editRevision=t.revision;name=t.name;description=t.description;editing=true},enabled=writable,modifier=Modifier.testTag("topics_edit")){Text("编辑专题")}
                         TextButton(onClick={confirming=TopicPending.delete(t)},enabled=writable,modifier=Modifier.testTag("topics_delete")){Text("删除专题")}
                     }

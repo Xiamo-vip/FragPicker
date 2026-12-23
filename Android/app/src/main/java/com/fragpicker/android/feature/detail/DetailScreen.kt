@@ -149,6 +149,7 @@ fun DetailRoute(api: JsonApi, target: VideoDestination, onBack: () -> Unit, onDe
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             IntentPanel(intent)
+                            com.fragpicker.android.feature.export.ExportButton(api,com.fragpicker.android.feature.export.ExportSelection("VIDEO",listOf(id)),"导出视频知识","detail_export")
                             TextButton(onClick={topics=true},modifier=Modifier.testTag("detail_topics")){Text("加入专题")}
                             if (content.optString("status") == "READY") TextButton(onClick = { upgrading = true },
                                 modifier = Modifier.testTag("detail_upgrade")) { Text("升级知识索引") }
