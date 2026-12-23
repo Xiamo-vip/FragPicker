@@ -1,6 +1,8 @@
 import java.net.URI
 
 plugins {
+    id("com.google.devtools.ksp")
+    id("androidx.room")
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
@@ -42,7 +44,11 @@ tasks.matching { it.name == "preReleaseBuild" }.configureEach {
     }
 }
 
+room { schemaDirectory("$projectDir/schemas") }
+
 dependencies {
+    implementation("androidx.room:room-runtime:2.8.5")
+    ksp("androidx.room:room-compiler:2.8.5")
     implementation("androidx.core:core:1.15.0")
     implementation(platform("androidx.compose:compose-bom:2025.10.01"))
     implementation("androidx.activity:activity-compose:1.11.0")
