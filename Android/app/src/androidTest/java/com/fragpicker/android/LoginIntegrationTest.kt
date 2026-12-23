@@ -56,6 +56,9 @@ class LoginIntegrationTest {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val restored = runBlocking { AuthRepository(AuthApi(), SessionVault(context)).restore() }
         assertEquals(username, restored?.username)
+        val localProfile = com.fragpicker.android.core.auth.OfflineIdentityStore(context).read()
+        assertEquals(username, localProfile?.username)
+        assertEquals(restored?.id, localProfile?.id)
         runBlocking {
             val restoredAgain = AuthRepository(AuthApi(), SessionVault(context)).restore()
             assertEquals(restored?.id, restoredAgain?.id)

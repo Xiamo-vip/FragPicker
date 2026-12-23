@@ -5,7 +5,9 @@ import com.fragpicker.android.core.auth.*
 
 class FragPickerApplication : Application() {
     // One process-wide owner keeps retained ViewModels and recreated activities on the same session.
-    val authRepository by lazy { AuthRepository(AuthApi(), SessionVault(applicationContext)) {
+    val authRepository by lazy { AuthRepository(AuthApi(), SessionVault(applicationContext),
+        identity = OfflineIdentityStore(applicationContext),
+        canConnect = { getSystemService(android.net.ConnectivityManager::class.java).activeNetwork != null }) {
         val cleanups = listOf<() -> Unit>(
             { com.fragpicker.android.feature.offline.OfflineDownloads.clearAll(applicationContext) },
             { com.fragpicker.android.feature.offline.OfflineLibrary.clearAll(applicationContext) },

@@ -41,7 +41,7 @@ internal fun offlineMessage(e:Throwable):String=when((e as? OfflineFailure)?.cod
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable internal fun OfflineRoute(api:JsonApi,close:()->Unit,openVideo:(VideoDestination)->Unit){
+@Composable internal fun OfflineRoute(api:JsonApi,close:()->Unit,openVideo:(VideoDestination)->Unit,localOnly:Boolean=false,onClearLocal:(()->Unit)?=null){
     val context=LocalContext.current.applicationContext;val scope=rememberCoroutineScope();val lifecycle=LocalLifecycleOwner.current.lifecycle
     var library by remember(api.userId,api.baseUrl){mutableStateOf<OfflineLibrary?>(null)};var journal by remember(api.userId,api.baseUrl){mutableStateOf<OfflineDownloads?>(null)}
     var packs by remember{mutableStateOf<List<OfflinePackageRow>>(emptyList())};var tasks by remember{mutableStateOf<List<OfflineDownload>>(emptyList())};var stats by remember{mutableStateOf<OfflineLibrary.Stats?>(null)}
@@ -49,28 +49,31 @@ internal fun offlineMessage(e:Throwable):String=when((e as? OfflineFailure)?.cod
     var images by rememberSaveable{mutableStateOf(true)};var wifi by rememberSaveable{mutableStateOf(true)};var preview by remember{mutableStateOf<OfflinePreview?>(null)}
     var selected by rememberSaveable{mutableStateOf<Long?>(null)};var query by rememberSaveable{mutableStateOf("")};var rows by remember{mutableStateOf<List<OfflineContentRow>>(emptyList())};var more by remember{mutableStateOf(false)};var detail by remember{mutableStateOf<OfflineContentRow?>(null)}
     var busy by remember{mutableStateOf(false)};var error by remember{mutableStateOf<String?>(null)};var notice by remember{mutableStateOf<String?>(null)};var evict by remember{mutableStateOf<OfflinePackageRow?>(null)};var reset by remember{mutableStateOf(false)}
-    val engine=remember(api.userId,api.baseUrl,journal,library){if(journal==null || library==null)null else OfflineDownloadEngine(journal!!,library!!,{m,p,b->api.request(m,p,b)},OfflineHttp(api)::transfer,{block->api.auth.whileOwned(api.userId,block)})}
-    suspend fun refresh(){val l=library?:return;val s=journal?:return;val data=withContext(Dispatchers.IO){Triple(l.packages(),s.tasks(),l.stats())};packs=data.first;tasks=data.second;stats=data.third;if(selected!=null && packs.none{it.id==selected}){selected=null;rows=emptyList();detail=null};if(detail!=null && packs.none{it.id==detail!!.packageId})detail=null}
+    var clearLocal by remember{mutableStateOf(false)}
+    suspend fun ownedLocal(block:()->Unit){if(localOnly)block() else api.auth.whileOwned(api.userId,block)}
+    val engine=remember(api.userId,api.baseUrl,journal,library,localOnly){if(localOnly || journal==null || library==null)null else OfflineDownloadEngine(journal!!,library!!,{m,p,b->api.request(m,p,b)},OfflineHttp(api)::transfer,{block->api.auth.whileOwned(api.userId,block)})}
+    suspend fun refresh(){val l=library?:return;val s=journal?:return;val data=withContext(Dispatchers.IO){Triple(l.packages(),if(localOnly)emptyList() else s.tasks(),l.stats())};packs=data.first;tasks=data.second;stats=data.third;if(selected!=null && packs.none{it.id==selected}){selected=null;rows=emptyList();detail=null};if(detail!=null && packs.none{it.id==detail!!.packageId})detail=null}
     fun operation(block:suspend()->Unit){if(busy)return;busy=true;error=null;scope.launch{try{block();refresh()}catch(e:CancellationException){throw e}catch(e:Exception){error=offlineMessage(e)}finally{busy=false}}}
     suspend fun loadTopics(before:Long?=null){val result=TopicClient{m,p,b->api.request(m,p,b)}.list(before);topics=if(before==null)result.items else topics+result.items;nextTopic=result.before}
-    LaunchedEffect(api.userId,api.baseUrl){try{withContext(Dispatchers.IO){journal=OfflineDownloads(context,api.userId,api.baseUrl);library=OfflineLibrary(context,api.userId,api.baseUrl);library!!.recoverStorage()};refresh();for(t in tasks.filter{it.active})OfflineScheduling.enqueue(context,journal!!,t)}catch(e:Exception){error=offlineMessage(e)}}
+    LaunchedEffect(api.userId,api.baseUrl){try{withContext(Dispatchers.IO){journal=OfflineDownloads(context,api.userId,api.baseUrl);library=OfflineLibrary(context,api.userId,api.baseUrl);library!!.recoverStorage()};refresh();if(!localOnly)for(t in tasks.filter{it.active})OfflineScheduling.enqueue(context,journal!!,t)}catch(e:Exception){error=offlineMessage(e)}}
     LaunchedEffect(library,journal){if(library!=null && journal!=null)lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED){while(isActive){try{refresh()}catch(e:Exception){error=offlineMessage(e)};delay(1000)}}}
     LaunchedEffect(engine){if(engine!=null)try{withContext(Dispatchers.IO){engine.syncSources()};refresh();notice="已联网核对来源。"}catch(e:CancellationException){throw e}catch(_:Exception){notice="尚未完成来源核对，当前仅显示已下载快照。可联网后重试。"}}
     LaunchedEffect(selected,query,library,packs.map{it.id to it.revision}){val l=library?:return@LaunchedEffect;try{delay(200);val data=withContext(Dispatchers.IO){if(query.isNotBlank())l.search(query,selected,limit=51) else selected?.let{l.rows(it,limit=51)}?:emptyList()};rows=data.take(50);more=data.size>50}catch(e:CancellationException){throw e}catch(e:Exception){error=offlineMessage(e)}}
     BackHandler{if(detail!=null)detail=null else if(selected!=null){selected=null;query=""}else if(showTopics)showTopics=false else close()}
     Scaffold(containerColor=MaterialTheme.colorScheme.background,topBar={TopAppBar(title={Text(if(selected==null)"离线知识包" else packs.firstOrNull{it.id==selected}?.title?:"离线知识")},navigationIcon={IconButton(onClick={if(selected!=null){selected=null;query=""}else close()},modifier=Modifier.testTag("offline_back")){Icon(Icons.AutoMirrored.Rounded.ArrowBack,"返回")}})}){padding->
         LazyColumn(Modifier.fillMaxSize().padding(padding).testTag("offline_screen"),contentPadding=PaddingValues(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
-            item{Text("本机快照 · 不提供实时离线 AI 回答",style=MaterialTheme.typography.labelLarge);Text("图文与卡片可阅读；本版知识包不含视频缓存。冷启动断网登录与评分同步仍待接入。",style=MaterialTheme.typography.bodySmall)}
+            item{Text("本机快照 · 不提供实时离线 AI 回答",style=MaterialTheme.typography.labelLarge);Text(if(localOnly)"离线阅读模式：未登录服务器，不执行下载、来源核对、视频播放或 AI 请求。" else "图文与卡片可阅读；本版知识包不含视频缓存，评分同步仍待接入。",style=MaterialTheme.typography.bodySmall,modifier=Modifier.testTag("offline_mode_notice"))}
             item{stats?.let{Text("${it.packages} 个专题 · ${it.resourceBytes/1024} KiB 资源 · ${it.pendingReviews} 条待同步评分",modifier=Modifier.testTag("offline_stats"))}}
             if(error!=null)item{Text(error!!,color=MaterialTheme.colorScheme.error,modifier=Modifier.testTag("offline_error"))}
             if(notice!=null)item{Text(notice!!,modifier=Modifier.testTag("offline_notice"))}
             item{OutlinedTextField(query,{query=it},label={Text("搜索本机原文、OCR 与笔记")},singleLine=true,modifier=Modifier.fillMaxWidth().testTag("offline_search"))}
             if(selected==null && query.isBlank()){
-                item{Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                if(localOnly && onClearLocal!=null)item{TextButton(onClick={clearLocal=true},modifier=Modifier.testTag("offline_clear_device")){Text("清除此设备离线资料并退出")}}
+                if(!localOnly)item{Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                     Button(onClick={showTopics=!showTopics;if(showTopics)operation{loadTopics()}},enabled=!busy && journal!=null,modifier=Modifier.testTag("offline_choose_topic")){Text("下载专题")}
                     OutlinedButton(onClick={operation{withContext(Dispatchers.IO){engine!!.syncSources()};notice="已核对当前账号来源，撤销记录已应用。"}},enabled=!busy && engine!=null,modifier=Modifier.testTag("offline_check_sources")){Text("核对来源")}
                 }}
-                if(showTopics){
+                if(showTopics && !localOnly){
                     item{Row{Checkbox(images,{images=it},enabled=!busy,modifier=Modifier.testTag("offline_images"));Text("包含已有关键帧与图片")};Row{Checkbox(wifi,{wifi=it},enabled=!busy,modifier=Modifier.testTag("offline_wifi"));Text("仅不计费网络下载（通常为 Wi-Fi）")}}
                     if(topics.isEmpty())item{Text("暂无可选专题，或联网读取尚未完成。请先在专题中整理视频。")}
                     items(topics,key={"topic${it.id}"}){t->OutlinedCard(onClick={operation{preview=withContext(Dispatchers.IO){engine!!.preview(t.id,t.name,images)}}},modifier=Modifier.fillMaxWidth().testTag("offline_topic_${t.id}")){Column(Modifier.padding(14.dp)){Text(t.name);Text("${t.videos} 条视频 · ${t.segments} 个片段",style=MaterialTheme.typography.bodySmall)}}}
@@ -89,7 +92,7 @@ internal fun offlineMessage(e:Throwable):String=when((e as? OfflineFailure)?.cod
                     Text(p.title,style=MaterialTheme.typography.titleMedium);Text("构建时快照 ${p.builtAt}",style=MaterialTheme.typography.bodySmall)
                     Row{TextButton(onClick={selected=p.id;query=""},modifier=Modifier.testTag("offline_read_${p.id}")){Text("离线阅读")};TextButton(onClick={evict=p}){Text("清理缓存")}}
                 }}}
-                item{TextButton(onClick={reset=true},enabled=!busy && journal!=null){Text("清理下载记录与未完成文件")}}
+                if(!localOnly)item{TextButton(onClick={reset=true},enabled=!busy && journal!=null){Text("清理下载记录与未完成文件")}}
             }
             items(rows,key={"row${it.id}"}){r->OutlinedCard(onClick={detail=r},modifier=Modifier.fillMaxWidth().testTag("offline_result_${r.id}")){Column(Modifier.padding(14.dp)){Text(r.title);Text(offlineKind(r.kind)+r.startMs?.let{" · ${it/1000} 秒"}.orEmpty(),style=MaterialTheme.typography.labelMedium);Text(offlineBody(r).take(180),maxLines=3)}}}
             if((selected!=null || query.isNotBlank()) && rows.isEmpty())item{Text("本机没有匹配内容。离线搜索只检索已下载的资料。",modifier=Modifier.testTag("offline_no_results"))}
@@ -98,9 +101,10 @@ internal fun offlineMessage(e:Throwable):String=when((e as? OfflineFailure)?.cod
         }
     }
     preview?.let{p->AlertDialog(onDismissRequest={if(!busy)preview=null},title={Text("下载 ${p.title}？")},text={Text("${p.videos} 条视频 · ${p.frames} 张关键帧 · ${p.cards} 张卡片\n预计资源约 ${p.bytes/1024} KiB，最终以清单为准。\n只复制现有知识，不新增付费模型调用；不缓存视频。")},confirmButton={TextButton(onClick={operation{val task=withContext(Dispatchers.IO){api.auth.whileOwned(api.userId){journal!!.create(p,wifi)}};OfflineScheduling.enqueue(context,journal!!,task);preview=null;showTopics=false;notice="已保存下载意图，后台会按网络条件执行。"}},enabled=!busy,modifier=Modifier.testTag("offline_confirm_download")){Text("确认生成并下载")}},dismissButton={TextButton(onClick={preview=null},enabled=!busy){Text("取消")}})}
-    evict?.let{p->AlertDialog(onDismissRequest={evict=null},title={Text("清除此专题的本机缓存？")},text={Text("服务器资料与待同步评分保留。正在下载的同一知识包也会取消。")},confirmButton={TextButton(onClick={operation{withContext(Dispatchers.IO){api.auth.whileOwned(api.userId){for(t in journal!!.tasks().filter{it.serverId==p.id && it.state!="CANCELLED"}){journal!!.change(t.nonce,"cancel");OfflineScheduling.cancel(context,journal!!,t)};library!!.remove(p.id)}};evict=null}},enabled=!busy){Text("清理")}},dismissButton={TextButton(onClick={evict=null}){Text("保留")}})}
+    evict?.let{p->AlertDialog(onDismissRequest={evict=null},title={Text("清除此专题的本机缓存？")},text={Text("服务器资料与待同步评分保留。正在下载的同一知识包也会取消。")},confirmButton={TextButton(onClick={operation{withContext(Dispatchers.IO){ownedLocal{for(t in journal!!.tasks().filter{it.serverId==p.id && it.state!="CANCELLED"}){journal!!.change(t.nonce,"cancel");OfflineScheduling.cancel(context,journal!!,t)};library!!.remove(p.id)}};evict=null}},enabled=!busy){Text("清理")}},dismissButton={TextButton(onClick={evict=null}){Text("保留")}})}
     if(reset)AlertDialog(onDismissRequest={reset=false},title={Text("清理本机下载记录？")},text={Text("取消此账号的后台下载并删除未完成文件。已完成的离线知识与评分队列保留。")},confirmButton={TextButton(onClick={operation{withContext(Dispatchers.IO){journal!!.reset()};reset=false}},enabled=!busy){Text("确认清理")}},dismissButton={TextButton(onClick={reset=false}){Text("取消")}})
-    detail?.let{r->OfflineReader(library!!,r,{detail=null},{detail=null;openVideo(VideoDestination(r.videoId,r.startMs,r.endMs))})}
+    if(clearLocal)AlertDialog(onDismissRequest={clearLocal=false},title={Text("清除此设备资料？")},text={Text("删除本机所有账号的离线知识、未完成下载和未同步评分；云端资料保留。离线操作不确认服务器会话撤销。")},confirmButton={TextButton(onClick={clearLocal=false;onClearLocal?.invoke()},modifier=Modifier.testTag("offline_clear_confirm")){Text("确认清理并退出")}},dismissButton={TextButton(onClick={clearLocal=false}){Text("保留")}})
+    detail?.let{r->OfflineReader(library!!,r,{detail=null},{detail=null;openVideo(VideoDestination(r.videoId,r.startMs,r.endMs))},allowOnline = !localOnly)}
 }
 internal fun offlineKind(kind:String)=when(kind){"VIDEO"->"视频知识摘要";"SEGMENT"->"个人片段笔记";"TRANSCRIPT"->"原始转写";"EVIDENCE"->"来源依据";"FRAME"->"画面文字与描述";"CARD"->"复习卡 · 阅读版";"CONCEPT"->"知识概念";else->"知识关联"}
 internal fun offlineBody(row:OfflineContentRow):String {val j=JSONObject(row.payload);return when(row.kind){
@@ -108,7 +112,7 @@ internal fun offlineBody(row:OfflineContentRow):String {val j=JSONObject(row.pay
     "SEGMENT"->j.optString("note");"TRANSCRIPT"->j.optString("content");"EVIDENCE"->j.optString("excerpt");"FRAME"->"OCR 原文：\n${j.optString("ocrText","")}\n\n画面描述（模型推断）：\n${j.optString("captionText","")}"
     "CARD"->"${j.optString("question")}\n\n参考答案：${j.optString("answer")}\n${if(j.has("typed_content"))j.get("typed_content") else ""}"
     else->j.optString("display_name","")+"\n"+j.optString("relation_kind","")+"\n"+j.optString("content","")}.ifBlank{"此条资料只有结构化元数据，未生成额外文字。"}}
-@Composable private fun OfflineReader(library:OfflineLibrary,row:OfflineContentRow,close:()->Unit,online:()->Unit){
+@Composable private fun OfflineReader(library:OfflineLibrary,row:OfflineContentRow,close:()->Unit,online:()->Unit,allowOnline:Boolean=true){
     var image by remember(row.id){mutableStateOf<android.graphics.Bitmap?>(null)};var error by remember(row.id){mutableStateOf<String?>(null)};var expanded by remember(row.id){mutableStateOf(false)}
     LaunchedEffect(row.id){if(row.kind=="FRAME"){val j=JSONObject(row.payload);if(!j.isNull("assetPath"))try{image=withContext(Dispatchers.IO){val b=library.resource(row.packageId,j.getString("sha256"));val bounds=BitmapFactory.Options().apply{inJustDecodeBounds=true};BitmapFactory.decodeByteArray(b,0,b.size,bounds);val options=BitmapFactory.Options().apply{inSampleSize=1};while(maxOf(bounds.outWidth,bounds.outHeight)/options.inSampleSize>1024)options.inSampleSize*=2;BitmapFactory.decodeByteArray(b,0,b.size,options)}}catch(e:Exception){error=offlineMessage(e)}}}
     Dialog(onDismissRequest=close,properties=DialogProperties(usePlatformDefaultWidth=false)){Surface(Modifier.fillMaxSize()){LazyColumn(contentPadding=PaddingValues(20.dp),verticalArrangement=Arrangement.spacedBy(14.dp)){
@@ -116,6 +120,6 @@ internal fun offlineBody(row:OfflineContentRow):String {val j=JSONObject(row.pay
         if(error!=null)item{Text(error!!,color=MaterialTheme.colorScheme.error)}
         image?.let{bitmap->item{Image(bitmap.asImageBitmap(),"对应关键帧",modifier=Modifier.fillMaxWidth().testTag("offline_frame_image"))}}
         item{val body=offlineBody(row);SelectionContainer{Text(if(expanded)body else body.take(4000),modifier=Modifier.testTag("offline_reader_body"))};if(body.length>4000)TextButton(onClick={expanded=!expanded}){Text(if(expanded)"收起" else "展开完整内容")}}
-        item{TextButton(onClick=online){Text("联网打开原视频")};Text("原视频未缓存；离线时请阅读本机图文。复习评分界面与同步尚未接入。",style=MaterialTheme.typography.bodySmall)}
+        item{if(allowOnline)TextButton(onClick=online){Text("联网打开原视频")};Text(if(allowOnline)"原视频未缓存；离线时请阅读本机图文。复习评分界面与同步尚未接入。" else "原视频与实时 AI 不在本机。返回登录并联网后才能使用在线功能。",style=MaterialTheme.typography.bodySmall)}
     }}}
 }

@@ -71,7 +71,12 @@ class MainActivity : ComponentActivity() {
             var showSettings by rememberSaveable { mutableStateOf(false) }
             BackHandler(enabled = showRegistration || showSettings) { showRegistration = false; showSettings = false }
             FragmentsPickerTheme(mode) {
-                if (account.user != null) {
+                if (account.offlineMode && account.offlineUser != null) {
+                    if (account.loading) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                    else com.fragpicker.android.feature.offline.OfflineRoute(
+                        JsonApi(authRepository, account.offlineUser!!.id), login::leaveOffline, {}, localOnly = true,
+                        onClearLocal = { shares.clear(); registeredUsername = ""; login.logout() })
+                } else if (account.user != null) {
                     AppShell(account.user!!,
                         overlay = { com.fragpicker.android.feature.clipboard.ClipboardRoute(
                             JsonApi(authRepository, account.user!!.id), focusEpoch, entryEpoch, incomingShare != null) },
@@ -119,6 +124,13 @@ class MainActivity : ComponentActivity() {
                             LoginScreen(account, login::login, onRegister = {
                                 registration.reset(); showRegistration = true
                             }, initialUsername = registeredUsername)
+                        }
+                        if (!showRegistration && account.offlineUser != null) {
+                            OutlinedButton(onClick = login::enterOffline, enabled = !account.loading,
+                                modifier = Modifier.fillMaxWidth().testTag("login_offline")) { Text("阅读已下载资料") }
+                            Text("本机资料：${account.offlineUser!!.username}。仅用于离线阅读，不代表服务器登录。", style = MaterialTheme.typography.bodySmall)
+                            TextButton(onClick = login::retryRestore, enabled = !account.loading,
+                                modifier = Modifier.testTag("login_retry_session")) { Text("联网恢复会话") }
                         }
                         Text("看过，不该只是划过。", style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.Start))

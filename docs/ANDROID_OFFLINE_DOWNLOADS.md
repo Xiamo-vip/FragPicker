@@ -24,7 +24,7 @@
 
 ## 当前尚未覆盖的最终需求
 
-本模块不是全部离线验收：断网冷启动身份恢复、离线评分界面与自动批次同步、用户选择的视频片段缓存/播放、自动增量资源更新仍需后续模块。实时 AI 不离线运行。阅读卡片不修改学习调度，不伪造同步成功。
+本模块不是全部离线验收：离线评分界面与自动批次同步、用户选择的视频片段缓存/播放、自动增量资源更新仍需后续模块。实时 AI 不离线运行。阅读卡片不修改学习调度，不伪造同步成功。
 
 ## 验证
 
@@ -46,3 +46,5 @@ $env:MAVEN_ARGS='-o -Dtest=OfflinePackageProtocolTest,OfflinePackageRangesTest,O
 依赖锁定 WorkManager 2.12.0；[Android 官方说明](https://developer.android.com/jetpack/androidx/releases/work)。Room 数据模型和退出边界参见 [离线存储](ANDROID_OFFLINE_STORAGE.md)，服务端契约参见 [离线包](OFFLINE_PACKAGES.md)。
 
 本模块验收结果：55 项原生存储/下载/页面检查、48 项本次后端门禁和 1 项真实 WorkManager 客户端链路均通过，无失败或跳过。后端门禁仅统计本次明确执行的五个测试类，不把 target 中历史 surefire 报告混入。完整飞行模式验收仍未完成。
+
+断网冷启动身份与明确的本机阅读入口现已由 [离线身份模块](ANDROID_OFFLINE_ENTRY.md) 接入；该入口不代表服务器登录，不启动在线下载或来源核对。离线评分同步和视频缓存仍待完成。

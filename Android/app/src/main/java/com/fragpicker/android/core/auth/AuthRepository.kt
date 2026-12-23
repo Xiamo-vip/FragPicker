@@ -7,15 +7,18 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-class AuthRepository(private val api: AuthApi, private val vault: SessionVault, private val clearLocalData: () -> Unit = {}) {
+class AuthRepository(private val api: AuthApi, private val vault: SessionVault, private val identity: OfflineIdentityStore? = null, private val canConnect: () -> Boolean = { true }, private val clearLocalData: () -> Unit = {}) {
     private val mutex = Mutex()
     private var activeSession: LoginSession? = null
 
     suspend fun restore(): UserProfile? = mutex.withLock {
         activeSession?.let { return@withLock it.user }
+        if (!canConnect()) return@withLock null
         val token = withContext(Dispatchers.IO) { vault.consume() } ?: return@withLock null
         activate(api.refresh(token))
     }
+
+    suspend fun offlineProfile(): UserProfile? = mutex.withLock { withContext(Dispatchers.IO) { identity?.read() } }
 
     suspend fun login(username: String, password: String): UserProfile = mutex.withLock {
         activate(api.login(username, password))
@@ -71,14 +74,16 @@ class AuthRepository(private val api: AuthApi, private val vault: SessionVault, 
             false
         } finally {
             activeSession = null
-            withContext(NonCancellable + Dispatchers.IO) { vault.clear();clearLocalData() }
+            withContext(NonCancellable + Dispatchers.IO) {
+                try { vault.clear() } finally { try { identity?.clear() } finally { clearLocalData() } }
+            }
         }
     }
 
     private suspend fun activate(session: LoginSession): UserProfile {
         val user = api.currentUser(session.accessToken)
         check(user.id == session.user.id) { "Session user mismatch" }
-        withContext(Dispatchers.IO) { vault.save(session.refreshToken) }
+        withContext(Dispatchers.IO) { vault.save(session.refreshToken); identity?.save(user) }
         activeSession = LoginSession(session.accessToken, session.refreshToken, user)
         return user
     }
