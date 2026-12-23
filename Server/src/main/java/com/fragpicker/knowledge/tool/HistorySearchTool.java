@@ -16,6 +16,7 @@ public class HistorySearchTool {
     private final com.fragpicker.learning.report.PeriodicReportToolReader reports;
     private final Map<Long,com.fragpicker.learning.report.PeriodicReportToolReader.Proof> reportProofs=new LinkedHashMap<>();
     private boolean reportAmbiguous;
+    private final Map<Long,com.fragpicker.learning.report.PeriodicReportToolReader.View> structuredReports=new LinkedHashMap<>();
     public static final String PLAN_NAME = "buildLearningPlan";
     private final com.fragpicker.learning.plan.LearningPlanToolReader plans;
     public static final String COMPARE_NAME = "compareSavedClaims";
@@ -56,8 +57,9 @@ public class HistorySearchTool {
             var arguments = json.readTree(request.arguments());
             if (!arguments.isObject()) return rejected("INVALID_TOOL_ARGUMENTS");
             if(REPORT_NAME.equals(request.name())) {
-                var names=arguments.fieldNames();while(names.hasNext())if(!Set.of("period","date").contains(names.next()))return rejected("INVALID_TOOL_ARGUMENTS");
-                return getPeriodicReport(text(arguments,"period"),text(arguments,"date"));
+                var names=arguments.fieldNames();while(names.hasNext())if(!Set.of("period","date","structured").contains(names.next()))return rejected("INVALID_TOOL_ARGUMENTS");
+                if(arguments.hasNonNull("structured") && !arguments.get("structured").isBoolean())return rejected("INVALID_TOOL_ARGUMENTS");
+                return getPeriodicReport(text(arguments,"period"),text(arguments,"date"),arguments.path("structured").asBoolean(false));
             }
             if(PLAN_NAME.equals(request.name())) {
                 var names=arguments.fieldNames();while(names.hasNext())if(!Set.of("topicQuery","topicId","goal","days","dailyMinutes","startDate","videoIds","requiredConceptIds").contains(names.next()))return rejected("INVALID_TOOL_ARGUMENTS");
@@ -90,21 +92,32 @@ public class HistorySearchTool {
             return retrieve(SEGMENTS_NAME.equals(request.name()), text(arguments, "query"), text(arguments, "fromDate"), text(arguments, "toDate"), text(arguments, "category"), text(arguments, "author"), text(arguments, "keyword"));
         } catch (Exception malformed) { return rejected("INVALID_TOOL_ARGUMENTS"); }
     }
-    @Tool("只读查询当前登录用户已有周/月/年成长报告。period必须为WEEK/MONTH/YEAR，date是用户指定周期内任一天，省略按北京时间今天。不会创建、重建、取消报告或调用第二个模型。只有CURRENT的data是刚核对的真实保留记录统计；未创建/未完成/过期/损坏时不能猜数字。复习和自报实践不是观看时长或掌握度，重复资源提交不是语义知识重复率。保留分母、口径、provisional和核对时间；不根据单周期推断兴趣变化或个人能力。没有视频citation，不把报告ID当成资料ID。")
+    @Tool("只读查询当前登录用户已有周/月/年成长报告。period必须为WEEK/MONTH/YEAR，date是用户指定周期内任一天，省略按北京时间今天。不会创建、重建、取消报告或调用第二个模型。只有CURRENT的data是刚核对的真实保留记录统计；未创建/未完成/过期/损坏时不能猜数字。复习和自报实践不是观看时长或掌握度，重复资源提交不是语义知识重复率。保留分母、口径、provisional和核对时间；不根据单周期推断兴趣变化或个人能力。没有视频citation，不把报告ID当成资料ID。用户明确要求解读或分析报告时structured=true，进入受约束JSON模式，由服务端渲染真实数字和建议；只查询数字或状态时省略。")
     public synchronized String getPeriodicReport(@P("WEEK周报、MONTH月报或YEAR年报，必须依据用户请求选择") String period,
-        @P(value="周期内日期YYYY-MM-DD，省略使用北京时间今天；不猜测用户未指定的历史日期",required=false) String date) {
+        @P(value="周期内日期YYYY-MM-DD，省略使用北京时间今天；不猜测用户未指定的历史日期",required=false) String date,
+        @P(value="用户明确要求解读/分析时为true；默认false只读取事实。true时最终响应必须遵循返回的结构化契约",required=false) boolean structured) {
         if(++calls>3)return error("TOOL_LIMIT_REACHED");
         if(period==null || !Set.of("WEEK","MONTH","YEAR").contains(period) || date!=null && (!date.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}") || !validReportDate(date)))return error("INVALID_TOOL_ARGUMENTS");
         try {
             if(reports==null)return error("TOOL_UNAVAILABLE");
             var observed=reports.read(owner,period,date);var proof=observed.proof();
-            String encoded=json.writeValueAsString(observed.view());
+            Object result=structured && proof!=null?Map.of("report",observed.view(),"interpretationContract",new com.fragpicker.learning.report.ReportInterpretation(json).catalog(observed.view())):observed.view();
+            String encoded=json.writeValueAsString(result);
             if(encoded.length()>16384)return error("TOOL_RESULT_TOO_LARGE");
             if(proof!=null){var old=reportProofs.putIfAbsent(proof.reportId(),proof);if(old!=null && !old.equals(proof)){reportAmbiguous=true;return error("REPORT_EVIDENCE_CHANGED");}}
+            if(structured && proof!=null)structuredReports.putIfAbsent(proof.reportId(),observed.view());
             return encoded;
         } catch(ApiException known){return error(known.code());}
         catch(IllegalArgumentException invalid){return error("INVALID_TOOL_ARGUMENTS");}
         catch(Exception unavailable){return error("TOOL_UNAVAILABLE");}
+    }
+    public synchronized String getPeriodicReport(String period,String date){return getPeriodicReport(period,date,false);}
+    /** Not exported as tools. Structured output never passes model-authored prose/numbers into the final answer. */
+    public synchronized String structuredReportInstructions(){return structuredReports.isEmpty()?null:new com.fragpicker.learning.report.ReportInterpretation(json).instructions(structuredReports.values());}
+    public synchronized String finalizeAnswer(String answer){
+        if(structuredReports.isEmpty())return answer;
+        try{return new com.fragpicker.learning.report.ReportInterpretation(json).parse(answer,structuredReports.values()).markdown();}
+        catch(RuntimeException invalid){throw new ApiException(org.springframework.http.HttpStatus.BAD_GATEWAY,"CHAT_REPORT_ANALYSIS_INVALID","报告解读未通过结构化校验，未发布分析结果");}
     }
     private boolean validReportDate(String date){try{LocalDate.parse(date);return true;}catch(java.time.DateTimeException invalid){return false;}}
     /** Finalization fence only; not a model tool and not a semantic verifier of arbitrary prose. */
