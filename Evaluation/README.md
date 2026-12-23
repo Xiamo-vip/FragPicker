@@ -100,4 +100,54 @@ python Evaluation/retrieval_eval.py --dataset .fragpicker-runtime/eval/dataset.j
 
 另用上一模块保存的一条真实转写参考和已选中的来源卡片做一题 SMOKE 格式转换贯通；该快照不保留完整候选序列，因此不是实际排序重放。标注来自转写而非独立人工，没有重新调用模型、没有测量延迟，不用于召回率结论，也不冒充独立集或挑战目标达成。
 
-下一步仍须实现并核对真实 API 采集、登记各方法的实际路径、完成 100 视频/200 问题人工标注和冻结分区，再做独立测试及消融。现有 `/search/segments?mode=BASELINE` 不等于纯向量消融（包含现有排序/字面信号），HYBRID 也不能自行冒充“混合加重排序”或“多模态”五路实验。这个计分器没有创建这些算法或自动生成最终实验报告。
+本目录现已提供下述真实 API 采集；下一步仍须完成 100 视频/200 问题人工标注和冻结分区，再做独立测试及消融。现有 `/search/segments?mode=BASELINE` 不等于纯向量消融（包含现有排序/字面信号），HYBRID 也不能自行冒充“混合加重排序”或“多模态”五路实验。这个计分器没有创建这些算法或自动生成最终实验报告。
+
+## Real search capture (read-only)
+
+`capture_retrieval.py` logs into an **existing dedicated acceptance account**,
+checks `/users/me` and `/sync/identity` against the dataset scope, and invokes
+only the selected search API. It never registers, ingests videos, invokes chat,
+or submits media/AI jobs. Use a local isolated database, not production data.
+
+```powershell
+python Evaluation/capture_retrieval.py --dataset .fragpicker-runtime/dataset.json --credentials .fragpicker-runtime/account-private.json --base-url https://acceptance.example.com --output-dir .fragpicker-runtime/search-hybrid-new --mode HYBRID --split TEST
+python Evaluation/retrieval_eval.py --dataset .fragpicker-runtime/dataset.json --run .fragpicker-runtime/search-hybrid-new/run.json --output .fragpicker-runtime/search-hybrid-report-new.json
+```
+
+Credential JSON contains exactly `username` and `password`; never commit it.
+For literal loopback HTTP only, explicitly add `--allow-loopback-http`.
+Redirects and system proxies are disabled; normal TLS certificate checks remain.
+Outputs must be inside the ignored repository `.fragpicker-runtime/` directory.
+
+Modes `BASELINE`, `HYBRID`, `UNIFIED` map to the existing APIs; BASELINE is
+**not** a pure BGE ablation. Fixed `limit=5`, `perVideo=3`; all returned
+candidates remain in response order (potentially 15 segments across 5 videos).
+Only IDs, time spans and source kinds are retained, not private text or signed
+media URLs. UNIFIED records its primary matches, not all secondary evidence.
+Any unavailable UNIFIED channel makes that request ERROR; the observed order
+remains in its separate ledger, but does not receive a successful score.
+Filters are deliberately rejected, not silently ignored. Queries exceeding the
+API's 256-codepoint limit or containing controls are rejected, never truncated.
+
+The manifest pins dataset and source-code hashes, account/instance scope,
+method and split. Request-intent files precede network calls; immutable result
+files contain actual monotonic elapsed time including response parsing and
+failed requests. Empty retrieval is **not** a model abstention. No warmup
+requests or automatic retries occur. Context contains only known serial
+concurrency; server hardware, model warmup and index versions remain unknown.
+
+Existing run directories are never resumed or overwritten, including crashed
+runs. Inspect the ledger before deliberately creating a new run directory;
+in-flight requests have unknown results and no `run.json` is published.
+This exclusive directory creation also prevents two collectors sharing a run.
+HTTP failures stay in the denominator; auth loss, invalid payloads, scope drift,
+out-of-corpus hits or changed content prevent final publication. A logout is
+attempted and recorded even on failure. Exit 0 means capture completed without
+request errors, **not** quality targets passed; exit 2 means complete with
+request errors, exit 1 means invalid/incomplete capture.
+
+Before/after fingerprints cover the content API projection only, **not** a full
+transcript/OCR/Lucene snapshot or a proof of corpus/index immutability. A formal
+experiment must separately freeze and audit those resources. A one-video smoke
+capture is not the planned 100-video/200-question evaluation, human annotation,
+five-way ablation, citation-support measurement or user experiment.
