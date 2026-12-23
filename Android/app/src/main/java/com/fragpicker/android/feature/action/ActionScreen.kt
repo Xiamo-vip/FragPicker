@@ -48,6 +48,7 @@ private fun actionFailure(e:Exception)=when{
     e is IllegalArgumentException->"请检查标题、结果和日期（YYYY-MM-DD），完成任务前需填写实践结果。"
     else->failureMessage(e)
 }
+internal fun actionOrigin(origin:String)=when(origin){"USER_REVIEWED_MODEL"->"创建时采纳了模型草案；后续编辑不代表仍有语义支持。";"USER_REVIEWED_LOCAL"->"创建时采纳了本地规则候选；后续编辑不代表仍有语义支持。";else->"用户手动创建；未自动判断语义支持。"}
 private fun actionOperation(p:ActionPending)=when(p.kind){"CREATE"->"创建手动任务";"APPROVE"->"采纳本地候选";"EDIT"->"保存任务与结果";"STATUS"->if(p.body().getBoolean("completed"))"标记实践完成" else "重新打开任务";"SOURCE"->"重新确认来源";else->"删除任务"}
 private fun dueDate(raw:String)=raw.trim().takeIf{it.isNotEmpty()}?.let{LocalDate.parse(it).also{d->require(d.year in 1000..9999)}}
 
@@ -135,7 +136,7 @@ internal fun ActionScreen(client:ActionClient,journal:ActionJournal,initialSegme
                 if(source==null && !busy)item{Text("请重新选择来源；重建页面不会自动沿用未核对的草案。",Modifier.testTag("actions_reload_source"));Button(onClick={segment?.let{newSource(it)}},enabled=writable && segment!=null){Text("重新读取来源")}}
             }
             detail?.let{d->val t=d.task
-                item{Text(t.title,style=MaterialTheme.typography.titleLarge,modifier=Modifier.testTag("actions_title"));Text("${if(t.status=="COMPLETED")"已完成（自报）" else "待实践"} · 版本 ${t.revision}",Modifier.testTag("actions_status"));Text(if(t.origin=="USER_REVIEWED_LOCAL")"创建时采纳了本地规则候选；后续编辑不代表仍有语义支持。" else "用户手动创建；未自动判断语义支持。")}
+                item{Text(t.title,style=MaterialTheme.typography.titleLarge,modifier=Modifier.testTag("actions_title"));Text("${if(t.status=="COMPLETED")"已完成（自报）" else "待实践"} · 版本 ${t.revision}",Modifier.testTag("actions_status"));Text(actionOrigin(t.origin))}
                 if(d.source!=null)item{ActionSourceBody(d.source,play)}else item{Text("来源已变化，旧原文不展示，暂停完成／重新打开。可编辑自己的任务，或核对最新来源后重新确认。",Modifier.testTag("actions_stale"))}
                 item{ActionFields(title,{title=it},description,{description=it},due,{due=it},result,{result=it},writable)}
                 item{Button(onClick={focus.clearFocus();operate{confirming=ActionPending.edit(d,title,description,dueDate(due),result)}},enabled=writable,modifier=Modifier.testTag("actions_edit")){Text("保存任务与结果笔记")}}

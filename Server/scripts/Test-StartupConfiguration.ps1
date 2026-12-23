@@ -137,7 +137,7 @@ try {
     foreach ($name in @('DB_URL','DB_USERNAME','DB_PASSWORD','JWT_SIGNING_KEY')) { $local[$name] = $base[$name] }
     foreach ($name in $flags) { $local[$name] = 'false' }
     $optional = @('VISUAL_CLIENT_ENABLED','VISUAL_WORKER_ENABLED','VISUAL_SEMANTIC_ENABLED','CONCEPTS_EXTRACT_WITH_ENRICHMENT',
-        'CLAIMS_EXTRACT_WITH_ENRICHMENT','CLAIMS_COMPARE_WITH_ENRICHMENT','CLAIMS_MANUAL_COMPARE_ENABLED','REVIEW_GENERATION_ENABLED','FEYNMAN_GENERATION_ENABLED')
+        'CLAIMS_EXTRACT_WITH_ENRICHMENT','CLAIMS_COMPARE_WITH_ENRICHMENT','CLAIMS_MANUAL_COMPARE_ENABLED','REVIEW_GENERATION_ENABLED','FEYNMAN_GENERATION_ENABLED','ACTION_AI_ENABLED')
     $values = $local.Clone(); foreach ($name in $optional) { $values[$name] = 'false' }
     $values['VISUAL_INDEX_REFRESH_ENABLED'] = 'true'; $values['VISUAL_OCR_ENABLED'] = 'true'; $values['CONCEPTS_ON_FIRST_INDEX'] = 'true'
     $values['AI_USAGE_CURRENCY'] = 'CNY'; $values['AI_USAGE_INPUT_PER_MILLION'] = ''; $values['AI_USAGE_OUTPUT_PER_MILLION'] = ''
@@ -202,7 +202,16 @@ try {
     $values = $local.Clone(); $values['FEYNMAN_GENERATION_ENABLED'] = 'yes'
     Expect-Rejection (Write-Fixture $values) 'Expected true or false: FEYNMAN_GENERATION_ENABLED'; Assert-EnvironmentRestored
     Write-Output 'PASS Feynman generation invalid boolean rejected'
-    Write-Output '26 startup configuration checks passed; no database/cloud connectivity attempted.'
+    $values = $local.Clone(); $values['ACTION_AI_ENABLED'] = 'true'
+    Expect-Rejection (Write-Fixture $values) 'ACTION_AI_ENABLED requires AI_CHAT_ENABLED=true'; Assert-EnvironmentRestored
+    Write-Output 'PASS action generation requires explicitly enabled chat provider'
+    $values = $base.Clone(); $values['ACTION_AI_ENABLED'] = 'true'; $values['ACTION_AI_POLL_DELAY'] = '10s'
+    Check-Configuration (Write-Fixture $values); Assert-EnvironmentRestored
+    Write-Output 'PASS explicit action generation environment variables accepted'
+    $values = $local.Clone(); $values['ACTION_AI_ENABLED'] = 'yes'
+    Expect-Rejection (Write-Fixture $values) 'Expected true or false: ACTION_AI_ENABLED'; Assert-EnvironmentRestored
+    Write-Output 'PASS action generation invalid boolean rejected'
+    Write-Output '29 startup configuration checks passed; no database/cloud connectivity attempted.'
 } finally {
     foreach ($name in $saved.Keys) {
         if ($null -eq $saved[$name]) { Remove-Item -LiteralPath "Env:$name" -ErrorAction SilentlyContinue }

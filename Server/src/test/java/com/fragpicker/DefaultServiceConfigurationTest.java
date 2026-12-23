@@ -48,6 +48,10 @@ class DefaultServiceConfigurationTest {
         assertThat(Binder.get(production(Map.of())).bind("fragpicker.feynman.generation",com.fragpicker.review.FeynmanGenerationSettings.class).get().enabled()).isFalse();
         assertThat(Binder.get(production(Map.of("FEYNMAN_GENERATION_ENABLED","true"))).bind("fragpicker.feynman.generation",com.fragpicker.review.FeynmanGenerationSettings.class).get().enabled()).isTrue();
     }
+    @Test void semanticActionsRequireTheirOwnExplicitFlag() throws IOException {
+        assertThat(Binder.get(production(Map.of())).bind("fragpicker.actions.ai",com.fragpicker.learning.action.ActionAiSettings.class).get().enabled()).isFalse();
+        assertThat(Binder.get(production(Map.of("ACTION_AI_ENABLED","true"))).bind("fragpicker.actions.ai",com.fragpicker.learning.action.ActionAiSettings.class).get().enabled()).isTrue();
+    }
     @Test void eachFlagCanBeDisabledWithoutChangingOtherDefaults() throws IOException {
         for(String disabled:SWITCHES.keySet()) {
             var environment=production(Map.of(disabled,"false"));

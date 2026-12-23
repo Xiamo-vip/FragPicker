@@ -35,8 +35,8 @@ internal data class PracticeTask(val id:Long,val video:Long,val segment:Long,val
     companion object{fun read(j:JSONObject):PracticeTask{
         val status=j.getString("status");require(status in setOf("OPEN","COMPLETED"));val completed=if(j.isNull("completedAt"))null else Instant.parse(j.getString("completedAt"));require((status=="COMPLETED")== (completed!=null))
         val created=Instant.parse(j.getString("createdAt"));require(Instant.parse(j.getString("updatedAt"))>=created)
-        val origin=j.getString("origin");require(origin in setOf("USER_CREATED","USER_REVIEWED_LOCAL"))
-        if(origin=="USER_REVIEWED_LOCAL"){require(j.getString("suggestionVersion")==LOCAL_ACTION_VERSION);require(j.n("suggestionIndex",0)<=4);j.h("suggestionFingerprint")}else require(listOf("suggestionVersion","suggestionIndex","suggestionFingerprint").all{j.isNull(it)})
+        val origin=j.getString("origin");require(origin in setOf("USER_CREATED","USER_REVIEWED_LOCAL","USER_REVIEWED_MODEL"))
+        if(origin!="USER_CREATED"){require(j.getString("suggestionVersion")==if(origin=="USER_REVIEWED_MODEL")"ACTION_MODEL_DRAFTS_V1" else LOCAL_ACTION_VERSION);require(j.n("suggestionIndex",0)<=4);j.h("suggestionFingerprint")}else require(listOf("suggestionVersion","suggestionIndex","suggestionFingerprint").all{j.isNull(it)})
         val due=if(j.isNull("dueDate"))null else day(j.getString("dueDate"));val overdue=j.b("overdue");require(!overdue || status=="OPEN" && due!=null)
         val result=j.t("resultNote",2000);if(status=="COMPLETED")topicText(result,2000,true)
         return PracticeTask(j.n("id"),j.n("fragmentId"),j.n("segmentId"),j.n("sourceRevision"),j.t("title",200,true),j.t("description",2000),due,status,result,origin,j.n("revision"),overdue)

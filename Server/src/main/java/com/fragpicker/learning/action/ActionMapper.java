@@ -50,6 +50,19 @@ public interface ActionMapper {
     void insertFromSuggestion(@Param("owner")long owner,@Param("key")String key,@Param("hash")String hash,@Param("source")ActionSourceService.Preview source,
         @Param("title")String title,@Param("description")String description,@Param("due")LocalDate due,@Param("version")String version,
         @Param("candidate")ActionSuggestions.Candidate candidate,@Param("now")LocalDateTime now);
+    @Insert("""
+        INSERT INTO action_items(user_id,fragment_id,segment_id,request_key,request_hash,source_fingerprint,source_revision,
+            title,description,due_date,status,result_note,origin,suggestion_version,suggestion_index,suggestion_fingerprint,created_at,updated_at)
+        VALUES(#{owner},#{source.fragmentId},#{source.segmentId},#{key},#{hash},#{source.inputFingerprint},#{source.segmentRevision},
+            #{title},#{description},#{due},'OPEN','','USER_REVIEWED_MODEL',#{version},#{index},#{candidate},#{now},#{now})
+        """)
+    void insertModelAction(@Param("owner")long owner,@Param("key")String key,@Param("hash")String hash,@Param("source")ActionSourceService.Preview source,
+        @Param("title")String title,@Param("description")String description,@Param("due")LocalDate due,@Param("version")String version,
+        @Param("index")int index,@Param("candidate")String candidate,@Param("now")LocalDateTime now);
+    @Insert("INSERT INTO action_model_origins(action_id,user_id,segment_id,fragment_id,job_id,job_revision,candidate_index,candidate_fingerprint,created_at) VALUES(#{action},#{owner},#{source.segmentId},#{source.fragmentId},#{job},#{revision},#{index},#{candidate},#{now})")
+    void insertModelOrigin(@Param("owner")long owner,@Param("action")long action,@Param("source")ActionSourceService.Preview source,@Param("job")long job,@Param("revision")long revision,@Param("index")int index,@Param("candidate")String candidate,@Param("now")LocalDateTime now);
+    @Delete("DELETE FROM action_model_origins WHERE user_id=#{owner} AND action_id=#{id}")
+    void clearModelOrigin(@Param("owner")long owner,@Param("id")long id);
     @Update("UPDATE action_items SET title=#{title},description=#{description},due_date=#{due},result_note=#{note},revision=revision+1,updated_at=#{now} WHERE user_id=#{owner} AND id=#{id}")
     void updateText(@Param("owner")long owner,@Param("id")long id,@Param("title")String title,@Param("description")String description,@Param("due")LocalDate due,@Param("note")String note,@Param("now")LocalDateTime now);
     @Update("UPDATE action_items SET status=#{status},result_note=#{note},completed_at=#{completed},revision=revision+1,updated_at=#{now} WHERE user_id=#{owner} AND id=#{id}")

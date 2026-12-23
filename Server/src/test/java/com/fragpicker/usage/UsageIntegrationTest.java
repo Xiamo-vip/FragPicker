@@ -86,7 +86,7 @@ class UsageIntegrationTest {
         assertThat(entry.estimatedCost()).isEqualByComparingTo("0.00012000");assertThat(entry.elapsedMs()).isNotNegative();assertThat(entry.inputBytes()).isPositive();
         assertThat(JSON.readTree(LAST_REQUEST.get()).path("max_tokens").asInt()).isEqualTo(128);assertThat(CALLS.get()).isEqualTo(1);
         assertThat(json.writeValueAsString(entry)).doesNotContain("secret-note","source-private","fixture-only-key","Authorization");
-        var summary=ledger.summary(owner,null,null);assertThat(summary.coveredPurposes()).containsExactly("ENRICHMENT","DIGEST","CHAT","CLAIM_COMPARE","REVIEW_GENERATE","FEYNMAN_FEEDBACK");assertThat(summary.newRequestsOnly()).isTrue();
+        var summary=ledger.summary(owner,null,null);assertThat(summary.coveredPurposes()).containsExactly("ENRICHMENT","DIGEST","CHAT","CLAIM_COMPARE","REVIEW_GENERATE","FEYNMAN_FEEDBACK","ACTION_GENERATE");assertThat(summary.newRequestsOnly()).isTrue();
         assertThat(summary.days().getFirst().reportedInputTokens()).isEqualTo(100);assertThat(summary.days().getFirst().knownEstimatedCost()).isEqualByComparingTo("0.00012000");
     }
     @Test void dailyCallLimitIsAtomicAcrossConcurrentActualGatewayRequests()throws Exception{

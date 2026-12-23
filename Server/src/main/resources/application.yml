@@ -37,6 +37,10 @@ management:
         enabled: true
 
 fragpicker:
+  actions:
+    ai:
+      enabled: ${ACTION_AI_ENABLED:false}
+      poll-delay: ${ACTION_AI_POLL_DELAY:10s}
   review:
     generation:
       enabled: ${REVIEW_GENERATION_ENABLED:false}

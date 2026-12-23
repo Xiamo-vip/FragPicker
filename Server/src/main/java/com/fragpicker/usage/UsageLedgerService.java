@@ -16,7 +16,7 @@ import org.springframework.transaction.annotation.*;
 @Profile("database")
 @Transactional(propagation=Propagation.REQUIRES_NEW,isolation=Isolation.READ_COMMITTED,timeout=10)
 public class UsageLedgerService {
-    public static final List<String> COVERED=List.of("ENRICHMENT","DIGEST","CHAT","CLAIM_COMPARE","REVIEW_GENERATE","FEYNMAN_FEEDBACK");
+    public static final List<String> COVERED=List.of("ENRICHMENT","DIGEST","CHAT","CLAIM_COMPARE","REVIEW_GENERATE","FEYNMAN_FEEDBACK","ACTION_GENERATE");
     private final com.fragpicker.knowledge.claim.compare.ComparisonJobMapper comparisons;
     private com.fragpicker.review.ReviewGenerationMapper reviews;
     private org.springframework.beans.factory.ObjectProvider<com.fragpicker.review.ReviewDraftPreviewService> reviewPreviews;
@@ -26,6 +26,11 @@ public class UsageLedgerService {
     private org.springframework.beans.factory.ObjectProvider<com.fragpicker.review.FeynmanGenerationQueue> feynmanInputs;
     @org.springframework.beans.factory.annotation.Autowired
     public void feynmanSupport(com.fragpicker.review.FeynmanGenerationMapper jobs,org.springframework.beans.factory.ObjectProvider<com.fragpicker.review.FeynmanGenerationQueue> inputs){this.feynmans=jobs;this.feynmanInputs=inputs;}
+    private com.fragpicker.learning.action.ActionAiMapper actionJobs;
+    private org.springframework.beans.factory.ObjectProvider<com.fragpicker.learning.action.ActionAiQueue> actionInputs;
+    private org.springframework.beans.factory.ObjectProvider<com.fragpicker.learning.action.ActionAiSettings> actionSettings;
+    @org.springframework.beans.factory.annotation.Autowired
+    public void actionSupport(com.fragpicker.learning.action.ActionAiMapper jobs,org.springframework.beans.factory.ObjectProvider<com.fragpicker.learning.action.ActionAiQueue> inputs,org.springframework.beans.factory.ObjectProvider<com.fragpicker.learning.action.ActionAiSettings> settings){this.actionJobs=jobs;this.actionInputs=inputs;this.actionSettings=settings;}
     public record Change(Long expectedRevision,boolean enabled,Integer dailyCallLimit,BigDecimal dailyCostLimit,String pricingFingerprint,boolean acknowledgeOverrun) {}
     public record Policy(boolean enabled,int dailyCallLimit,BigDecimal dailyCostLimit,String currency,String pricingFingerprint,boolean blocked,long revision) {}
     public record BudgetView(Policy policy,UsageProperties.Quote currentQuote,LocalDate businessDate,UsageMapper.Totals today,List<String> coveredPurposes) {}
@@ -71,7 +76,7 @@ public class UsageLedgerService {
             if(totals.currencies()>0 && (totals.currencies()!=1 || !q.currency().equals(totals.currency())))throw fail(HttpStatus.CONFLICT,"MODEL_USAGE_CURRENCY_CHANGED");
         }
         if(data.updateBudget(owner,input.enabled(),input.dailyCallLimit(),input.dailyCostLimit(),q.currency(),q.fingerprint(),now())!=1)throw new IllegalStateException("Budget update lost");
-        data.wake(owner,now());data.wakeDigests(owner,now());if(comparisons!=null)comparisons.wake(owner,now());if(reviews!=null)reviews.wake(owner,now());if(feynmans!=null)feynmans.wake(owner,now());return budget(owner);
+        data.wake(owner,now());data.wakeDigests(owner,now());if(comparisons!=null)comparisons.wake(owner,now());if(reviews!=null)reviews.wake(owner,now());if(feynmans!=null)feynmans.wake(owner,now());if(actionJobs!=null)actionJobs.wake(owner,now());return budget(owner);
     }
     public UsageMapper.Entry admit(long owner,long video,String key,long inputBytes){
         return admit(owner,video,key,inputBytes,null);
@@ -112,12 +117,30 @@ public class UsageLedgerService {
         if(lease==null || feynmans==null || feynmanInputs==null || pricing==null)throw new IllegalArgumentException("Missing Feynman admission scope");
         return admitManaged(lease.owner(),null,UUID.randomUUID().toString(),inputBytes,null,null,null,null,null,null,pricing,null,lease);
     }
+    public UsageMapper.Entry admitActionAi(com.fragpicker.learning.action.ActionAiQueue.Lease lease,String pricing,long inputBytes){
+        if(lease==null || actionJobs==null || actionInputs==null || actionSettings==null || pricing==null)throw new IllegalArgumentException("Missing action admission scope");
+        return admitManaged(lease.owner(),null,UUID.randomUUID().toString(),inputBytes,null,null,null,null,null,null,pricing,null,null,lease);
+    }
     private UsageMapper.Entry admitManaged(long owner,Long video,String key,long inputBytes,com.fragpicker.knowledge.EnrichmentLease lease,
         com.fragpicker.digest.DigestLease digest,String hash,com.fragpicker.chat.persistence.StoredChatTurn turn,Integer round,
         com.fragpicker.knowledge.claim.compare.CompareLease comparison,String pricing,com.fragpicker.review.ReviewGenerationQueue.Lease review,
         com.fragpicker.review.FeynmanGenerationQueue.Lease feynman){
+        return admitManaged(owner,video,key,inputBytes,lease,digest,hash,turn,round,comparison,pricing,review,feynman,null);
+    }
+    private UsageMapper.Entry admitManaged(long owner,Long video,String key,long inputBytes,com.fragpicker.knowledge.EnrichmentLease lease,
+        com.fragpicker.digest.DigestLease digest,String hash,com.fragpicker.chat.persistence.StoredChatTurn turn,Integer round,
+        com.fragpicker.knowledge.claim.compare.CompareLease comparison,String pricing,com.fragpicker.review.ReviewGenerationQueue.Lease review,
+        com.fragpicker.review.FeynmanGenerationQueue.Lease feynman,com.fragpicker.learning.action.ActionAiQueue.Lease action){
         owner(owner);var q=properties.quote(chat);var b=ensure(owner,q);var instant=clock.instant();
         Long reviewVideo=null;
+        if(action!=null){
+            var row=actionJobs.lock(owner,action.id());
+            if(row==null || !row.state().equals("RUNNING") || !row.callState().equals("NOT_STARTED") || !Objects.equals(row.leaseToken(),action.token()) || row.leaseExpiresAt()==null || !row.leaseExpiresAt().isAfter(actionJobs.now()))throw new UsageAdmissionFailure("AI_BUDGET_LEASE_CHANGED",now().plusHours(1));
+            if(!actionSettings.getObject().enabled() || !q.providerEnabled())throw new UsageAdmissionFailure("AI_ACTION_PROVIDER_DISABLED",now().plusHours(1));
+            if(!q.fingerprint().equals(pricing) || !row.pricingHash().equals(pricing))throw new UsageAdmissionFailure("AI_BUDGET_PRICING_CHANGED",now().plusHours(1));
+            try{actionInputs.getObject().confirmedInput(row);}catch(ApiException e){throw new UsageAdmissionFailure("AI_ACTION_SOURCE_CHANGED",now().plusHours(1));}
+            reviewVideo=row.fragmentId();
+        }
         if(feynman!=null){
             var row=feynmans.lock(owner,feynman.id());
             if(row==null || !row.state().equals("RUNNING") || !row.callState().equals("NOT_STARTED") || !Objects.equals(row.leaseToken(),feynman.token()) || row.leaseExpiresAt()==null || !row.leaseExpiresAt().isAfter(feynmans.now()))throw new UsageAdmissionFailure("AI_BUDGET_LEASE_CHANGED",now().plusHours(1));
@@ -162,15 +185,17 @@ public class UsageLedgerService {
                 if(totals.committed().add(q.perRequestReserve()).compareTo(b.dailyCostLimit())>0)throw new UsageAdmissionFailure("AI_BUDGET_COST_LIMIT",nextDay(instant));
             }
         }
-        data.start(owner,feynman!=null || review!=null?reviewVideo:video,digest==null?null:digest.id(),turn==null?null:turn.id(),round,feynman!=null?"FEYNMAN_FEEDBACK":review!=null?"REVIEW_GENERATE":comparison!=null?"CLAIM_COMPARE":turn!=null?"CHAT":digest==null?"ENRICHMENT":"DIGEST",key,q,dayOf(instant),inputBytes,now());
+        data.start(owner,action!=null || feynman!=null || review!=null?reviewVideo:video,digest==null?null:digest.id(),turn==null?null:turn.id(),round,action!=null?"ACTION_GENERATE":feynman!=null?"FEYNMAN_FEEDBACK":review!=null?"REVIEW_GENERATE":comparison!=null?"CLAIM_COMPARE":turn!=null?"CHAT":digest==null?"ENRICHMENT":"DIGEST",key,q,dayOf(instant),inputBytes,now());
         long id=data.inserted();
         // Reservation and unconfirmed-call fence commit together before external I/O.
         if(digest!=null && data.beginDigest(digest,hash)!=1)throw new IllegalStateException("Digest admission fence lost");
         if(comparison!=null && comparisons.admitted(comparison,id,q.model())!=1)throw new IllegalStateException("Comparison admission fence lost");
         if(review!=null && reviews.admitted(review,id,q.model())!=1)throw new IllegalStateException("Review admission fence lost");
         if(feynman!=null && feynmans.admitted(feynman,id,q.model())!=1)throw new IllegalStateException("Feynman admission fence lost");
+        if(action!=null && actionJobs.admitted(action,id,q.model())!=1)throw new IllegalStateException("Action admission fence lost");
         return data.get(owner,id);
     }
+    public void finishActionAi(long owner,long id,Long input,Long output,long elapsed,String reason){finishEntry(owner,id,input,output,elapsed,reason,"ACTION_GENERATE");}
     public void finishReview(long owner,long id,Long input,Long output,long elapsed,String reason){finishEntry(owner,id,input,output,elapsed,reason,"REVIEW_GENERATE");}
     public void finishFeynman(long owner,long id,Long input,Long output,long elapsed,String reason){finishEntry(owner,id,input,output,elapsed,reason,"FEYNMAN_FEEDBACK");}
     public void finish(long owner,long id,Long input,Long output,long elapsed,String reason){
@@ -190,7 +215,7 @@ public class UsageLedgerService {
         String state=!complete?"UNKNOWN":input>entry.inputCap() || output>entry.outputCap()?"OVERRUN":"REPORTED";
         BigDecimal cost=complete && entry.inputRate()!=null?UsageProperties.cost(input,output,entry.inputRate(),entry.outputRate()):null;
         if(!complete){input=null;output=null;}
-        String why=state.equals("OVERRUN")?"TOKEN_BOUND_EXCEEDED":entry.state().equals("UNKNOWN")?(entry.purpose().equals("FEYNMAN_FEEDBACK")?"LATE_FEYNMAN_USAGE":entry.purpose().equals("REVIEW_GENERATE")?"LATE_REVIEW_USAGE":entry.purpose().equals("CLAIM_COMPARE")?"LATE_COMPARISON_USAGE":"LATE_STREAM_USAGE"):reason;
+        String why=state.equals("OVERRUN")?"TOKEN_BOUND_EXCEEDED":entry.state().equals("UNKNOWN")?(entry.purpose().equals("ACTION_GENERATE")?"LATE_ACTION_USAGE":entry.purpose().equals("FEYNMAN_FEEDBACK")?"LATE_FEYNMAN_USAGE":entry.purpose().equals("REVIEW_GENERATE")?"LATE_REVIEW_USAGE":entry.purpose().equals("CLAIM_COMPARE")?"LATE_COMPARISON_USAGE":"LATE_STREAM_USAGE"):reason;
         if(why!=null && !why.matches("[A-Z_]{1,64}"))throw new IllegalArgumentException("Invalid usage reason");
         if(data.finish(owner,id,entry.state(),state,input,output,cost,elapsed,why,now())!=1)throw new IllegalStateException("Usage completion lost");
         if(state.equals("OVERRUN"))data.block(owner,now());

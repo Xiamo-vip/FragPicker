@@ -87,7 +87,7 @@ public class ActionService {
     public void delete(long owner,long id,Long expectedRevision){
         long revision=positive(expectedRevision);positive(id);lockOwner(owner);var row=data.lockAction(owner,id);if(row==null)throw missing();
         if(row.deletedAt()!=null){if(row.revision()!=revision && row.revision()-1!=revision)throw conflict("ACTION_CHANGED");return;}
-        version(row,revision);data.clearLearningEvents(owner,id);data.tombstone(owner,id,now());
+        version(row,revision);data.clearLearningEvents(owner,id);data.clearModelOrigin(owner,id);data.tombstone(owner,id,now());
     }
     @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ,timeout=15)
     public Page<Event> events(long owner,LocalDate from,LocalDate to,Long before,int limit){
