@@ -20,11 +20,13 @@ public class OfflineReviewReader {
     public record ReceiptPage(String version,Instant asOf,List<ReceiptItem> items){}
     public record CardState(long cardId,String availability,Long cardRevision,String evidenceStatus,ReviewScheduleService.Memory memory,String stateErrorCode){}
     public record Snapshot(String version,Instant asOf,List<CardState> cards){}
-    private final ReviewCardService cards;private final ReviewCardMapper cardData;private final FsrsEngine engine;private final ReviewScheduleMapper events;private final UserAccountMapper users;private final Clock clock;
-    public OfflineReviewReader(ReviewCardService cards,ReviewCardMapper cardData,FsrsEngine engine,ReviewScheduleMapper events,UserAccountMapper users,Clock clock){this.cards=cards;this.cardData=cardData;this.engine=engine;this.events=events;this.users=users;this.clock=clock;}
+    private final ReviewCardService cards;private final ReviewCardMapper cardData;private final FsrsEngine engine;private final ReviewScheduleMapper events;private final UserAccountMapper users;private final Clock clock;private final SyncIdentityService identity;
+    public OfflineReviewReader(ReviewCardService cards,ReviewCardMapper cardData,FsrsEngine engine,ReviewScheduleMapper events,UserAccountMapper users,Clock clock,SyncIdentityService identity){this.cards=cards;this.cardData=cardData;this.engine=engine;this.events=events;this.users=users;this.clock=clock;this.identity=identity;}
     @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
-    public Snapshot state(long owner,Cards input){
-        if(input==null)throw invalid();active(owner);Instant asOf=now();var result=new ArrayList<CardState>();
+    public Snapshot state(long owner,Cards input){return state(owner,input,null); }
+    @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
+    public Snapshot state(long owner,Cards input,String expectedInstance){
+        if(input==null)throw invalid();active(owner);identity.requireExpected(expectedInstance);Instant asOf=now();var result=new ArrayList<CardState>();
         for(long id:input.cardIds()){
             // Classify expected absence/version conflicts without catching exceptions from joined transactional beans:
             // an inner runtime exception would otherwise mark this entire read snapshot rollback-only.
@@ -39,8 +41,10 @@ public class OfflineReviewReader {
         return new Snapshot(VERSION,asOf,List.copyOf(result));
     }
     @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
-    public ReceiptPage receipts(long owner,Receipts input){
-        if(input==null)throw invalid();active(owner);Instant asOf=now();var rows=new ArrayList<ReceiptItem>();
+    public ReceiptPage receipts(long owner,Receipts input){return receipts(owner,input,null); }
+    @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
+    public ReceiptPage receipts(long owner,Receipts input,String expectedInstance){
+        if(input==null)throw invalid();active(owner);identity.requireExpected(expectedInstance);Instant asOf=now();var rows=new ArrayList<ReceiptItem>();
         for(String id:input.eventIds()){var e=events.event(owner,id);rows.add(new ReceiptItem(id,e==null?"UNKNOWN":"APPLIED",e==null?null:receipt(e)));}
         return new ReceiptPage(VERSION,asOf,List.copyOf(rows));
     }

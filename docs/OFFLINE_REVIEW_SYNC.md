@@ -112,3 +112,7 @@ $env:MAVEN_ARGS='-o -Dtest=OfflineReviewProtocolTest,OfflineReviewSyncIntegratio
 ## 专题知识快照
 
 参见 [专题离线知识包后端](OFFLINE_PACKAGES.md)。知识包中的调度状态是构建时快照；评分继续复用本协议的唯一事件账本。Room、WorkManager 和飞行模式闭环另行交付。
+
+## 数据库实例绑定
+
+V56 起新增可选 `X-FragPicker-Instance` 请求头和认证的 `/api/v1/sync/identity`，并在每条评分提交事务内核对逻辑数据库实例。原不带头的客户端保持兼容但没有此项保护；新客户端应持久保存下载来源实例，遇到 `SYNC_INSTANCE_CHANGED` 保留原事件而不是自动重绑。协议与迁移要求见 [实例绑定说明](SYNC_INSTANCE_IDENTITY.md)。

@@ -15,7 +15,7 @@ import static com.fragpicker.offline.OfflinePackageProtocol.*;
 
 @Service @Profile("database") @Transactional(isolation=Isolation.REPEATABLE_READ,noRollbackFor=ApiException.class)
 public class OfflinePackageJobs {
-    public record Meta(long id,long topicId,String version,String state,long revision,int attempts,int failures,String inputFingerprint,String manifestSha256,Integer manifestBytes,Long totalBytes,Integer resourceCount,Instant expiresAt,String errorCode,Instant createdAt,Instant updatedAt){}
+    public record Meta(long id,long topicId,String version,String state,long revision,int attempts,int failures,String inputFingerprint,String manifestSha256,Integer manifestBytes,Long totalBytes,Integer resourceCount,Instant expiresAt,String errorCode,Instant createdAt,Instant updatedAt,String serverInstanceId){}
     public record Mutation(Meta job,boolean reused){}
     public record Page(List<Meta> items,Long nextBefore){}
     public record Lease(long owner,long id,long revision,String token,Selection selection,String fingerprint){@Override public String toString(){return "OfflineLease[id="+id+"]";}}
@@ -23,12 +23,12 @@ public class OfflinePackageJobs {
     public record Delta(String version,long packageId,String manifestSha256,List<OfflinePackageCodec.Descriptor> download,List<OfflinePackageCodec.Descriptor> reuse,List<String> remove,long downloadBytes){}
     public record Change(long sequence,long packageId,long topicId,long revision,String state,Instant changedAt){}
     public record Changes(String version,long highWatermark,long through,long nextAfter,List<Change> items){}
-    private final OfflinePackageMapper data;private final UserAccountMapper users;private final OfflinePackageContent content;private final OfflinePackageCodec codec;private final ObjectMapper json;private final OfflinePackageSettings settings;private final Clock clock;
-    public OfflinePackageJobs(OfflinePackageMapper data,UserAccountMapper users,OfflinePackageContent content,OfflinePackageCodec codec,ObjectMapper json,OfflinePackageSettings settings,Clock clock){this.data=data;this.users=users;this.content=content;this.codec=codec;this.json=json;this.settings=settings;this.clock=clock;}
+    private final OfflinePackageMapper data;private final UserAccountMapper users;private final OfflinePackageContent content;private final OfflinePackageCodec codec;private final ObjectMapper json;private final OfflinePackageSettings settings;private final Clock clock;private final com.fragpicker.sync.SyncIdentityService identity;
+    public OfflinePackageJobs(OfflinePackageMapper data,UserAccountMapper users,OfflinePackageContent content,OfflinePackageCodec codec,ObjectMapper json,OfflinePackageSettings settings,Clock clock,com.fragpicker.sync.SyncIdentityService identity){this.data=data;this.users=users;this.content=content;this.codec=codec;this.json=json;this.settings=settings;this.clock=clock;this.identity=identity;}
     private LocalDateTime now(){return LocalDateTime.ofInstant(clock.instant().truncatedTo(ChronoUnit.MILLIS),ZoneOffset.UTC);}
     private void owner(long id,boolean lock){var u=id>0?(lock?users.lockById(id):users.selectById(id)):null;if(u==null || !Boolean.TRUE.equals(u.getEnabled()))throw error(HttpStatus.UNAUTHORIZED,"SESSION_INVALID");}
     private OfflinePackageMapper.Row required(long owner,long id,boolean lock){if(id<1)throw invalid();var r=lock?data.lock(owner,id):data.get(owner,id);if(r==null)throw error(HttpStatus.NOT_FOUND,"OFFLINE_PACKAGE_UNAVAILABLE");return r;}
-    private Meta meta(OfflinePackageMapper.Row r){return new Meta(r.id(),r.topicId(),r.version(),r.state(),r.revision(),r.attempts(),r.failures(),r.inputFingerprint(),r.manifestSha256(),r.manifestBytes(),r.totalBytes(),r.resourceCount(),instant(r.expiresAt()),r.errorCode(),instant(r.createdAt()),instant(r.updatedAt()));}
+    private Meta meta(OfflinePackageMapper.Row r){return new Meta(r.id(),r.topicId(),r.version(),r.state(),r.revision(),r.attempts(),r.failures(),r.inputFingerprint(),r.manifestSha256(),r.manifestBytes(),r.totalBytes(),r.resourceCount(),instant(r.expiresAt()),r.errorCode(),instant(r.createdAt()),instant(r.updatedAt()),identity.current());}
     private static Instant instant(LocalDateTime v){return v==null?null:v.toInstant(ZoneOffset.UTC);}
     public Mutation submit(long owner,Request request){
         if(request==null)throw invalid();owner(owner,true);String hash=ExportContent.digest(ExportContent.bytes(json.valueToTree(request),json));var prior=data.receipt(owner,request.requestKey());if(prior!=null){if(!hash.equals(prior.requestHash()))throw error(HttpStatus.CONFLICT,"OFFLINE_REQUEST_REUSED");return new Mutation(meta(prior),true);}
