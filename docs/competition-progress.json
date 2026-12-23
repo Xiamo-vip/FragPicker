@@ -1,7 +1,7 @@
 {
   "schema": "fragpicker-competition-progress/v1",
-  "basisCommit": "5893d1d8c3ac52c8df7bcdebb82681364daea81c",
-  "auditedAt": "2026-12-24T07:28:08+08:00",
+  "basisCommit": "dc9e0fc22ac316ff5131cb9036845095791d623e",
+  "auditedAt": "2026-12-24T07:43:47+08:00",
   "fullGoalComplete": false,
   "scope": "用户完整12阶段升级计划、跨模块约束、综合验收及参赛交付；核心优先，零碎功能可延期但不能算完成",
   "stateLabels": {
@@ -134,7 +134,7 @@
     },
     "MediaWorker/main.py": {
       "kind": "file",
-      "sha256": "1c934386716b975e5700bf46a23aadd56dff808732ba0897fb294268f37a2847"
+      "sha256": "ae469e200a4dda114a480afa5f58019d7cdbb6462cea1c3942caac11511cee57"
     },
     "MediaWorker/frames.py": {
       "kind": "file",
@@ -538,7 +538,7 @@
     },
     "Evaluation/test_progress_audit.py": {
       "kind": "file",
-      "sha256": "8f240227d2e039180464e7561c972e226444d6ebee4d9739147f8d57fd28ef58"
+      "sha256": "9bd2a1aa7429f288151bcd3cd098a360374dc9496eddc2d4950ceedcdfd58dc9"
     },
     "Android/app/src/main/java/com/fragpicker/android/feature/search/SearchSourceFilters.kt": {
       "kind": "file",
@@ -575,6 +575,26 @@
     "docs/MYSQL_TEST_FIXTURE_LIFECYCLE.md": {
       "kind": "file",
       "sha256": "e11a2565b35277540099e5c011c42abe1a1beffabfb70a18dbd52361e11202e9"
+    },
+    "MediaWorker/rerank.py": {
+      "kind": "file",
+      "sha256": "f79eddb8c401942b6b0ea531ba737684b9c124459202f56d695105ab95dde053"
+    },
+    "MediaWorker/test_rerank.py": {
+      "kind": "file",
+      "sha256": "c2a656fea0240266a365f7591a07e2a79ac5e09c806e6c493014a9c08bbd08cd"
+    },
+    "MediaWorker/scripts/Install-Reranker.py": {
+      "kind": "file",
+      "sha256": "b22df989541ee7d0edf0138433eb32448c83906258945453967954bbaad51a31"
+    },
+    "MediaWorker/scripts/Test-Reranker.py": {
+      "kind": "file",
+      "sha256": "d4fa97e7829bc0fcba6bbf3104c3483c4f18179c234242b02dd365f2a5cc2008"
+    },
+    "docs/LOCAL_RERANKER.md": {
+      "kind": "file",
+      "sha256": "73cc92be13aed74fb0e4fe47c5bbba3c470dfe1188b1085b944f370b112e9d79"
     }
   },
   "requirements": [
@@ -1804,7 +1824,7 @@
       "id": "04-02",
       "stage": "04",
       "title": "CPU本地重排序",
-      "state": "M",
+      "state": "P",
       "priority": "P0",
       "checks": [
         "融合后可独立评估的CPU候选重排序",
@@ -1813,10 +1833,16 @@
       "evidence": [
         "Server/src/main/java/com/fragpicker/knowledge/search/HybridIndex.java",
         "Server/src/main/java/com/fragpicker/knowledge/search/UnifiedSearchController.java",
-        "Server/src/main/java/com/fragpicker/knowledge/search/ImageSearchService.java"
+        "Server/src/main/java/com/fragpicker/knowledge/search/ImageSearchService.java",
+        "MediaWorker/main.py",
+        "MediaWorker/rerank.py",
+        "MediaWorker/test_rerank.py",
+        "MediaWorker/scripts/Install-Reranker.py",
+        "MediaWorker/scripts/Test-Reranker.py",
+        "docs/LOCAL_RERANKER.md"
       ],
-      "notes": "未找到融合后的独立重排序阶段；RRF本身不是再次重排序。交叉编码器可作为候选方案，不是用户已经锁定的实现。",
-      "acceptanceNeeded": "选择CPU方案并记录资源预算，与融合不重排做消融。",
+      "notes": "已交付固定摘要 INT8 BGE cross-encoder 内部 CPU 服务，真实本地六次中文样例、裁剪和期限恢复通过；尚未接入 Java 候选池，因此不代表混合检索已有重排或完成消融。",
+      "acceptanceNeeded": "接入融合后受限候选池与显式开关、Java 超时降级和所有权重验；独立评测与资源/P95对照。",
       "proofRefs": []
     },
     {

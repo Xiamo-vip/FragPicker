@@ -1,5 +1,6 @@
 """Internal media worker. Never accepts a remote URL or caller-supplied path."""
 import asyncio
+import json
 from base64 import b64encode
 from hmac import compare_digest
 import os
@@ -118,6 +119,44 @@ async def text_embedding(request: Request):
         result = await run_in_threadpool(encode_text, query)
     if result["status"] != "OK":
         raise HTTPException(503, "Semantic model unavailable")
+    return result
+
+
+@app.post("/internal/v1/rerank")
+async def rerank(request: Request):
+    authorize(request)
+    if request.headers.get("content-type", "").split(";")[0].strip().lower() != "application/json":
+        raise HTTPException(415, "Expected application/json")
+    if query_slot.locked():
+        raise HTTPException(429, "Query busy", headers={"Retry-After": "1"})
+    async with query_slot:
+        body = bytearray()
+        try:
+            async with asyncio.timeout(10):
+                async for part in request.stream():
+                    if len(body) + len(part) > 256 * 1024:
+                        raise HTTPException(413, "Request too large")
+                    body.extend(part)
+            payload = json.loads(body.decode("utf-8"))
+        except (UnicodeDecodeError, ValueError, RecursionError):
+            raise HTTPException(422, "Invalid JSON") from None
+        except TimeoutError:
+            raise HTTPException(408, "Upload timeout") from None
+        from rerank import MAX_DOCUMENTS, rank
+        if not isinstance(payload, dict) or set(payload) != {"query", "documents"}:
+            raise HTTPException(422, "Invalid request")
+        query, documents = payload["query"], payload["documents"]
+        if not isinstance(query, str) or not query.strip() or len(query) > 256 or not query.isprintable():
+            raise HTTPException(422, "Invalid query")
+        if not isinstance(documents, list) or not 1 <= len(documents) <= MAX_DOCUMENTS or any(
+                not isinstance(text, str) or not text.strip() or len(text) > 4096
+                or any(ord(char) < 32 and char not in "\n\r\t" for char in text) for text in documents):
+            raise HTTPException(422, "Invalid documents")
+        result = await run_in_threadpool(rank, query, documents)
+    if result["status"] == "BUSY":
+        raise HTTPException(429, "Query busy", headers={"Retry-After": "1"})
+    if result["status"] != "OK":
+        raise HTTPException(503, "Reranker unavailable")
     return result
 
 

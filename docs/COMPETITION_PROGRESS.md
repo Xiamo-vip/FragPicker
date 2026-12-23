@@ -1,6 +1,6 @@
 # 拾片 · 完整参赛计划进度与缺口审计
 
-代码基线：`5893d1d8c3ac52c8df7bcdebb82681364daea81c`；审计时间：2026-12-24T07:28:08+08:00。
+代码基线：`dc9e0fc22ac316ff5131cb9036845095791d623e`；审计时间：2026-12-24T07:43:47+08:00。
 
 **完整计划尚未完成。** 本表是需求清点，不是完成证明；不按文件数、代码行数或测试数量算完成率。
 
@@ -10,8 +10,8 @@
 |---|---:|---|
 | V | 7 | 限定范围已验证 |
 | C | 45 | 已有主体/线索，完整覆盖与验收待核对 |
-| P | 33 | 部分实现，存在明确缺口 |
-| M | 18 | 未找到对应实现，待补 |
+| P | 34 | 部分实现，存在明确缺口 |
+| M | 17 | 未找到对应实现，待补 |
 | E | 14 | 需真实数据/外部执行，尚未完成 |
 
 V 仅承认报告所述当前样例/环境，不把单视频、夹具、跳过或绿色检查扩展成全库质量、正式部署或用户学习效果。C 不保证该组全部子项已实现，只说明已找到主体/线索，仍需按检查点核定。P/M/E 均未达到该组最终要求。
@@ -33,7 +33,7 @@ V 仅承认报告所述当前样例/环境，不把单视频、夹具、跳过�
 | 01 品牌与工程基础 | 2 | 1 | 4 | 1 | 0 |
 | 02 精确到秒的搜索和播放 | 1 | 7 | 1 | 0 | 0 |
 | 03 多模态视频理解 | 1 | 3 | 1 | 2 | 1 |
-| 04 混合检索与可信 AI | 0 | 4 | 2 | 1 | 0 |
+| 04 混合检索与可信 AI | 0 | 4 | 3 | 0 | 0 |
 | 05 收藏意图与知识去重 | 0 | 2 | 2 | 0 | 1 |
 | 06 个人知识星图 | 0 | 2 | 4 | 0 | 0 |
 | 07 跨视频观点分析 | 0 | 2 | 1 | 0 | 1 |
@@ -117,7 +117,7 @@ V 仅承认报告所述当前样例/环境，不把单视频、夹具、跳过�
 | 编号/优先级 | 需求及检查点 | 状态、事实与下一验收 |
 |---|---|---|
 | 04-01 / P0 | **中文全文、语义、OCR和图文混合**<br>CJK全文；BGE；OCR；图文；意图；时间作者概念过滤；RRF融合 | **C** Lucene CJK/HNSW和跨通道融合存在；概念过滤等所有组合未核定。<br>待验收：多域语料与过滤/排序/召回消融。<br>定位：[HybridIndex.java](../Server/src/main/java/com/fragpicker/knowledge/search/HybridIndex.java)、[UnifiedSearchController.java](../Server/src/main/java/com/fragpicker/knowledge/search/UnifiedSearchController.java)、[ImageSearchService.java](../Server/src/main/java/com/fragpicker/knowledge/search/ImageSearchService.java)、[SearchService.java](../Server/src/main/java/com/fragpicker/knowledge/search/SearchService.java)、[SearchRequest.java](../Server/src/main/java/com/fragpicker/knowledge/search/SearchRequest.java)、[SearchScreen.kt](../Android/app/src/main/java/com/fragpicker/android/feature/search/SearchScreen.kt)、[SearchServiceTest.java](../Server/src/test/java/com/fragpicker/knowledge/search/SearchServiceTest.java) |
-| 04-02 / P0 | **CPU本地重排序**<br>融合后可独立评估的CPU候选重排序；与不重排基线对照的开关 | **M** 未找到融合后的独立重排序阶段；RRF本身不是再次重排序。交叉编码器可作为候选方案，不是用户已经锁定的实现。<br>待验收：选择CPU方案并记录资源预算，与融合不重排做消融。<br>定位：[HybridIndex.java](../Server/src/main/java/com/fragpicker/knowledge/search/HybridIndex.java)、[UnifiedSearchController.java](../Server/src/main/java/com/fragpicker/knowledge/search/UnifiedSearchController.java)、[ImageSearchService.java](../Server/src/main/java/com/fragpicker/knowledge/search/ImageSearchService.java) |
+| 04-02 / P0 | **CPU本地重排序**<br>融合后可独立评估的CPU候选重排序；与不重排基线对照的开关 | **P** 已交付固定摘要 INT8 BGE cross-encoder 内部 CPU 服务，真实本地六次中文样例、裁剪和期限恢复通过；尚未接入 Java 候选池，因此不代表混合检索已有重排或完成消融。<br>待验收：接入融合后受限候选池与显式开关、Java 超时降级和所有权重验；独立评测与资源/P95对照。<br>定位：[HybridIndex.java](../Server/src/main/java/com/fragpicker/knowledge/search/HybridIndex.java)、[UnifiedSearchController.java](../Server/src/main/java/com/fragpicker/knowledge/search/UnifiedSearchController.java)、[ImageSearchService.java](../Server/src/main/java/com/fragpicker/knowledge/search/ImageSearchService.java)、[main.py](../MediaWorker/main.py)、[rerank.py](../MediaWorker/rerank.py)、[test_rerank.py](../MediaWorker/test_rerank.py)、[Install-Reranker.py](../MediaWorker/scripts/Install-Reranker.py)、[Test-Reranker.py](../MediaWorker/scripts/Test-Reranker.py)、[LOCAL_RERANKER.md](../docs/LOCAL_RERANKER.md) |
 | 04-03 / P0 | **Lucene权威源和基线保留**<br>MySQL权威；Lucene可重建；全文/向量；保留MySQL向量扫描基线；不强制额外向量库 | **C** 单活跃内存索引代际可重建；正式规模/并发/P95未测。<br>待验收：注明规模冷暖机CPU内存并实际基准。<br>定位：[HybridIndex.java](../Server/src/main/java/com/fragpicker/knowledge/search/HybridIndex.java)、[UnifiedSearchController.java](../Server/src/main/java/com/fragpicker/knowledge/search/UnifiedSearchController.java)、[ImageSearchService.java](../Server/src/main/java/com/fragpicker/knowledge/search/ImageSearchService.java)、[UnicodeChunker.java](../Server/src/main/java/com/fragpicker/knowledge/index/UnicodeChunker.java)、[IndexStore.java](../Server/src/main/java/com/fragpicker/knowledge/index/IndexStore.java) |
 | 04-04 / P0 | **语义切块完整策略**<br>语句边界；转写停顿；章节；主题变化；画面变化；窗口兜底 | **P** 已有来源行/章节和来源内边界384窗口/重叠；未见将停顿、主题、画面变化统一为自适应边界的完整策略。<br>待验收：实现并对齐人工区间，不伪造细分时间。<br>定位：[UnicodeChunker.java](../Server/src/main/java/com/fragpicker/knowledge/index/UnicodeChunker.java)、[IndexStore.java](../Server/src/main/java/com/fragpicker/knowledge/index/IndexStore.java) |
 | 04-05 / P0 | **版本构建后切换不打断旧检索**<br>独立索引版本；构建成功切换；重建失败保留旧版；旧接口兼容 | **C** 有发布与快照逻辑，旧测试报告不是当前完整压力验收。<br>待验收：并发重建/读取/删除/失败的实际数据库测试。<br>定位：[UnicodeChunker.java](../Server/src/main/java/com/fragpicker/knowledge/index/UnicodeChunker.java)、[IndexStore.java](../Server/src/main/java/com/fragpicker/knowledge/index/IndexStore.java)、[backfill](../Server/src/main/java/com/fragpicker/knowledge/backfill)、[framebackfill](../Server/src/main/java/com/fragpicker/ingestion/framebackfill)、[backfill](../Android/app/src/main/java/com/fragpicker/android/feature/backfill)、[INDEX_BACKFILLS.md](../docs/INDEX_BACKFILLS.md)、[FRAME_EMBEDDING_BACKFILL.md](../docs/FRAME_EMBEDDING_BACKFILL.md) |
