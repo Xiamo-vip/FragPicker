@@ -48,7 +48,9 @@ object ChatEventDecoder {
 }
 
 class ChatStream(private val api: JsonApi) {
-    fun send(session: Long, key: String, message: String): Flow<ChatEvent> = callbackFlow {
+    fun send(session: Long, key: String, message: String): Flow<ChatEvent> = sendBody(session,key,JSONObject().put("message",message).toString())
+    internal fun sendReport(session:Long,key:String,message:String,report:JSONObject):Flow<ChatEvent> = sendBody(session,key,JSONObject().put("message",message).put("report",JSONObject(report.toString())).toString())
+    private fun sendBody(session:Long,key:String,payload:String): Flow<ChatEvent> = callbackFlow {
         val active = AtomicReference<HttpURLConnection?>()
         val worker = launch(Dispatchers.IO) {
             try {
@@ -60,7 +62,7 @@ class ChatStream(private val api: JsonApi) {
                         connection.setRequestProperty("Accept", "text/event-stream")
                         connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
                         connection.setRequestProperty("Idempotency-Key", key)
-                        connection.outputStream.use { it.write(JSONObject().put("message", message).toString().toByteArray(Charsets.UTF_8)) }
+                        connection.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
                         val status = connection.responseCode
                         if (status != 200) {
                             val bytes = connection.errorStream?.use { input ->

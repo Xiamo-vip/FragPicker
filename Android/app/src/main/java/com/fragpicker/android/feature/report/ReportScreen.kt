@@ -12,6 +12,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
@@ -24,7 +26,13 @@ import java.time.LocalDate
 @Composable
 internal fun ReportRoute(api:JsonApi,close:()->Unit,play:(VideoDestination)->Unit){
     val context=LocalContext.current.applicationContext
-    key(api.userId,api.baseUrl){val client=remember(api){ReportClient{m,p,b->api.request(m,p,b)}};val journal=remember{ReportStore(context,api.userId,api.baseUrl)};ReportScreen(client,journal,close,play)}
+    key(api.userId,api.baseUrl){
+        var analysis by rememberSaveable{mutableStateOf<Long?>(null)};var refresh by remember{mutableIntStateOf(0)}
+        val client=remember(api){ReportClient{m,p,b->api.request(m,p,b)}};val journal=remember{ReportStore(context,api.userId,api.baseUrl)}
+        ReportScreen(client,journal,close,play,{analysis=it},refresh)
+        val dismiss:()->Unit={analysis=null;refresh++}
+        analysis?.let{id->Dialog(onDismissRequest=dismiss,properties=DialogProperties(usePlatformDefaultWidth=false)){Surface(Modifier.fillMaxSize()){ReportAnalysisRoute(api,id,dismiss)}}}
+    }
 }
 private fun reportFailure(e:Exception)=when{
     e is AuthApiFailure && e.status==409->"报告版本或待处理队列已变化，请刷新核对。原请求保留，不自动改写版本或重发。"
@@ -35,7 +43,7 @@ private fun reportState(state:String)=when(state){"PENDING"->"排队中";"RUNNIN
 
 @OptIn(ExperimentalMaterial3Api::class,ExperimentalLayoutApi::class)
 @Composable
-internal fun ReportScreen(client:ReportClient,journal:ReportJournal,close:()->Unit,play:(VideoDestination)->Unit){
+internal fun ReportScreen(client:ReportClient,journal:ReportJournal,close:()->Unit,play:(VideoDestination)->Unit,onAnalysis:((Long)->Unit)?=null,refreshToken:Int=0){
     val scope=rememberCoroutineScope();val lifecycle=LocalLifecycleOwner.current.lifecycle;val focus=LocalFocusManager.current
     var kind by rememberSaveable{mutableStateOf("WEEK")};var date by rememberSaveable{mutableStateOf(LocalDate.now(REPORT_ZONE).toString())};var selected by rememberSaveable{mutableStateOf<Long?>(null)}
     var lookup by remember{mutableStateOf<ReportLookup?>(null)};var detail by remember{mutableStateOf<ReportDetail?>(null)};var rows by remember{mutableStateOf<List<ReportMeta>>(emptyList())};var before by remember{mutableStateOf<Long?>(null)}
@@ -62,6 +70,7 @@ internal fun ReportScreen(client:ReportClient,journal:ReportJournal,close:()->Un
         try{var polls=0;var pollingId:Long?=null;while(true){delay(3000);val id=selected;if(id!=pollingId){pollingId=id;polls=0};if(!busy && id!=null && detail?.report?.active==true && polls<100){polls++;operate{val old=detail?.report;val d=client.get(id);if(selected==id && (old==null || d.report.revision>=old.revision))detail=d}}}}
         finally{epoch++;work?.cancel();busy=false;hide();capabilities=null;confirming=null}
     }}
+    LaunchedEffect(refreshToken){if(refreshToken>0)operate{load()}}
     BackHandler{if(!busy)back() else close()}
     Scaffold(topBar={TopAppBar(title={Text("知识成长报告")},navigationIcon={TextButton(onClick={if(busy)close() else back()}){Text("返回")}})}){padding->
         LazyColumn(Modifier.fillMaxSize().padding(padding).imePadding().testTag("reports_list"),contentPadding=PaddingValues(20.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
@@ -91,6 +100,7 @@ internal fun ReportScreen(client:ReportClient,journal:ReportJournal,close:()->Un
                 if(before!=null)item{OutlinedButton(onClick={operate{load(true)}},enabled=!busy,modifier=Modifier.testTag("reports_more")){Text("加载更多历史")}}
             }else detail?.let{d->
                 item{Text("${reportLabel(d.report.kind)} ${d.report.start} ～ ${d.report.end.minusDays(1)}",Modifier.testTag("reports_title"),style=MaterialTheme.typography.titleLarge)}
+                onAnalysis?.let{open->item{OutlinedButton(onClick={open(d.report.id)},enabled=!busy,modifier=Modifier.testTag("reports_analysis")){Text("AI 解读／恢复 · 先核对费用")}}}
                 item{Text("${reportState(d.report.state)} · 版本 ${d.report.revision} · 已尝试 ${d.report.attempts} 次",Modifier.testTag("reports_state"));d.report.error?.let{Text("任务错误代码：$it")};d.report.built?.let{Text("上次生成：${it.atZone(REPORT_ZONE).toLocalDateTime()}")}}
                 if(d.report.active)item{Text("仅在本页前台限次读取任务状态，不显示虚构进度。轮询结束后可手动刷新。",Modifier.testTag("reports_polling"));OutlinedButton(onClick={confirming=ReportPending.cancel(d.report)},enabled=writable,modifier=Modifier.testTag("reports_cancel")){Text("取消此任务")}}
                 else item{Button(onClick={operate{lookup=client.lookup(d.report.kind,maxOf(d.report.start,LocalDate.of(1970,1,1)));confirming=ReportPending.build(lookup!!)}},enabled=writable,modifier=Modifier.testTag("reports_rebuild")){Text("核对最新版本并重建")}}
@@ -112,7 +122,7 @@ internal fun ReportScreen(client:ReportClient,journal:ReportJournal,close:()->Un
                     item{Text("复习评分最多的视频（不是最常观看）",style=MaterialTheme.typography.titleMedium)}
                     if(f.videos.isEmpty())item{Text("暂无可回溯的复习视频记录。")}
                     items(f.videos,key={it.id}){v->OutlinedButton(onClick={play(v.destination())},modifier=Modifier.testTag("reports_video_${v.id}")){Text("视频 ${v.id} · ${v.events} 次评分 / ${v.cards} 张卡片 · 查看原视频")}}
-                    item{Text("暂未提供的指标",style=MaterialTheme.typography.titleMedium);Text("观看时长、视频打开次数、最常观看、历史复习完成率、客观掌握度和历史兴趣变化仍缺少对应记录，不推算、不填充。",Modifier.testTag("reports_unavailable"));Text("本报告未生成AI解读。")}
+                    item{Text("暂未提供的指标",style=MaterialTheme.typography.titleMedium);Text("观看时长、视频打开次数、最常观看、历史复习完成率、客观掌握度和历史兴趣变化仍缺少对应记录，不推算、不填充。",Modifier.testTag("reports_unavailable"));Text("AI解读需另行核对报告与费用后确认，不随统计报告自动生成。")}
                 }
             }
             item{Spacer(Modifier.height(LocalNavigationInset.current+32.dp))}

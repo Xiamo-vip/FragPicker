@@ -13,5 +13,6 @@ class FragPickerApplication : Application() {
         com.fragpicker.android.feature.action.ActionStore.clearAll(applicationContext)
         com.fragpicker.android.feature.action.ActionAiStore.clearAll(applicationContext)
         com.fragpicker.android.feature.report.ReportStore.clearAll(applicationContext)
+        com.fragpicker.android.feature.report.ReportAnalysisStore.clearAll(applicationContext)
     } }
 }
