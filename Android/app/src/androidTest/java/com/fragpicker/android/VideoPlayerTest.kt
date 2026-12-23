@@ -266,9 +266,30 @@ class VideoPlayerTest {
                 } }
             }
             compose.waitUntil(15_000) { compose.onAllNodes(hasTestTag("video_toggle") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
-            compose.onNodeWithTag("video_toggle").performClick()
-            compose.waitUntil(10_000) { compose.onAllNodesWithText("00:01 / 00:04").fetchSemanticsNodes().isNotEmpty() }
-            compose.onNodeWithContentDescription("暂停").performClick()
+            // A transient one-second label can be missed entirely on a loaded emulator. Observe
+            // the real decoder instead, then invoke the same production button action on the main
+            // thread before this four-second fixture ends. No player state is fabricated or paused directly.
+            val toggle=requireNotNull(compose.onNodeWithTag("video_toggle").fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+            fun video(view:android.view.View):android.widget.VideoView? {
+                if(view is android.widget.VideoView)return view
+                if(view is android.view.ViewGroup)for(i in 0 until view.childCount){video(view.getChildAt(i))?.let{return it}}
+                return null
+            }
+            fun activeVideo()=androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry.getInstance()
+                .getActivitiesInStage(androidx.test.runner.lifecycle.Stage.RESUMED).mapNotNull{video(it.window.decorView)}.firstOrNull()
+            instrumentation.runOnMainSync{toggle()}
+            var pausedAt=0
+            compose.waitUntil(10_000){
+                var observed=false
+                instrumentation.runOnMainSync{activeVideo()?.let{native->
+                    if(native.isPlaying && native.currentPosition>=700 && native.currentPosition<native.duration-200){
+                        pausedAt=native.currentPosition;toggle();observed=true
+                    }
+                }}
+                observed
+            }
+            android.os.SystemClock.sleep(200)
+            instrumentation.runOnMainSync{org.junit.Assert.assertTrue(kotlin.math.abs(requireNotNull(activeVideo()).currentPosition-pausedAt)<350)}
             compose.onNodeWithContentDescription("播放").assertExists()
             compose.onNodeWithText("跳到两秒").performClick()
             compose.onNodeWithText("00:02 / 00:04").assertExists()

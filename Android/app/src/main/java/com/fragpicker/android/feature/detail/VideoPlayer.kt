@@ -50,6 +50,13 @@ fun VideoPlayer(url: String, seekMs: Long, seekVersion: Int, onRefresh: () -> Un
     var validBounds by remember(url, revision) { mutableStateOf(true) }
     val latestFinish by rememberUpdatedState(onClipFinished)
     val latestClipStart by rememberUpdatedState(clipStartMs)
+    // Keep frame-accurate seeks unless a network source preview actually stops making progress.
+    var initialSeekSettled by remember(url, revision, clipStartMs) { mutableStateOf(false) }
+    var recoveryVersion by remember(url, revision, clipStartMs) { mutableIntStateOf(0) }
+    var preroll by remember(url, revision, clipStartMs) { mutableStateOf(false) }
+    var recoverySeekCompleted by remember(url, revision, clipStartMs) { mutableStateOf(false) }
+    val recoverNetworkStart = clipStartMs != null && clipStartMs >= 0 && clipStartMs < duration &&
+        onClipFinished == null && Uri.parse(url).scheme in setOf("http", "https")
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val clipEnd = clipEndMs?.coerceAtMost(duration)?.takeIf { clipStartMs != null && it > clipStartMs }
     fun seek(value: Long) {
@@ -91,8 +98,26 @@ fun VideoPlayer(url: String, seekMs: Long, seekVersion: Int, onRefresh: () -> Un
         }
     }
     LaunchedEffect(playing, prepared, fullscreen, clipEnd, repeatClip) {
+        val seekStartedAt = android.os.SystemClock.elapsedRealtime()
         while (playing && prepared && foreground) {
             position = view?.currentPosition?.toLong() ?: position
+            if (recoverNetworkStart && !initialSeekSettled) {
+                if (position > (clipStartMs ?: 0L) + 250L) initialSeekSettled = true
+                else if (android.os.SystemClock.elapsedRealtime() - seekStartedAt >= 15_000L) {
+                    // One bounded retry of the same URI, never refresh/re-submit media or change source evidence.
+                    initialSeekSettled = true
+                    // Recreate the decoder to cancel an in-flight exact seek. Decode from BEFORE the
+                    // source, muted and covered, so a later keyframe never skips the actual evidence.
+                    preroll = true; recoverySeekCompleted = false
+                    autoStart = true; prepared = false; playing = false
+                    position = clipStartMs ?: 0L; recoveryVersion++
+                    playerMessage = "正在恢复片段定位…"
+                }
+            }
+            if (preroll && recoverySeekCompleted && position >= (clipStartMs ?: 0L)) {
+                preroll = false; media?.setVolume(1f, 1f)
+                playerMessage = "已恢复片段定位，原始片段未被跳过。"
+            }
             if (latestFinish != null && clipEnd != null && position >= clipEnd) { finishClip(); break }
             if (repeatClip && clipEnd != null && clipStartMs != null && position >= clipEnd) seek(clipStartMs)
             delay(if (repeatClip || latestFinish != null) 60 else 250)
@@ -101,7 +126,9 @@ fun VideoPlayer(url: String, seekMs: Long, seekVersion: Int, onRefresh: () -> Un
     val content: @Composable () -> Unit = {
         Column(Modifier.then(if (fullscreen) Modifier.fillMaxSize().padding(16.dp) else Modifier.fillMaxWidth()),
             verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            key(url, revision, fullscreen) {
+            Box(Modifier.fillMaxWidth().then(if (fullscreen) Modifier.weight(1f) else Modifier.aspectRatio(16f / 9f))
+                .background(Color.Black)) {
+            key(url, revision, fullscreen, recoveryVersion) {
                 AndroidView(factory = { context -> VideoView(context).apply {
                     view = this
                     setOnPreparedListener { player ->
@@ -113,7 +140,12 @@ fun VideoPlayer(url: String, seekMs: Long, seekVersion: Int, onRefresh: () -> Un
                         val shouldPlay = autoStart && foreground && duration > 0 && validBounds
                         autoStart = false
                         position = position.coerceIn(0, if (shouldPlay) duration - 1 else duration)
-                        if (clipStartMs == null) seekTo(position.toInt()) else player.seekTo(position, MediaPlayer.SEEK_CLOSEST)
+                        player.setOnSeekCompleteListener {
+                            if (view === this && recoveryVersion > 0) recoverySeekCompleted = true
+                        }
+                        if (preroll) player.setVolume(0f, 0f)
+                        if (clipStartMs == null) seekTo(position.toInt())
+                        else player.seekTo(position, if (recoveryVersion > 0) MediaPlayer.SEEK_PREVIOUS_SYNC else MediaPlayer.SEEK_CLOSEST)
                         if (shouldPlay) { start(); playing = true }
                     }
                     setOnCompletionListener { player ->
@@ -126,22 +158,26 @@ fun VideoPlayer(url: String, seekMs: Long, seekVersion: Int, onRefresh: () -> Un
                         } else if (latestFinish != null) finishClip()
                         else { playing = false; position = duration }
                     }
-                    setOnErrorListener { _, _, _ -> failed = true; prepared = false; playing = false; true }
+                    setOnErrorListener { _, _, _ -> if (view === this) { failed = true; preroll = false; playerMessage = null; prepared = false; playing = false }; true }
                     // Signed OSS media receives no backend Authorization header.
                     setVideoURI(Uri.parse(url))
-                } }, modifier = Modifier.fillMaxWidth().then(if (fullscreen) Modifier.weight(1f) else Modifier.aspectRatio(16f / 9f))
-                    .background(Color.Black).testTag("video_surface"),
+                } }, modifier = Modifier.fillMaxSize().testTag("video_surface"),
                     onRelease = {
-                        if (prepared) position = it.currentPosition.toLong()
+                        if (prepared && view === it) position = it.currentPosition.toLong()
                         it.stopPlayback()
                         if (view === it) { view = null; media = null }
                     })
             }
+            if (preroll) Column(Modifier.matchParentSize().background(Color.Black).testTag("video_seek_preroll"),
+                verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+                CircularProgressIndicator(); Text("正在定位原始片段…", color = Color.White)
+            }
+            }
             if (failed) Text("视频暂时无法播放，请刷新地址重试。", color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("video_error"))
             else if (!prepared) LinearProgressIndicator(Modifier.fillMaxWidth())
-            ChapterProgress(position, duration, chapters, prepared, ::seek)
+            ChapterProgress(position, duration, chapters, prepared && !preroll, ::seek)
             if (prepared && clipStartMs != null && clipEnd != null && onClipFinished == null) {
-                FilterChip(selected = repeatClip, onClick = {
+                FilterChip(selected = repeatClip, enabled = !preroll, onClick = {
                     repeatClip = !repeatClip
                     if (repeatClip) seek(clipStartMs)
                 }, label = { Text("循环片段 · ${timestamp(clipStartMs)} – ${timestamp(clipEnd)}") },
@@ -153,7 +189,7 @@ fun VideoPlayer(url: String, seekMs: Long, seekVersion: Int, onRefresh: () -> Un
                     overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag("video_current_chapter"))
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                IconButton(enabled = prepared, onClick = { seek(position - 10_000) }, modifier = Modifier.testTag("video_rewind")) { Icon(Icons.Rounded.Replay10, "后退10秒") }
+                IconButton(enabled = prepared && !preroll, onClick = { seek(position - 10_000) }, modifier = Modifier.testTag("video_rewind")) { Icon(Icons.Rounded.Replay10, "后退10秒") }
                 FilledTonalIconButton(enabled = prepared && foreground && validBounds && !ended, onClick = {
                     if (playing) pause() else {
                         if (position >= duration) seek(0)
@@ -161,7 +197,7 @@ fun VideoPlayer(url: String, seekMs: Long, seekVersion: Int, onRefresh: () -> Un
                         view?.start(); playing = true
                     }
                 }, modifier = Modifier.testTag("video_toggle")) { Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (playing) "暂停" else "播放") }
-                IconButton(enabled = prepared, onClick = { seek(position + 10_000) }, modifier = Modifier.testTag("video_forward")) { Icon(Icons.Rounded.Forward10, "前进10秒") }
+                IconButton(enabled = prepared && !preroll, onClick = { seek(position + 10_000) }, modifier = Modifier.testTag("video_forward")) { Icon(Icons.Rounded.Forward10, "前进10秒") }
                 Box {
                     TextButton(enabled = prepared, onClick = { speedMenu = true }, modifier = Modifier.testTag("video_speed")) { Text("${speed}×") }
                     DropdownMenu(expanded = speedMenu, onDismissRequest = { speedMenu = false }) {
@@ -180,7 +216,7 @@ fun VideoPlayer(url: String, seekMs: Long, seekVersion: Int, onRefresh: () -> Un
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("${timestamp(position)} / ${timestamp(duration)}", style = MaterialTheme.typography.labelMedium, modifier = Modifier.testTag("video_time"))
-                if (onMark != null && !fullscreen && prepared && position < duration) {
+                if (onMark != null && !fullscreen && prepared && !preroll && position < duration) {
                     TextButton(onClick = {
                         pause()
                         repeatClip = false
@@ -189,7 +225,7 @@ fun VideoPlayer(url: String, seekMs: Long, seekVersion: Int, onRefresh: () -> Un
                 }
                 TextButton(onClick = onRefresh) { Text("刷新播放地址") }
             }
-            if (captions != null && prepared && !failed) {
+            if (captions != null && prepared && !failed && !preroll) {
                 CaptionPanel(position, fullscreen, captions) { time ->
                     repeatClip = false
                     position = time.coerceIn(0, duration)
