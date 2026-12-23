@@ -28,7 +28,7 @@ import com.fragpicker.android.feature.auth.LoginUiState
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(mode: ThemeMode, onMode: (ThemeMode) -> Unit, account: LoginUiState,
-                   onLogout: () -> Unit, onBack: (() -> Unit)? = null, onUpgrade: (() -> Unit)? = null, onUsage: (() -> Unit)? = null, onReview: (() -> Unit)? = null, onReports: (() -> Unit)? = null, onExports: (() -> Unit)? = null) {
+                   onLogout: () -> Unit, onBack: (() -> Unit)? = null, onUpgrade: (() -> Unit)? = null, onUsage: (() -> Unit)? = null, onReview: (() -> Unit)? = null, onReports: (() -> Unit)? = null, onExports: (() -> Unit)? = null, onOffline: (() -> Unit)? = null) {
     var confirmLogout by remember { mutableStateOf(false) }
     var themeAnchor by remember { mutableStateOf(Offset.Zero) }
     val reveal = LocalThemeReveal.current
@@ -63,6 +63,7 @@ fun SettingsScreen(mode: ThemeMode, onMode: (ThemeMode) -> Unit, account: LoginU
                 }
             }
             account.user?.let { user ->
+                onOffline?.let { open -> OutlinedButton(onClick=open,modifier=Modifier.fillMaxWidth().testTag("settings_offline")){Text("离线知识包")} }
                 onExports?.let { open -> OutlinedButton(onClick=open,modifier=Modifier.fillMaxWidth().testTag("settings_exports")){Text("知识导出与分享")} }
                 onReports?.let { open -> OutlinedButton(onClick=open,modifier=Modifier.fillMaxWidth().testTag("settings_reports")){Text("知识成长报告")} }
                 onReview?.let { open -> OutlinedButton(onClick=open,modifier=Modifier.fillMaxWidth().testTag("settings_review")){Text("主动复习")} }
@@ -95,7 +96,7 @@ fun SettingsScreen(mode: ThemeMode, onMode: (ThemeMode) -> Unit, account: LoginU
         }
     }
     if (confirmLogout) AlertDialog(onDismissRequest = { confirmLogout = false },
-        title = { Text("退出知识空间？") }, text = { Text("此账号在所有设备上的会话都会撤销，已保存的内容会保留。") },
+        title = { Text("退出知识空间？") }, text = { Text("此账号在所有设备上的会话都会撤销。云端资料保留；此设备的离线包、未完成下载与未同步评分会清除。") },
         confirmButton = { TextButton(onClick = { confirmLogout = false; onLogout() }) { Text("确认退出") } },
         dismissButton = { TextButton(onClick = { confirmLogout = false }) { Text("取消") } })
 }

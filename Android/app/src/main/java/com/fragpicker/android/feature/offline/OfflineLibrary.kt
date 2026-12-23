@@ -82,6 +82,7 @@ internal class OfflineLibrary(context:Context,owner:Long,base:String,private val
             prune(dao,dir);row
         }catch(e:Exception){runCatching{prune(dao,dir)};throw e}finally{staging.listFiles()?.forEach{file->offRequire(file.canonicalFile.parentFile==staging.canonicalFile,"OFFLINE_STORAGE_FAILED");file.delete()};staging.delete()}
     }
+    fun cachedResource(sha:String):ByteArray?=access{dao,dir->offSha(sha);val r=dao.resource(sha)?:return@access null;val file=File(dir,sha);if(validFile(file,OfflineResource(r.sha,r.kind,r.mime,r.size)))file.readBytes() else null}
     fun resource(id:Long,sha:String):ByteArray=access{dao,dir->
         offSha(sha);val r=dao.ownedResource(id,sha)?:throw OfflineFailure("OFFLINE_RESOURCE_UNAVAILABLE");val descriptor=OfflineResource(r.sha,r.kind,r.mime,r.size);val file=File(dir,sha)
         if(!validFile(file,descriptor)){

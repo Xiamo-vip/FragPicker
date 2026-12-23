@@ -44,6 +44,12 @@ class AuthRepository(private val api: AuthApi, private val vault: SessionVault, 
         }
     }
 
+    /** Serialize a bounded local publication with login/logout; never perform network I/O in this block. */
+    suspend fun <T> whileOwned(userId: Long, operation: () -> T): T = mutex.withLock {
+        ownedSession(userId)
+        operation()
+    }
+
     private fun ownedSession(userId: Long): LoginSession = activeSession?.takeIf { it.user.id == userId }
         ?: throw AuthApiFailure(401, "SESSION_EXPIRED")
 

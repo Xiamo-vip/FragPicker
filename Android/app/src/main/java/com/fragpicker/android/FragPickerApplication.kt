@@ -7,6 +7,7 @@ class FragPickerApplication : Application() {
     // One process-wide owner keeps retained ViewModels and recreated activities on the same session.
     val authRepository by lazy { AuthRepository(AuthApi(), SessionVault(applicationContext)) {
         val cleanups = listOf<() -> Unit>(
+            { com.fragpicker.android.feature.offline.OfflineDownloads.clearAll(applicationContext) },
             { com.fragpicker.android.feature.offline.OfflineLibrary.clearAll(applicationContext) },
             { com.fragpicker.android.feature.claims.ComparisonPendingStore.clearAll(applicationContext) },
             { com.fragpicker.android.feature.review.ReviewPendingStore.clearAll(applicationContext) },

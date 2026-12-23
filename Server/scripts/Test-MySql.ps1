@@ -55,7 +55,7 @@ if ($AndroidTestClass -in @('com.fragpicker.android.ExportApiDeviceIntegrationTe
     (-not $AndroidAuth -or -not $AndroidKnowledgeFixture -or $Gradle -or $AndroidPreviewFixture -or $AndroidChatLive -or $AndroidDigestLive)) {
     throw 'Export device verification requires AndroidAuth, AndroidKnowledgeFixture, Maven and disabled live providers'
 }
-if ($AndroidTestClass -in @('com.fragpicker.android.OfflineReviewSyncApiDeviceIntegrationTest','com.fragpicker.android.OfflinePackageApiDeviceIntegrationTest') -and
+if ($AndroidTestClass -in @('com.fragpicker.android.OfflineReviewSyncApiDeviceIntegrationTest','com.fragpicker.android.OfflinePackageApiDeviceIntegrationTest','com.fragpicker.android.OfflineDownloadDeviceIntegrationTest') -and
     (-not $AndroidAuth -or -not $AndroidKnowledgeFixture -or $Gradle -or $AndroidPreviewFixture -or $AndroidChatLive -or $AndroidDigestLive)) {
     throw 'Offline review sync device verification requires AndroidAuth, AndroidKnowledgeFixture, Maven and disabled live providers'
 }
@@ -187,7 +187,7 @@ try {
             # Real packaged free worker; no test-only provider or production endpoint is introduced.
             $javaArguments += @('--fragpicker.exports.enabled=true','--fragpicker.exports.poll-delay=1s')
         }
-        if ($AndroidTestClass -eq 'com.fragpicker.android.OfflinePackageApiDeviceIntegrationTest') {
+        if ($AndroidTestClass -in @('com.fragpicker.android.OfflinePackageApiDeviceIntegrationTest','com.fragpicker.android.OfflineDownloadDeviceIntegrationTest')) {
             # Exact-class real free package worker; no cloud provider or test write endpoint.
             $javaArguments += @('--fragpicker.offline-packages.enabled=true','--fragpicker.offline-packages.poll-delay=1s')
         }

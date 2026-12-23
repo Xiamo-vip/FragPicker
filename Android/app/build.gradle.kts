@@ -47,6 +47,8 @@ tasks.matching { it.name == "preReleaseBuild" }.configureEach {
 room { schemaDirectory("$projectDir/schemas") }
 
 dependencies {
+    implementation("androidx.work:work-runtime-ktx:2.12.0")
+    androidTestImplementation("androidx.work:work-testing:2.12.0")
     implementation("androidx.room:room-runtime:2.8.5")
     ksp("androidx.room:room-compiler:2.8.5")
     implementation("androidx.core:core:1.15.0")
