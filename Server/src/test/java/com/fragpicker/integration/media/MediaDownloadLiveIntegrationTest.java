@@ -22,7 +22,7 @@ class MediaDownloadLiveIntegrationTest {
                 Duration.ofSeconds(45), 1048576, "", "");
         var factory = new SimpleClientHttpRequestFactory(); factory.setConnectTimeout(5000); factory.setReadTimeout(45000);
         var parser = new ParseVideoClient(RestClient.builder().requestFactory(factory).build(), parserProperties, new ObjectMapper());
-        URI source = URI.create("https://www.bilibili.com/video/BV1GJ411x7h7");
+        URI source = URI.create(java.util.Optional.ofNullable(System.getenv("PARSEVIDEO_TEST_SHARE_URL")).filter(value -> !value.isBlank()).orElse("https://www.bilibili.com/video/BV1GJ411x7h7"));
         var parsed = parser.parse(source.toString());
         var properties = new MediaDownloadProperties(directory, 128L * 1024 * 1024, 10L * 1024 * 1024,
                 Duration.ofSeconds(5), Duration.ofSeconds(30), Duration.ofMinutes(5), 3);
