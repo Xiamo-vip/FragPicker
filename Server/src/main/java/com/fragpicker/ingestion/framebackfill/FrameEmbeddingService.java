@@ -20,9 +20,11 @@ import static com.fragpicker.ingestion.framebackfill.FrameEmbeddingMapper.*;
 public class FrameEmbeddingService {
     public static final String MODEL="chinese-clip-vit-base-patch16:int8:f26904860903e70e050b8f48255e5f48401816e9:v1";
     public record Create(long fragmentId,boolean confirmed) {}
-    public record Change(long expectedRevision) {}
+    public record Change(long expectedRevision,Long expectedControlRevision) {
+        public Change(long expectedRevision){this(expectedRevision,null);}
+    }
     public record Snapshot(long atMs,String sha256) {}
-    public record View(long id,long fragmentId,String modelVersion,String state,long revision,int completedFrames,int totalFrames,String errorCode) {}
+    public record View(long id,long fragmentId,String modelVersion,String state,long revision,long controlRevision,int completedFrames,int totalFrames,String errorCode) {}
     public record Page(List<View> items,Long nextAfter) {}
     private final FrameEmbeddingMapper data; private final UserAccountMapper users; private final ObjectMapper json;
     private final VisualProperties visual; private final boolean enabled;
@@ -32,7 +34,7 @@ public class FrameEmbeddingService {
     }
     static ApiException fail(HttpStatus status,String code){return new ApiException(status,code,"请刷新关键帧升级任务并核对所选视频");}
     private void owner(long owner){var u=owner>0?users.lockById(owner):null;if(u==null || !Boolean.TRUE.equals(u.getEnabled()))throw fail(HttpStatus.UNAUTHORIZED,"SESSION_INVALID");}
-    private static View view(Job j){return new View(j.id(),j.fragmentId(),j.modelVersion(),j.state(),j.revision(),j.nextIndex(),j.totalFrames(),j.errorCode());}
+    private static View view(Job j){return new View(j.id(),j.fragmentId(),j.modelVersion(),j.state(),j.revision(),j.controlRevision(),j.nextIndex(),j.totalFrames(),j.errorCode());}
     public View create(long owner,String key,Create input){
         if(input==null || input.fragmentId()<=0 || !input.confirmed())throw fail(HttpStatus.BAD_REQUEST,"FRAME_UPGRADE_CONFIRMATION_REQUIRED");
         try{if(!UUID.fromString(key).toString().equals(key))throw new IllegalArgumentException();}catch(Exception e){throw fail(HttpStatus.BAD_REQUEST,"INVALID_IDEMPOTENCY_KEY");}
@@ -56,7 +58,8 @@ public class FrameEmbeddingService {
     }
     public View change(long owner,long id,String action,Change input){
         owner(owner);var j=data.lock(owner,id);if(j==null)throw fail(HttpStatus.NOT_FOUND,"FRAME_UPGRADE_NOT_FOUND");
-        if(input==null || j.revision()!=input.expectedRevision())throw fail(HttpStatus.CONFLICT,"FRAME_UPGRADE_CHANGED");
+        if(input==null || (input.expectedControlRevision()==null ? j.revision()!=input.expectedRevision()
+                : input.expectedControlRevision()<1 || j.controlRevision()!=input.expectedControlRevision()))throw fail(HttpStatus.CONFLICT,"FRAME_UPGRADE_CHANGED");
         String next=switch(action){case "pause"->"PAUSED";case "resume","retry"->"PENDING";case "cancel"->"CANCELLED";default->throw fail(HttpStatus.BAD_REQUEST,"INVALID_FRAME_UPGRADE_ACTION");};
         boolean allowed=switch(action){case "pause"->Set.of("PENDING","RUNNING").contains(j.state());case "resume"->j.state().equals("PAUSED");case "retry"->j.state().equals("FAILED");case "cancel"->Set.of("PENDING","RUNNING","PAUSED","FAILED").contains(j.state());default->false;};
         if(!allowed)throw fail(HttpStatus.CONFLICT,"FRAME_UPGRADE_CHANGED");
@@ -64,7 +67,7 @@ public class FrameEmbeddingService {
         if(action.equals("retry") && data.active(owner,j.fragmentId())>0)throw fail(HttpStatus.CONFLICT,"FRAME_UPGRADE_ACTIVE");
         if(next.equals("PENDING") && !j.modelVersion().equals(MODEL))throw fail(HttpStatus.CONFLICT,"FRAME_UPGRADE_MODEL_CHANGED");
         if(action.equals("retry"))data.resetAttempts(j.id());
-        data.state(id,next,null,0);return view(data.get(owner,id));
+        data.control(id);data.state(id,next,null,0);return view(data.get(owner,id));
     }
     public Job claim(){var j=data.next();if(j==null)return null;
         if(j.attempts()>=3){data.state(j.id(),"FAILED","FRAME_UPGRADE_LEASE_EXHAUSTED",0);return null;}

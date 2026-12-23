@@ -6,11 +6,11 @@ import org.apache.ibatis.annotations.*;
 
 @Mapper
 public interface FrameEmbeddingMapper {
-    record Job(long id,long userId,long fragmentId,String requestKey,String modelVersion,String state,long revision,
+    record Job(long id,long userId,long fragmentId,String requestKey,String modelVersion,String state,long revision,long controlRevision,
                int nextIndex,int totalFrames,String snapshotJson,int attempts,String errorCode,String leaseToken,
                LocalDateTime leaseExpiresAt,LocalDateTime dueAt,LocalDateTime createdAt,LocalDateTime updatedAt) {}
     record Frame(long atMs,String sha256,String bucket,String objectKey,long sizeBytes,String currentModel,byte[] currentVector) {}
-    String COLS="id,user_id,fragment_id,request_key,model_version,state,revision,next_index,total_frames,snapshot_json,attempts,error_code,lease_token,lease_expires_at,due_at,created_at,updated_at";
+    String COLS="id,user_id,fragment_id,request_key,model_version,state,revision,control_revision,next_index,total_frames,snapshot_json,attempts,error_code,lease_token,lease_expires_at,due_at,created_at,updated_at";
     @Select("SELECT id FROM fragments WHERE id=#{video} AND user_id=#{owner} AND status='READY' FOR UPDATE")
     Long target(long owner,long video);
     @Select("SELECT "+COLS+" FROM visual_embedding_backfills WHERE user_id=#{owner} AND request_key=#{key}")
@@ -43,6 +43,7 @@ public interface FrameEmbeddingMapper {
     @Update("UPDATE visual_embedding_backfills SET state=#{state},active_fragment=CASE WHEN #{state} IN ('PENDING','RUNNING','PAUSED') THEN fragment_id ELSE NULL END,revision=revision+1,lease_token=NULL,lease_expires_at=NULL,error_code=#{error},due_at=TIMESTAMPADD(SECOND,#{delay},UTC_TIMESTAMP(3)),updated_at=UTC_TIMESTAMP(3) WHERE id=#{id}")
     int state(long id,String state,String error,int delay);
     @Update("UPDATE visual_embedding_backfills SET attempts=0 WHERE id=#{id}") int resetAttempts(long id);
+    @Update("UPDATE visual_embedding_backfills SET control_revision=control_revision+1 WHERE id=#{id}") int control(long id);
     @Update("""
         UPDATE visual_embedding_backfills SET next_index=next_index+1,state=#{state},attempts=0,
         active_fragment=CASE WHEN #{state} IN ('PENDING','RUNNING','PAUSED') THEN fragment_id ELSE NULL END,

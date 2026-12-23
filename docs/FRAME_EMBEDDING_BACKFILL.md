@@ -67,3 +67,14 @@ FrameEmbeddingIntegrationTest 在 DB_TEST_URL 明确为 127.0.0.1 的独立 MySQ
 
 代码回滚不执行数据库回退或删除已补齐向量；运行环境回退应保留已执行的 V57 迁移文件与校验记录，并单独验证旧应用启动；源码副本回滚不代表运行环境回退验收。需要暂停工作时关闭新工作线程，
 原有图片搜索和已有向量仍保留。发布前保留数据库备份；不要修改已经执行的迁移历史。
+
+## V58 用户控制版本
+
+V58 添加 control_revision，默认 1。API 任务视图同时返回 revision 与 controlRevision。
+revision 仍在每次后台租约/进度/状态改变时增加，用于排序合并响应；controlRevision
+只在用户控制操作成功时增加。新客户端控制正文同时携带 expectedRevision 与
+expectedControlRevision，后者存在时校验控制版本，避免处理下一帧使确认对话框立即过期。
+其他设备的暂停/恢复/重试/取消仍使旧控制版本失效，409 必须刷新后重新确认。
+后台完成/失败等状态仍通过操作状态机校验，版本匹配不代表允许对终态执行暂停。
+旧客户端不传 expectedControlRevision 时继续严格校验原 expectedRevision，不放松旧契约。
+确认、租约失效、冻结帧检查和写入事务语义不变。V58 也是增量迁移，不重置已有任务进度。

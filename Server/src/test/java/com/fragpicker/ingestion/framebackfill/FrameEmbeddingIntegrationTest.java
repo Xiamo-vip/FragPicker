@@ -126,6 +126,21 @@ class FrameEmbeddingIntegrationTest {
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM visual_embeddings WHERE user_id=?",Integer.class,a)).isZero();
         assertThat(jobs.get(a,task.id()).completedFrames()).isZero();assertThat(jobs.get(a,task.id()).state()).isEqualTo("RUNNING");
     }
+    @Test void progressDoesNotInvalidateConfirmedControlButOtherUserActionsDo(){
+        long a=owner(),v=video(a);var original=create(a,v);var lease=jobs.claim();jobs.complete(lease,vector());
+        var progressed=jobs.get(a,original.id());assertThat(progressed.revision()).isGreaterThan(original.revision());
+        assertThat(progressed.controlRevision()).isEqualTo(original.controlRevision());
+        // Legacy clients retain strict progress-revision behavior.
+        error(()->jobs.change(a,original.id(),"pause",new FrameEmbeddingService.Change(original.revision())),"FRAME_UPGRADE_CHANGED");
+        var paused=jobs.change(a,original.id(),"pause",new FrameEmbeddingService.Change(original.revision(),original.controlRevision()));
+        assertThat(paused.state()).isEqualTo("PAUSED");assertThat(paused.completedFrames()).isEqualTo(1);
+        assertThat(paused.controlRevision()).isEqualTo(original.controlRevision()+1);
+        error(()->jobs.change(a,original.id(),"cancel",new FrameEmbeddingService.Change(paused.revision(),original.controlRevision())),"FRAME_UPGRADE_CHANGED");
+        jobs.change(a,original.id(),"resume",new FrameEmbeddingService.Change(paused.revision(),paused.controlRevision()));
+        assertThat(jobs.complete(jobs.claim(),vector())).isTrue();
+        var done=jobs.get(a,original.id());
+        error(()->jobs.change(a,original.id(),"pause",new FrameEmbeddingService.Change(done.revision(),done.controlRevision())),"FRAME_UPGRADE_CHANGED");
+    }
     @Test void authenticatedApiKeepsScopeAndRequiresConfirmation(){
         var credentials=Map.of("username","framehttp_"+key().substring(0,8),"password","Frame-test-password-123");
         var user=http.postForEntity("/api/v1/auth/register",credentials,com.fasterxml.jackson.databind.JsonNode.class).getBody();long a=user.path("id").asLong();owners.add(a);long v=video(a);
@@ -133,6 +148,15 @@ class FrameEmbeddingIntegrationTest {
         var h=new HttpHeaders();h.setBearerAuth(token);h.set("Idempotency-Key",key());h.setContentType(MediaType.APPLICATION_JSON);
         var response=http.exchange("/api/v1/backfills/frame-embeddings",HttpMethod.POST,new HttpEntity<>(new FrameEmbeddingService.Create(v,true),h),com.fasterxml.jackson.databind.JsonNode.class);
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.ACCEPTED);assertThat(response.getHeaders().getCacheControl()).isEqualTo("no-store");
+        long id=response.getBody().path("id").asLong();long control=response.getBody().path("controlRevision").asLong();
+        assertThat(control).isEqualTo(1);jobs.complete(jobs.claim(),vector());
+        var pause=http.exchange("/api/v1/backfills/frame-embeddings/"+id+"/pause",HttpMethod.POST,
+            new HttpEntity<>(new FrameEmbeddingService.Change(response.getBody().path("revision").asLong(),control),h),com.fasterxml.jackson.databind.JsonNode.class);
+        assertThat(pause.getStatusCode()).isEqualTo(HttpStatus.OK);assertThat(pause.getBody().path("state").asText()).isEqualTo("PAUSED");
+        assertThat(pause.getBody().path("controlRevision").asLong()).isEqualTo(2);
+        var legacy=http.exchange("/api/v1/backfills/frame-embeddings/"+id+"/resume",HttpMethod.POST,
+            new HttpEntity<>(Map.of("expectedRevision",pause.getBody().path("revision").asLong()),h),com.fasterxml.jackson.databind.JsonNode.class);
+        assertThat(legacy.getStatusCode()).isEqualTo(HttpStatus.OK);assertThat(legacy.getBody().path("controlRevision").asLong()).isEqualTo(3);
         assertThat(http.getForEntity("/api/v1/backfills/frame-embeddings",String.class).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
     }
 }
