@@ -12,6 +12,8 @@ import java.util.*;
 
 /** Read-only tool; the model cannot select a user, table, SQL, URL, or media object. */
 public class HistorySearchTool {
+    public static final String VISUAL_NAME = "searchVisualEvidence";
+    private final ImageSearchService images;
     public static final String REPORT_NAME="getPeriodicReport";
     private final com.fragpicker.learning.report.PeriodicReportToolReader reports;
     private final Map<Long,com.fragpicker.learning.report.PeriodicReportToolReader.Proof> reportProofs=new LinkedHashMap<>();
@@ -39,6 +41,10 @@ public class HistorySearchTool {
         this(owner,search,json,digests,similar,graph,comparisons,plans,null);
     }
     HistorySearchTool(long owner, SearchService search, ObjectMapper json, com.fragpicker.digest.DigestReadService digests, SimilarKnowledgeReader similar, com.fragpicker.knowledge.graph.GraphReadService graph,com.fragpicker.knowledge.claim.SavedClaimComparisonReader comparisons,com.fragpicker.learning.plan.LearningPlanToolReader plans,com.fragpicker.learning.report.PeriodicReportToolReader reports) {
+        this(owner,search,json,digests,similar,graph,comparisons,plans,reports,null);
+    }
+    HistorySearchTool(long owner, SearchService search, ObjectMapper json, com.fragpicker.digest.DigestReadService digests, SimilarKnowledgeReader similar, com.fragpicker.knowledge.graph.GraphReadService graph,com.fragpicker.knowledge.claim.SavedClaimComparisonReader comparisons,com.fragpicker.learning.plan.LearningPlanToolReader plans,com.fragpicker.learning.report.PeriodicReportToolReader reports,ImageSearchService images) {
+        this.images=images;
         this.reports=reports;
         this.plans=plans;
         this.comparisons=comparisons;
@@ -51,7 +57,7 @@ public class HistorySearchTool {
     public List<ToolSpecification> specifications() { return ToolSpecifications.toolSpecificationsFrom(this); }
     /** Execute only registered names with strict arguments; never reflect over provider-authored names. */
     public synchronized String execute(ToolExecutionRequest request) {
-        if (request == null || (!REPORT_NAME.equals(request.name()) && !PLAN_NAME.equals(request.name()) && !COMPARE_NAME.equals(request.name()) && !GRAPH_NAME.equals(request.name()) && !SIMILAR_NAME.equals(request.name()) && !NAME.equals(request.name()) && !SEGMENTS_NAME.equals(request.name()) && !DIGEST_NAME.equals(request.name()))) return rejected("UNKNOWN_TOOL");
+        if (request == null || (!VISUAL_NAME.equals(request.name()) && !REPORT_NAME.equals(request.name()) && !PLAN_NAME.equals(request.name()) && !COMPARE_NAME.equals(request.name()) && !GRAPH_NAME.equals(request.name()) && !SIMILAR_NAME.equals(request.name()) && !NAME.equals(request.name()) && !SEGMENTS_NAME.equals(request.name()) && !DIGEST_NAME.equals(request.name()))) return rejected("UNKNOWN_TOOL");
         if (request.arguments() == null || request.arguments().length() > 16384) return rejected("INVALID_TOOL_ARGUMENTS");
         try {
             var arguments = json.readTree(request.arguments());
@@ -85,6 +91,11 @@ public class HistorySearchTool {
                     return rejected("INVALID_TOOL_ARGUMENTS");
                 return findSimilarKnowledge(positiveId(arguments.get("fragmentId")),
                         arguments.hasNonNull("referenceId") ? positiveId(arguments.get("referenceId")) : null);
+            }
+            if(VISUAL_NAME.equals(request.name())) {
+                var names=arguments.fieldNames();
+                while(names.hasNext()){String name=names.next();if(!FIELDS.contains(name) && !"mode".equals(name))return rejected("INVALID_TOOL_ARGUMENTS");}
+                return searchVisualEvidence(text(arguments,"mode"),text(arguments,"query"),text(arguments,"fromDate"),text(arguments,"toDate"),text(arguments,"category"),text(arguments,"author"),text(arguments,"keyword"));
             }
             var fields=DIGEST_NAME.equals(request.name()) ? Set.of("date") : FIELDS;
             var names = arguments.fieldNames(); while (names.hasNext()) if (!fields.contains(names.next())) return rejected("INVALID_TOOL_ARGUMENTS");
@@ -314,6 +325,52 @@ public class HistorySearchTool {
             }
             return json.writeValueAsString(Map.of("status","OK","scope","OWNED_LOCAL_GRAPH","data",data));
         } catch(ApiException known){return error(known.code());}
+        catch(Exception unavailable){return error("TOOL_UNAVAILABLE");}
+    }
+
+    @Tool("只读查找当前用户已保存的画面。mode必须为OCR或IMAGE：查画面中的具体文字用OCR（query使用短关键词，字面匹配）；描述人物、物体、界面外观用IMAGE（本地CPU图文相似度）。不会分析新视频、升级历史、下载媒体或调用付费视觉模型。最多5处、每视频最多3处，非全量。OCR是机器识别文字，可能有错；IMAGE仅为相似画面候选，不证明画面中的事实或操作步骤。逐字复制citation，标记后缀是服务端来源键，不自行按秒或索引拼造。startMs只定位单帧，endMs为空，不代表持续区间。无结果/未启用/失败须如实说明，不以转写替代视觉证据。")
+    public synchronized String searchVisualEvidence(
+            @P("OCR：画面文字字面检索；IMAGE：人物、物体及画面外观相似检索") String mode,
+            @P("OCR用具体短关键词；IMAGE用用户描述的画面，1～256字") String query,
+            @P(value="收藏起始日期YYYY-MM-DD，仅按用户明确要求填写",required=false) String fromDate,
+            @P(value="收藏结束日期YYYY-MM-DD，仅按用户明确要求填写",required=false) String toDate,
+            @P(value="用户明确指定的分类枚举，否则省略",required=false) String category,
+            @P(value="用户明确指定的作者，否则省略",required=false) String author,
+            @P(value="用户明确要求的额外字面关键词，否则省略",required=false) String keyword) {
+        if(++calls>3)return error("TOOL_LIMIT_REACHED");
+        if(!"OCR".equals(mode) && !"IMAGE".equals(mode) || query==null || query.isBlank()
+                || query.strip().codePointCount(0,query.strip().length())>256
+                || query.codePoints().anyMatch(c->Character.isISOControl(c) || Character.getType(c)==Character.SURROGATE))
+            return error("INVALID_TOOL_ARGUMENTS");
+        try {
+            var request=new SearchRequest(query.strip(),date(fromDate),date(toDate),category==null?null:Category.valueOf(category),author,keyword,5);
+            var found=new ArrayList<SearchResponse.Hit>();
+            if("OCR".equals(mode)) {
+                for(var h:search.visual(owner,request,3).items().stream().limit(5).toList())
+                    found.add(new SearchResponse.Hit(h.fragmentId(),h.title(),h.author(),h.businessDate(),"",List.of(),h.videoMediaPath(),h.coverMediaPath(),0,0,true,h.match()));
+            } else {
+                if(images==null)return error("IMAGE_SEARCH_DISABLED");
+                for(var h:images.search(owner,request,3).items().stream().limit(5).toList())
+                    found.add(new SearchResponse.Hit(h.fragmentId(),h.title(),h.author(),h.businessDate(),"",List.of(),h.videoMediaPath(),h.coverMediaPath(),h.similarity(),h.similarity(),false,h.match()));
+            }
+            var pending=new LinkedHashMap<String,SearchResponse.Hit>();var items=new ArrayList<Source>();
+            for(var h:found) {
+                var m=h.match();
+                if(h.fragmentId()<=0 || m==null || !("OCR".equals(mode)?"OCR":"IMAGE_SIMILARITY").equals(m.sourceKind())
+                    || m.startMs()==null || m.startMs()<0 || m.startMs()>Integer.MAX_VALUE || m.chunkOrdinal()!=m.startMs().intValue()
+                    || m.endMs()!=null || m.text()==null || m.text().isBlank())return error("TOOL_UNAVAILABLE");
+                String marker="[资料"+h.fragmentId()+"#"+m.chunkOrdinal()+"]";
+                var previous=pending.containsKey(marker)?pending.get(marker):citations.get(marker);
+                if(previous!=null && !previous.match().equals(m))return error("CITATION_AMBIGUOUS");
+                pending.putIfAbsent(marker,h);
+                items.add(new Source(marker,h.fragmentId(),m.chunkOrdinal(),clip(h.title(),200),clip(h.author(),100),h.businessDate(),"",List.of(),m.sourceKind(),null,m.startMs(),null,clip(m.text(),480)));
+            }
+            String encoded=json.writeValueAsString(Map.of("status","OK","mode",mode,"notExhaustive",true,
+                "evidenceStatus","OCR".equals(mode)?"MACHINE_OCR_REQUIRES_REVIEW":"VISUAL_CANDIDATE_NOT_PROOF","items",items));
+            if(encoded.length()>16384)return error("TOOL_RESULT_TOO_LARGE");
+            citations.putAll(pending);return encoded;
+        }catch(ApiException known){return error(known.code());}
+        catch(IllegalArgumentException invalid){return error("INVALID_TOOL_ARGUMENTS");}
         catch(Exception unavailable){return error("TOOL_UNAVAILABLE");}
     }
 

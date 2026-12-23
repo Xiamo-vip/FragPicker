@@ -27,7 +27,7 @@ class LearningPlanToolTest {
         var draft=new LearningPlanEngine().build(request,"Redis专题",1,List.of(),List.of(),List.of()).fingerprint("a".repeat(64));return new LearningPlanToolReader.Preview(draft,List.of(),List.of());
     }
     @Test void schemaExposesOnlyDiscoveryAndReadOnlyPlanInputs(){
-        var specs=tool().specifications();assertThat(specs).hasSize(8);var spec=specs.stream().filter(s->s.name().equals("buildLearningPlan")).findFirst().orElseThrow();
+        var specs=tool().specifications();assertThat(specs).hasSize(9);var spec=specs.stream().filter(s->s.name().equals("buildLearningPlan")).findFirst().orElseThrow();
         assertThat(spec.parameters().properties().keySet()).containsExactlyInAnyOrder("topicQuery","topicId","goal","days","dailyMinutes","startDate","videoIds","requiredConceptIds");
         assertThat(spec.description()).contains("只读","不保存","不能猜ID");assertThat(spec.parameters().properties()).doesNotContainKeys("userId","confirmed","requestKey","sql");
     }

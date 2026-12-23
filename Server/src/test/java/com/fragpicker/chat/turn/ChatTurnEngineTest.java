@@ -40,7 +40,7 @@ class ChatTurnEngineTest {
         var result = stream(List.of(new ConversationExchange("旧问题", "旧答案")), "新问题", new TurnCancellation(), new ChatTurnListener() { @Override public void delta(int round, String text) { chunks.add(text); } });
         assertThat(chunks).containsExactly("这是", "回答"); assertThat(result.answer()).isEqualTo("这是回答"); assertThat(result.cards()).isEmpty(); assertThat(result.modelRounds()).isEqualTo(1);
         assertThat(request.get().messages()).extracting(ChatMessage::type).containsExactly(ChatMessageType.SYSTEM, ChatMessageType.USER, ChatMessageType.AI, ChatMessageType.USER);
-        assertThat(request.get().toolSpecifications()).extracting(spec -> spec.name()).containsExactlyInAnyOrder(HistorySearchTool.NAME, HistorySearchTool.SEGMENTS_NAME, HistorySearchTool.DIGEST_NAME, HistorySearchTool.SIMILAR_NAME, HistorySearchTool.GRAPH_NAME, HistorySearchTool.COMPARE_NAME, HistorySearchTool.PLAN_NAME, HistorySearchTool.REPORT_NAME);
+        assertThat(request.get().toolSpecifications()).extracting(spec -> spec.name()).containsExactlyInAnyOrder(HistorySearchTool.NAME, HistorySearchTool.SEGMENTS_NAME, HistorySearchTool.DIGEST_NAME, HistorySearchTool.SIMILAR_NAME, HistorySearchTool.GRAPH_NAME, HistorySearchTool.COMPARE_NAME, HistorySearchTool.PLAN_NAME, HistorySearchTool.REPORT_NAME, HistorySearchTool.VISUAL_NAME);
         assertThat(((SystemMessage)request.get().messages().getFirst()).text()).contains("北京时间今天是", "getDailyDigest", "Markdown 正文", "先直接给结论", "不复述问题", "搜索候选", "只返回那个视频", "不汇报检索和筛选过程", "compareSavedClaims", "INDEX_EVIDENCE_UNAVAILABLE", "不生成新分析", "semanticSupport=NOT_ASSESSED", "buildLearningPlan", "persisted=false", "goal只是目标标签", "每日时长必须来自用户明确要求");
         assertThat(result.toString()).doesNotContain("回答", "private-reasoning");
     }
@@ -56,6 +56,27 @@ class ChatTurnEngineTest {
         assertThat(result.cards()).containsExactly(card); assertThat(result.toolCalls()).isEqualTo(1); assertThat(endings).containsExactly(true, false);
         assertThat(messages.get(1).messages().get(2)).isSameAs(original); assertThat(messages.get(1).messages().get(3)).isInstanceOf(ToolExecutionResultMessage.class);
         verify(search).search(eq(9L), any());
+    }
+    @Test void visualToolProtocolReturnsOnlySelectedTimePointAndKeepsImageEvidenceIndirect() {
+        for(String mode:List.of("OCR","IMAGE")) {
+            var images=mock(ImageSearchService.class);
+            var match=new SearchResponse.Match(61600,mode.equals("OCR")?"OCR":"IMAGE_SIMILARITY",null,61600L,null,"画面中的原始文字");
+            when(search.visual(eq(9L),any(),eq(3))).thenReturn(new SearchService.VisualResult(List.of(new SearchService.VisualCard(42,"画面",null,null,null,null,match))));
+            when(images.search(eq(9L),any(),eq(3))).thenReturn(new ImageSearchService.Result(List.of(new ImageSearchService.Card(42,"画面",null,null,null,null,.6,match)),12));
+            @SuppressWarnings("unchecked") ObjectProvider<StreamingChatModel> provider=mock(ObjectProvider.class);when(provider.getIfAvailable()).thenReturn(model);
+            var visualEngine=new ChatTurnEngine(provider,new HistoryToolFactory(search,new ObjectMapper().findAndRegisterModules(),null,null,null,null,null,null,images),new ChatTurnProperties(Duration.ofSeconds(3),1));
+            var n=new AtomicInteger();var requests=new ArrayList<ChatRequest>();
+            String answer="画面中的原始文字[资料42#61600]";
+            doAnswer(invocation->{ChatRequest request=invocation.getArgument(0);requests.add(request);StreamingChatResponseHandler callback=invocation.getArgument(1);
+                if(n.getAndIncrement()==0)complete(callback,AiMessage.from(ToolExecutionRequest.builder().id("visual").name(HistorySearchTool.VISUAL_NAME).arguments("{\"mode\":\""+mode+"\",\"query\":\"原始文字\"}").build()));
+                else {emit(callback,answer);complete(callback,AiMessage.from(answer));}return null;
+            }).when(model).chat(any(ChatRequest.class),any(StreamingChatResponseHandler.class));
+            var result=visualEngine.stream(new CurrentUser(9L),List.of(),"查找画面",new TurnCancellation(),new ChatTurnListener(){});
+            assertThat(result.cards()).hasSize(1);assertThat(result.cards().getFirst().match()).isEqualTo(match);assertThat(result.toolCalls()).isOne();
+            assertThat(((ToolExecutionResultMessage)requests.get(1).messages().getLast()).text()).contains(mode.equals("OCR")?"MACHINE_OCR_REQUIRES_REVIEW":"VISUAL_CANDIDATE_NOT_PROOF");
+            assertThat(EvidenceReview.inspect(result.answer(),result.cards()).checks().getFirst().status()).isEqualTo(mode.equals("OCR")?EvidenceReview.Status.SUPPORTED:EvidenceReview.Status.INSUFFICIENT);
+            assertThat(((SystemMessage)requests.getFirst().messages().getFirst()).text()).contains("searchVisualEvidence","不把语音转写当成看过画面");
+        }
     }
     @Test void boundsToolLoopAndRemovesToolsAfterThreeAttempts() {
         var index = new AtomicInteger(); var requests = new ArrayList<ChatRequest>();
