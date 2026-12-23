@@ -1,7 +1,7 @@
 {
   "schema": "fragpicker-competition-progress/v1",
-  "basisCommit": "fbe284f022e881c3556b66fb20f560fe59d56f26",
-  "auditedAt": "2026-12-24T07:01:26+08:00",
+  "basisCommit": "5893d1d8c3ac52c8df7bcdebb82681364daea81c",
+  "auditedAt": "2026-12-24T07:28:08+08:00",
   "fullGoalComplete": false,
   "scope": "用户完整12阶段升级计划、跨模块约束、综合验收及参赛交付；核心优先，零碎功能可延期但不能算完成",
   "stateLabels": {
@@ -559,6 +559,22 @@
     "Android/app/src/androidTest/java/com/fragpicker/android/SearchScreenTest.kt": {
       "kind": "file",
       "sha256": "ef5a541913d25b679a859035e55d8810ca6ec18ce0ac9bb5d39618d898e6078d"
+    },
+    "Server/scripts/Test-MySql.ps1": {
+      "kind": "file",
+      "sha256": "699b95bb55b5d2fd097c1af7e7a9ec7e4eb2570e3f4e787fb7e0249f4705d065"
+    },
+    "Server/scripts/MySqlFixtureLifecycle.ps1": {
+      "kind": "file",
+      "sha256": "8f902bb9a0b2a7d2c0e9e755cb6b0fa5d77579728d7f74d84408310b958fcf34"
+    },
+    "Server/scripts/tests/Test-MySqlFixtureLifecycle.ps1": {
+      "kind": "file",
+      "sha256": "7ac0e78edadfab89e495203bd5dd8a3ebc47aa79827eaaccb00b5e4f42987c73"
+    },
+    "docs/MYSQL_TEST_FIXTURE_LIFECYCLE.md": {
+      "kind": "file",
+      "sha256": "e11a2565b35277540099e5c011c42abe1a1beffabfb70a18dbd52361e11202e9"
     }
   },
   "requirements": [
@@ -1152,9 +1168,13 @@
         "Server/scripts/Start-Server.ps1",
         "Server/scripts/CoreChain.py",
         "docs/CORE_CHAIN_ACCEPTANCE.md",
-        "Android/app/src/androidTest/java/com/fragpicker/android/CoreCloudDeviceIntegrationTest.kt"
+        "Android/app/src/androidTest/java/com/fragpicker/android/CoreCloudDeviceIntegrationTest.kt",
+        "Server/scripts/Test-MySql.ps1",
+        "Server/scripts/MySqlFixtureLifecycle.ps1",
+        "Server/scripts/tests/Test-MySqlFixtureLifecycle.ps1",
+        "docs/MYSQL_TEST_FIXTURE_LIFECYCLE.md"
       ],
-      "notes": "有多次局部基线；PROJECT_PLAN仍写四页、云验证延后，与现状冲突。",
+      "notes": "有多次局部基线；PROJECT_PLAN仍写四页、云验证延后，与现状冲突。 已为Windows独立MySQL验收增加默认只清理本次已停机数据、显式保留、空间前置检查、服务目录身份核对及环境还原；18项PowerShell保护用例与指定22项MySQL/HTTP回归通过，不代表全工程回归或资源全覆盖。",
       "acceptanceNeeded": "本次建立审计，仍需最新完整回归。",
       "proofRefs": []
     },
@@ -1226,9 +1246,13 @@
         "Server/pom.xml",
         "Server/src/main/resources/application.yml",
         "Server/src/main/resources/db/migration",
-        "Server/scripts/Start-Server.ps1"
+        "Server/scripts/Start-Server.ps1",
+        "Server/scripts/Test-MySql.ps1",
+        "Server/scripts/MySqlFixtureLifecycle.ps1",
+        "Server/scripts/tests/Test-MySqlFixtureLifecycle.ps1",
+        "docs/MYSQL_TEST_FIXTURE_LIFECYCLE.md"
       ],
-      "notes": "model_usage和预算存在；单价缺失时费用未知，资源使用全覆盖未证明。",
+      "notes": "model_usage和预算存在；单价缺失时费用未知，资源使用全覆盖未证明。 已为Windows独立MySQL验收增加默认只清理本次已停机数据、显式保留、空间前置检查、服务目录身份核对及环境还原；18项PowerShell保护用例与指定22项MySQL/HTTP回归通过，不代表全工程回归或资源全覆盖。",
       "acceptanceNeeded": "配置真实单价/上限并核对CPU内存存储统计。",
       "proofRefs": []
     },

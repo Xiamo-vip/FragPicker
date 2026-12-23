@@ -1,7 +1,11 @@
 param([string]$MySqlBin, [switch]$AndroidAuth, [int]$HttpPort = 0, [switch]$Gradle, [switch]$AndroidChatLive, [switch]$AndroidKnowledgeFixture, [switch]$AndroidDigestLive,
-    [string]$AndroidGradleInitScript, [string]$AndroidTestClass, [switch]$AndroidRetryFixture, [switch]$AndroidPreviewFixture)
+    [string]$AndroidGradleInitScript, [string]$AndroidTestClass, [switch]$AndroidRetryFixture, [switch]$AndroidPreviewFixture,
+    [switch]$KeepTestData, [ValidateRange(256,1048576)][int]$MinimumFreeMB=2048,
+    [ValidatePattern('^[A-Za-z0-9_.$*#?+,\-]+$')][string]$TestSelection, [switch]$Offline)
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'MySqlFixtureLifecycle.ps1')
+if ($Gradle -and $TestSelection) { throw 'TestSelection uses Maven patterns; omit Gradle or omit TestSelection' }
 if ($AndroidChatLive -and (-not $AndroidAuth -or [string]::IsNullOrWhiteSpace($env:AI_CHAT_API_KEY))) {
     throw 'AndroidChatLive requires AndroidAuth and AI_CHAT_API_KEY in the process environment'
 }
@@ -64,8 +68,8 @@ if (-not $MySqlBin) {
 }
 $serverRoot = Split-Path $PSScriptRoot
 $workspaceRoot = Split-Path $serverRoot
-$testRoot = Join-Path $workspaceRoot ('.tools/mysql-test-' + [guid]::NewGuid().ToString('N'))
-New-Item -ItemType Directory -Path $testRoot -Force | Out-Null
+$fixture = New-MySqlTestFixture -WorkspaceRoot $workspaceRoot -MinimumFreeMB $MinimumFreeMB
+$testRoot = $fixture.Root
 $dataPath = Join-Path $testRoot 'data'
 $mysqlBase = Split-Path $MySqlBin
 $mysqld = Join-Path $MySqlBin 'mysqld.exe'
@@ -74,17 +78,19 @@ $mysqladmin = Join-Path $MySqlBin 'mysqladmin.exe'
 $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0)
 $listener.Start()
 $port = $listener.LocalEndpoint.Port
+$fixture.Port = $port
 $listener.Stop()
 $savedEnvironment = @{}
 $testServiceFlags = @('AI_CHAT_ENABLED','PARSEVIDEO_ENABLED','OSS_ENABLED','TINGWU_ENABLED','INGESTION_WORKER_ENABLED',
     'MEDIA_WORKER_ENABLED','VISUAL_CLIENT_ENABLED','VISUAL_WORKER_ENABLED','VISUAL_EMBEDDING_WORKER_ENABLED','TRANSCRIPTION_WORKER_ENABLED','MEDIA_CLEANUP_ENABLED','KNOWLEDGE_ENRICHMENT_ENABLED',
     'KNOWLEDGE_INDEX_ENABLED','DIGEST_WORKER_ENABLED','DIGEST_SCHEDULE_ENABLED','CLAIMS_MANUAL_COMPARE_ENABLED','REVIEW_GENERATION_ENABLED','FEYNMAN_GENERATION_ENABLED','ACTION_AI_ENABLED','REPORT_WORKER_ENABLED','OFFLINE_WORKER_ENABLED')
 foreach ($name in (@('DB_TEST_URL','DB_TEST_USERNAME','DB_TEST_PASSWORD','MYSQL_PWD','JWT_SIGNING_KEY',
-        'DB_URL','DB_USERNAME','DB_PASSWORD','SERVER_PORT','ANDROID_KNOWLEDGE_FIXTURE','ANDROID_GRAPH_FIXTURE','ANDROID_CLAIMS_FIXTURE','ANDROID_COMPARISON_FIXTURE','ANDROID_RETRY_FIXTURE','ANDROID_PREVIEW_FIXTURE','ANDROID_REVIEW_GENERATION_FIXTURE','ANDROID_FEYNMAN_FIXTURE','ANDROID_ACTION_FIXTURE','ANDROID_ACTION_AI_FIXTURE','ANDROID_REPORT_ANALYSIS_FIXTURE') + $testServiceFlags)) {
+        'DB_URL','DB_USERNAME','DB_PASSWORD','SERVER_PORT','ANDROID_DISCOVERY_FIXTURE','ANDROID_KNOWLEDGE_FIXTURE','ANDROID_GRAPH_FIXTURE','ANDROID_CLAIMS_FIXTURE','ANDROID_COMPARISON_FIXTURE','ANDROID_RETRY_FIXTURE','ANDROID_PREVIEW_FIXTURE','ANDROID_REVIEW_GENERATION_FIXTURE','ANDROID_FEYNMAN_FIXTURE','ANDROID_ACTION_FIXTURE','ANDROID_ACTION_AI_FIXTURE','ANDROID_REPORT_ANALYSIS_FIXTURE') + $testServiceFlags)) {
     $savedEnvironment[$name] = [Environment]::GetEnvironmentVariable($name)
 }
 $testProcess = $null
 $apiProcess = $null
+$mysqlIdentityVerified = $false
 try {
     $env:MYSQL_PWD = $null
     & $mysqld '--no-defaults' '--initialize-insecure' "--basedir=$mysqlBase" "--datadir=$dataPath" '--console' *> (Join-Path $testRoot 'initialize.log')
@@ -95,12 +101,19 @@ try {
         -RedirectStandardOutput (Join-Path $testRoot 'stdout.log') -RedirectStandardError (Join-Path $testRoot 'stderr.log')
     $ready = $false
     for ($attempt=0; $attempt -lt 80; $attempt++) {
+        if ($testProcess.HasExited) { throw "Test MySQL exited; see $testRoot/stderr.log" }
         & $mysqladmin '--no-defaults' '--host=127.0.0.1' "--port=$port" '--user=root' 'ping' *> $null
         if ($LASTEXITCODE -eq 0) { $ready = $true; break }
         if ($testProcess.HasExited) { throw "Test MySQL exited; see $testRoot/stderr.log" }
         Start-Sleep -Milliseconds 250
     }
     if (-not $ready) { throw 'Test MySQL did not become ready' }
+    $identity = & $mysql '--no-defaults' '--host=127.0.0.1' "--port=$port" '--user=root' '--batch' '--raw' '--skip-column-names' '--execute=SELECT @@datadir, @@port;'
+    if ($LASTEXITCODE -ne 0) { throw 'Could not read test database identity' }
+    $parts = ([string]$identity).Trim() -split "`t"
+    if ($parts.Count -ne 2) { throw 'Invalid test database identity response' }
+    Assert-MySqlTestDatabaseIdentity -Fixture $fixture -ReportedDirectory $parts[0] -ReportedPort ([int]$parts[1])
+    $mysqlIdentityVerified = $true
     $testPassword = [guid]::NewGuid().ToString('N')
     $setupSql = "CREATE DATABASE fragpicker_test CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci; ALTER USER 'root'@'localhost' IDENTIFIED BY '$testPassword';"
     & $mysql '--no-defaults' '--host=127.0.0.1' "--port=$port" '--user=root' "--execute=$setupSql"
@@ -113,7 +126,7 @@ try {
     if ($AndroidTestClass -eq 'com.fragpicker.android.DiscoveryDeviceIntegrationTest') {
         if (-not $AndroidKnowledgeFixture) { throw 'DiscoveryDeviceIntegrationTest requires AndroidKnowledgeFixture' }
         $env:ANDROID_DISCOVERY_FIXTURE = '1'
-    }
+    } else { $env:ANDROID_DISCOVERY_FIXTURE = '0' }
     if ($AndroidTestClass -eq 'com.fragpicker.android.GraphDeviceIntegrationTest' -and -not $AndroidKnowledgeFixture) {
         throw 'GraphDeviceIntegrationTest requires AndroidKnowledgeFixture'
     }
@@ -132,13 +145,20 @@ try {
     # Isolated verification uses explicit overrides, including the packaged Android test backend.
     foreach ($name in $testServiceFlags) { [Environment]::SetEnvironmentVariable($name,'false') }
     Write-Output "Running integration tests on isolated MySQL at localhost:$port. Existing MySQL service is untouched."
+    Assert-MySqlTestHeadroom -WorkspaceRoot $workspaceRoot -MinimumFreeMB $MinimumFreeMB
     if ($Gradle) {
-        & (Join-Path $serverRoot 'gradlew.bat') '-p' $serverRoot 'clean' 'build' '--no-daemon' '--console=plain'
+        $buildArguments = @('-p',$serverRoot,'clean','build','--no-daemon','--console=plain')
+        if ($Offline) { $buildArguments += '--offline' }
+        & (Join-Path $serverRoot 'gradlew.bat') @buildArguments
     } else {
-        & (Join-Path $serverRoot 'mvnw.cmd') '-B' '-ntp' '-f' (Join-Path $serverRoot 'pom.xml') 'verify'
+        $buildArguments = @('-B','-ntp','-f',(Join-Path $serverRoot 'pom.xml'))
+        if ($Offline) { $buildArguments += '-o' }
+        if ($TestSelection) { $buildArguments += "-Dtest=$TestSelection" }
+        & (Join-Path $serverRoot 'mvnw.cmd') @buildArguments 'verify'
     }
     if ($LASTEXITCODE -ne 0) { throw 'MySQL integration verification failed' }
     if ($AndroidAuth) {
+        Assert-MySqlTestHeadroom -WorkspaceRoot $workspaceRoot -MinimumFreeMB $MinimumFreeMB
         $httpListener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, $HttpPort)
         $httpListener.Start()
         $HttpPort = $httpListener.LocalEndpoint.Port
@@ -247,12 +267,24 @@ try {
         }
     }
 } finally {
-    if ($apiProcess -and -not $apiProcess.HasExited) { Stop-Process -Id $apiProcess.Id }
-    if ($testProcess -and -not $testProcess.HasExited) {
-        & $mysqladmin '--no-defaults' '--host=127.0.0.1' "--port=$port" '--user=root' 'shutdown' *> $null
-        if (-not $testProcess.WaitForExit(5000)) { Stop-Process -Id $testProcess.Id }
-    }
-    foreach ($name in $savedEnvironment.Keys) {
-        [Environment]::SetEnvironmentVariable($name, $savedEnvironment[$name])
+    try {
+        if ($apiProcess -and -not $apiProcess.HasExited) {
+            Stop-Process -InputObject $apiProcess -ErrorAction Stop
+            if (-not $apiProcess.WaitForExit(5000)) { throw 'Test API did not stop; retaining test data' }
+        }
+        if ($testProcess -and -not $testProcess.HasExited) {
+            if ($mysqlIdentityVerified) {
+                & $mysqladmin '--no-defaults' '--host=127.0.0.1' "--port=$port" '--user=root' 'shutdown' *> $null
+            }
+            if (-not $testProcess.WaitForExit(5000)) {
+                Stop-Process -InputObject $testProcess -ErrorAction Stop
+                if (-not $testProcess.WaitForExit(5000)) { throw 'Test MySQL did not stop; retaining test data' }
+            }
+        }
+        Complete-MySqlTestFixture -Fixture $fixture -DatabaseProcess $testProcess -ApiProcess $apiProcess -KeepData:$KeepTestData
+    } finally {
+        foreach ($name in $savedEnvironment.Keys) {
+            [Environment]::SetEnvironmentVariable($name, $savedEnvironment[$name])
+        }
     }
 }
