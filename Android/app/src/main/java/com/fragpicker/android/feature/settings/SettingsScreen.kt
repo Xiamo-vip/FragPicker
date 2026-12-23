@@ -28,7 +28,7 @@ import com.fragpicker.android.feature.auth.LoginUiState
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(mode: ThemeMode, onMode: (ThemeMode) -> Unit, account: LoginUiState,
-                   onLogout: () -> Unit, onBack: (() -> Unit)? = null, onUpgrade: (() -> Unit)? = null, onUsage: (() -> Unit)? = null, onReview: (() -> Unit)? = null) {
+                   onLogout: () -> Unit, onBack: (() -> Unit)? = null, onUpgrade: (() -> Unit)? = null, onUsage: (() -> Unit)? = null, onReview: (() -> Unit)? = null, onReports: (() -> Unit)? = null) {
     var confirmLogout by remember { mutableStateOf(false) }
     var themeAnchor by remember { mutableStateOf(Offset.Zero) }
     val reveal = LocalThemeReveal.current
@@ -63,6 +63,7 @@ fun SettingsScreen(mode: ThemeMode, onMode: (ThemeMode) -> Unit, account: LoginU
                 }
             }
             account.user?.let { user ->
+                onReports?.let { open -> OutlinedButton(onClick=open,modifier=Modifier.fillMaxWidth().testTag("settings_reports")){Text("知识成长报告")} }
                 onReview?.let { open -> OutlinedButton(onClick=open,modifier=Modifier.fillMaxWidth().testTag("settings_review")){Text("主动复习")} }
                 onUpgrade?.let { open ->
                     OutlinedButton(onClick = open, modifier = Modifier.fillMaxWidth().testTag("settings_upgrade")) {

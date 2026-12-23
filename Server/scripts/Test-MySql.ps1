@@ -43,6 +43,10 @@ if ($AndroidTestClass -eq 'com.fragpicker.android.ActionAiDeviceIntegrationTest'
     (-not $AndroidAuth -or -not $AndroidKnowledgeFixture -or $Gradle -or $AndroidPreviewFixture -or $AndroidChatLive -or $AndroidDigestLive)) {
     throw 'Model action device verification requires AndroidAuth, AndroidKnowledgeFixture, Maven and disabled live providers'
 }
+if ($AndroidTestClass -eq 'com.fragpicker.android.ReportDeviceIntegrationTest' -and
+    (-not $AndroidAuth -or -not $AndroidKnowledgeFixture -or $Gradle -or $AndroidPreviewFixture -or $AndroidChatLive -or $AndroidDigestLive)) {
+    throw 'Report device verification requires AndroidAuth, AndroidKnowledgeFixture, Maven and disabled live providers'
+}
 if (-not $MySqlBin) {
     $MySqlBin = Split-Path (Get-Command mysqld.exe -ErrorAction Stop).Source
 }
@@ -157,6 +161,10 @@ try {
             $javaArguments = @("-Dloader.path=$serverRoot/target/test-classes",
                 '-Dloader.main=com.fragpicker.PreviewDeviceBackend', '-cp', "`"$jar`"",
                 'org.springframework.boot.loader.launch.PropertiesLauncher')
+        }
+        if ($AndroidTestClass -eq 'com.fragpicker.android.ReportDeviceIntegrationTest') {
+            # Exercise the real free worker; no test-only endpoint or model/provider is enabled.
+            $javaArguments += @('--fragpicker.reports.enabled=true','--fragpicker.reports.poll-delay=1s')
         }
         $apiProcess = Start-Process -FilePath $javaExe -ArgumentList ($javaArguments + @(
             '--spring.profiles.active=database', '--server.address=127.0.0.1')) -WindowStyle Hidden -PassThru `
