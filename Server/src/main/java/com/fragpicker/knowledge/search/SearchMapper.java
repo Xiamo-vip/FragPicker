@@ -6,6 +6,19 @@ import java.util.List;
 
 @Mapper
 public interface SearchMapper {
+    // Apply within every channel's candidate query, before ranking, limits and index publication.
+    String SOURCE_FILTER = """
+            <if test="scope.platform != null">
+                AND f.source_host
+                <choose><when test="scope.platform == 'OTHER'">NOT IN</when><otherwise>IN</otherwise></choose>
+                <foreach collection="scope.platformHosts()" item="host" open="(" separator="," close=")">#{host}</foreach>
+            </if>
+            <if test="scope.topicId != null">
+                AND EXISTS (SELECT 1 FROM learning_topic_fragments tf
+                    JOIN learning_topics t ON t.id=tf.topic_id AND t.user_id=tf.user_id AND t.deleted_at IS NULL
+                    WHERE tf.user_id=f.user_id AND tf.fragment_id=f.id AND tf.topic_id=#{scope.topicId})
+            </if>
+            """;
     // Apply before each channel ranks or paginates. Missing rows and explicit clears both mean NONE.
     String INTENT_FILTER = """
             <if test="scope.intentKind != null">
@@ -41,7 +54,7 @@ public interface SearchMapper {
             JOIN fragments f ON f.id=n.fragment_id AND f.user_id=n.user_id
             WHERE n.user_id=#{scope.userId} AND LOCATE(#{scope.query},n.note)&gt;0
             <if test="scope.keyword != null">AND LOCATE(#{scope.keyword},n.note)&gt;0</if>
-            """ + INTENT_FILTER + """
+            """ + INTENT_FILTER + SOURCE_FILTER + """
             <if test="scope.fromDate != null">AND f.business_date &gt;= #{scope.fromDate}</if>
             <if test="scope.toDate != null">AND f.business_date &lt;= #{scope.toDate}</if>
             <if test="scope.author != null">
@@ -92,7 +105,7 @@ public interface SearchMapper {
             LEFT JOIN fragment_video_metadata m ON m.fragment_id=v.fragment_id AND m.user_id=v.user_id
             LEFT JOIN fragment_knowledge k ON k.fragment_id=v.fragment_id AND k.user_id=v.user_id
             WHERE v.user_id=#{scope.userId} AND v.ocr_status='OK' AND LOCATE(#{scope.query},v.ocr_text)&gt;0
-            """ + INTENT_FILTER + """
+            """ + INTENT_FILTER + SOURCE_FILTER + """
             <if test="scope.fromDate != null">AND f.business_date &gt;= #{scope.fromDate}</if>
             <if test="scope.toDate != null">AND f.business_date &lt;= #{scope.toDate}</if>
             <if test="scope.author != null">AND LOCATE(#{scope.author},m.author_name)&gt;0</if>
@@ -121,7 +134,7 @@ public interface SearchMapper {
     String FILTER = """
             WHERE i.user_id = #{scope.userId} AND f.status = 'READY' AND i.model_id = #{model} AND i.dimensions = 512
             AND i.chunker_version IN (#{chunker},'""" + UnicodeChunker.LEGACY_VERSION + "') " + """
-            """ + INTENT_FILTER + """
+            """ + INTENT_FILTER + SOURCE_FILTER + """
             <if test="scope.fromDate != null">AND f.business_date &gt;= #{scope.fromDate}</if>
             <if test="scope.toDate != null">AND f.business_date &lt;= #{scope.toDate}</if>
             <if test="scope.category != null">AND JSON_CONTAINS(k.categories, JSON_QUOTE(#{scope.category})) = 1</if>

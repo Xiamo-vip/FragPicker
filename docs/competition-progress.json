@@ -1,7 +1,7 @@
 {
   "schema": "fragpicker-competition-progress/v1",
-  "basisCommit": "30751963e796ca48824633dd5a715e1b181a51f1",
-  "auditedAt": "2026-12-24T05:23:06+08:00",
+  "basisCommit": "3b2df8da9fb051293592e28e53e0364326e710ec",
+  "auditedAt": "2026-12-24T05:58:17+08:00",
   "fullGoalComplete": false,
   "scope": "用户完整12阶段升级计划、跨模块约束、综合验收及参赛交付；核心优先，零碎功能可延期但不能算完成",
   "stateLabels": {
@@ -318,11 +318,11 @@
     },
     "Server/src/main/java/com/fragpicker/knowledge/search/SearchService.java": {
       "kind": "file",
-      "sha256": "ced939116230613bf3bc3463fb078a1a65aef638cf7d382a52d1787857b39a0a"
+      "sha256": "e0f898019b02c7353edb9bd3911f6c389ba92c617439b86a31cb7506af44f5c5"
     },
     "Server/src/main/java/com/fragpicker/knowledge/search/SearchRequest.java": {
       "kind": "file",
-      "sha256": "c6c9b3c38742b5af3f743e2fd3309c1af80c587de0b24d7a342c6688c1880a0a"
+      "sha256": "4b18490790741874d8364111c427c69d6c47c749be0d857f2dac0cbe67fac05c"
     },
     "Android/app/src/main/java/com/fragpicker/android/feature/search/SearchScreen.kt": {
       "kind": "file",
@@ -338,7 +338,7 @@
     },
     "Server/src/main/java/com/fragpicker/knowledge/search/UnifiedSearchController.java": {
       "kind": "file",
-      "sha256": "964c1d6e9e2fb538c8f63505649779287d1305b560ddb1e340aa844e160cdd8a"
+      "sha256": "4ae79f937e921fa49af0883cbd78804ff4af1e26968cd38839899cd808c71459"
     },
     "Server/src/main/java/com/fragpicker/knowledge/search/ImageSearchService.java": {
       "kind": "file",
@@ -495,6 +495,38 @@
     "Android/app/src/androidTest/java/com/fragpicker/android/ContextFrameDeviceIntegrationTest.kt": {
       "kind": "file",
       "sha256": "6cda4f06f89f030af08d59d399ca6b113f0036f95657251ac3bc13113dba489b"
+    },
+    "Server/src/main/java/com/fragpicker/knowledge/search/ImageSearchMapper.java": {
+      "kind": "file",
+      "sha256": "d820d48cb141d985d9798f84190f628bb7a335fca73cb538887d39d5766373bb"
+    },
+    "Server/src/main/java/com/fragpicker/knowledge/search/SearchController.java": {
+      "kind": "file",
+      "sha256": "fe766d1cda0d9a72eca86e5729939e20b6c02b191dbc216740600dd3dc15a8bd"
+    },
+    "Server/src/main/java/com/fragpicker/knowledge/search/SearchMapper.java": {
+      "kind": "file",
+      "sha256": "7234f217c41876f7cf10f3ce59754cc6b57749af9a7da0e4d4db1f6d7f802329"
+    },
+    "Server/src/main/java/com/fragpicker/knowledge/search/SearchPlatform.java": {
+      "kind": "file",
+      "sha256": "536e48b318f13a602f9f6e4b0282f0addc5334ed8f92423f3ff7ccf69e664dab"
+    },
+    "Server/src/main/java/com/fragpicker/knowledge/search/SearchScope.java": {
+      "kind": "file",
+      "sha256": "96d5e7250d93527341f2eb18e80434bc2497ab72fe81acc424e31553e27d5708"
+    },
+    "Server/src/test/java/com/fragpicker/knowledge/search/SearchSourceFilterTest.java": {
+      "kind": "file",
+      "sha256": "c539a5600f852a62208c9fb53cae37807d9993cfbe2a9c128a2a5fe998daa10f"
+    },
+    "Server/src/test/java/com/fragpicker/knowledge/search/SearchSourceFilterIntegrationTest.java": {
+      "kind": "file",
+      "sha256": "7de5a4b96327171e16c20774f0a0e88bdb92ee64f426a3f4bed0b92570e50118"
+    },
+    "docs/SEARCH_SOURCE_FILTERS.md": {
+      "kind": "file",
+      "sha256": "dcebfe651f89d67ee0c0f589c46d84ee00146b160be341cd7b2229ea2690d9ac"
     }
   },
   "requirements": [
@@ -1420,10 +1452,19 @@
         "Android/app/src/main/java/com/fragpicker/android/feature/search/SearchScreen.kt",
         "Server/src/test/java/com/fragpicker/knowledge/search/SearchServiceTest.java",
         "Server/src/main/java/com/fragpicker/knowledge/intent",
-        "Android/app/src/main/java/com/fragpicker/android/feature/intent"
+        "Android/app/src/main/java/com/fragpicker/android/feature/intent",
+        "Server/src/main/java/com/fragpicker/knowledge/search/ImageSearchMapper.java",
+        "Server/src/main/java/com/fragpicker/knowledge/search/SearchController.java",
+        "Server/src/main/java/com/fragpicker/knowledge/search/SearchMapper.java",
+        "Server/src/main/java/com/fragpicker/knowledge/search/SearchPlatform.java",
+        "Server/src/main/java/com/fragpicker/knowledge/search/SearchScope.java",
+        "Server/src/main/java/com/fragpicker/knowledge/search/UnifiedSearchController.java",
+        "Server/src/test/java/com/fragpicker/knowledge/search/SearchSourceFilterTest.java",
+        "Server/src/test/java/com/fragpicker/knowledge/search/SearchSourceFilterIntegrationTest.java",
+        "docs/SEARCH_SOURCE_FILTERS.md"
       ],
-      "notes": "SearchRequest包含日期/分类/作者/keyword/intent，无平台/专题过滤字段。",
-      "acceptanceNeeded": "补平台和专题过滤，跨账号/组合/分页验收。",
+      "notes": "后端已加入平台与当前用户专题筛选，覆盖视频/基线片段/混合/笔记/OCR/图像/统一七条路径；候选排序截断前过滤，旧请求兼容，真实MySQL/HTTP及单元22项通过。Android尚未接入，不标整项完成。",
+      "acceptanceNeeded": "Android平台与专题选择、清除、组合条件/账号切换/错误状态设备回归；扩展真实多平台多专题分页样本。",
       "proofRefs": []
     },
     {

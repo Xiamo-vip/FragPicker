@@ -18,6 +18,13 @@ public class SearchController {
         this.images = images;
     }
 
+    public record PlatformChoice(String code, String label) {}
+    @GetMapping("/search/platforms")
+    public ResponseEntity<java.util.List<PlatformChoice>> platforms(@AuthenticationPrincipal CurrentUser user) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(java.util.Arrays.stream(SearchPlatform.values())
+                .map(p -> new PlatformChoice(p.name(), p.label())).toList());
+    }
+
     @PostMapping("/search/images")
     public ResponseEntity<ImageSearchService.Result> images(@AuthenticationPrincipal CurrentUser user,
             @RequestBody SearchRequest request, @RequestParam(defaultValue = "3") int perVideo) {

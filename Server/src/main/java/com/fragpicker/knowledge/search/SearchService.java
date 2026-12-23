@@ -251,9 +251,16 @@ public class SearchService {
                     && Character.getType(c) != Character.FORMAT)) throw invalid();
             kind = "CUSTOM";
         }
+        if (request.platform() != null && request.platform().codePoints().anyMatch(Character::isISOControl)) throw invalid();
+        String platform = checked(request.platform(), 32);
+        if (platform != null) {
+            try { platform = SearchPlatform.valueOf(platform.toUpperCase(Locale.ROOT)).name(); }
+            catch (IllegalArgumentException bad) { throw invalid(); }
+        }
+        if (request.topicId() != null && request.topicId() < 1) throw invalid();
         return new SearchScope(userId, query, request.fromDate(), request.toDate(),
                 request.category() == null ? null : request.category().name(), checked(request.author(), 100),
-                checked(request.keyword(), 64), limit, kind, label);
+                checked(request.keyword(), 64), limit, kind, label, platform, request.topicId());
     }
     private static String checked(String value, int max) {
         if (value == null) return null; String text = value.strip(); if (text.isEmpty() || text.codePointCount(0, text.length()) > max || text.codePoints().anyMatch(Character::isISOControl)) throw invalid(); return text;
