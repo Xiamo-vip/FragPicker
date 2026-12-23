@@ -31,6 +31,10 @@ public class UsageLedgerService {
     private org.springframework.beans.factory.ObjectProvider<com.fragpicker.learning.action.ActionAiSettings> actionSettings;
     @org.springframework.beans.factory.annotation.Autowired
     public void actionSupport(com.fragpicker.learning.action.ActionAiMapper jobs,org.springframework.beans.factory.ObjectProvider<com.fragpicker.learning.action.ActionAiQueue> inputs,org.springframework.beans.factory.ObjectProvider<com.fragpicker.learning.action.ActionAiSettings> settings){this.actionJobs=jobs;this.actionInputs=inputs;this.actionSettings=settings;}
+    private com.fragpicker.learning.report.ReportChatMapper reportChats;
+    private org.springframework.beans.factory.ObjectProvider<com.fragpicker.learning.report.PeriodicReportToolReader> reportReader;
+    @org.springframework.beans.factory.annotation.Autowired
+    public void reportChatSupport(com.fragpicker.learning.report.ReportChatMapper mapper,org.springframework.beans.factory.ObjectProvider<com.fragpicker.learning.report.PeriodicReportToolReader> reader){this.reportChats=mapper;this.reportReader=reader;}
     public record Change(Long expectedRevision,boolean enabled,Integer dailyCallLimit,BigDecimal dailyCostLimit,String pricingFingerprint,boolean acknowledgeOverrun) {}
     public record Policy(boolean enabled,int dailyCallLimit,BigDecimal dailyCostLimit,String currency,String pricingFingerprint,boolean blocked,long revision) {}
     public record BudgetView(Policy policy,UsageProperties.Quote currentQuote,LocalDate businessDate,UsageMapper.Totals today,List<String> coveredPurposes) {}
@@ -171,6 +175,19 @@ public class UsageLedgerService {
         if(turn!=null){
             if(data.validChat(turn)==null)throw new UsageAdmissionFailure("AI_BUDGET_CHAT_CHANGED",now().plusHours(1));
             if(data.chatRounds(owner,turn.id())!=round)throw new UsageAdmissionFailure("AI_BUDGET_CHAT_ALREADY_STARTED",now().plusHours(1));
+            if(reportChats!=null || turn.reportInterpretation()){
+                if(reportChats==null || reportReader==null)throw new UsageAdmissionFailure("AI_REPORT_CONTEXT_CHANGED",now().plusHours(1));
+                var required=reportChats.required(owner,turn.id());var bound=reportChats.get(owner,turn.id());
+                if(required==null || required!=turn.reportInterpretation() || required!=(bound!=null))throw new UsageAdmissionFailure("AI_REPORT_CONTEXT_CHANGED",now().plusHours(1));
+                if(bound!=null){
+                    if(round!=0)throw new UsageAdmissionFailure("AI_BUDGET_CHAT_ALREADY_STARTED",now().plusHours(1));
+                    if(!q.providerEnabled())throw new UsageAdmissionFailure("AI_REPORT_PROVIDER_DISABLED",now().plusHours(1));
+                    if(!q.fingerprint().equals(bound.pricingFingerprint()))throw new UsageAdmissionFailure("AI_BUDGET_PRICING_CHANGED",now().plusHours(1));
+                    try{var current=reportReader.getObject().read(owner,bound.periodKind(),bound.anchorDate().toString());
+                        if(!com.fragpicker.learning.report.ReportChatService.matches(bound,current) || !bound.intentHash().equals(com.fragpicker.learning.report.ReportChatService.intentHash(turn.question(),new com.fragpicker.learning.report.ReportChatService.Input(bound.reportId(),bound.reportRevision(),bound.inputFingerprint(),bound.pricingFingerprint(),true))))throw new IllegalStateException();
+                    }catch(RuntimeException changed){throw new UsageAdmissionFailure("AI_REPORT_SOURCE_CHANGED",now().plusHours(1));}
+                }
+            }
         }
         if(b.enabled()){
             if(b.blocked())throw new UsageAdmissionFailure("AI_BUDGET_OVERRUN_REVIEW",now().plusHours(1));

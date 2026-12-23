@@ -111,6 +111,13 @@ public class HistorySearchTool {
         catch(IllegalArgumentException invalid){return error("INVALID_TOOL_ARGUMENTS");}
         catch(Exception unavailable){return error("TOOL_UNAVAILABLE");}
     }
+    /** Server-confirmed context only; not exported in the model tool schema. */
+    public synchronized String seedStructuredReport(long authenticatedOwner,com.fragpicker.learning.report.PeriodicReportToolReader.Observation observed){
+        if(authenticatedOwner!=owner || calls!=0 || observed==null || observed.proof()==null)throw new IllegalArgumentException("Invalid confirmed report context");
+        try{var contract=new com.fragpicker.learning.report.ReportInterpretation(json).catalog(observed.view());String result=json.writeValueAsString(Map.of("report",observed.view(),"interpretationContract",contract));if(result.length()>16384)throw new IllegalArgumentException();
+            calls=1;reportProofs.put(observed.proof().reportId(),observed.proof());structuredReports.put(observed.proof().reportId(),observed.view());return result;
+        }catch(com.fasterxml.jackson.core.JsonProcessingException e){throw new IllegalArgumentException("Invalid confirmed report context");}
+    }
     public synchronized String getPeriodicReport(String period,String date){return getPeriodicReport(period,date,false);}
     /** Not exported as tools. Structured output never passes model-authored prose/numbers into the final answer. */
     public synchronized String structuredReportInstructions(){return structuredReports.isEmpty()?null:new com.fragpicker.learning.report.ReportInterpretation(json).instructions(structuredReports.values());}

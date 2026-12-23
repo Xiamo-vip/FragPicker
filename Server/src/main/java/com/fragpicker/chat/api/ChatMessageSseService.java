@@ -17,6 +17,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 @Service
 @Profile("database")
 public class ChatMessageSseService {
+    private final com.fragpicker.learning.report.ReportChatService reports;
     private final ChatTurnStore store;
     private final ChatTurnEngine engine;
     private final ObjectProvider<StreamingChatModel> models;
@@ -24,10 +25,17 @@ public class ChatMessageSseService {
     private final ChatTurnProperties properties;
     public ChatMessageSseService(ChatTurnStore store, ChatTurnEngine engine, ObjectProvider<StreamingChatModel> models,
             @Qualifier("chatSseExecutor") ThreadPoolExecutor executor, ChatTurnProperties properties) {
+        this(store,engine,models,executor,properties,null);
+    }
+    @org.springframework.beans.factory.annotation.Autowired
+    public ChatMessageSseService(ChatTurnStore store,ChatTurnEngine engine,ObjectProvider<StreamingChatModel> models,
+        @Qualifier("chatSseExecutor")ThreadPoolExecutor executor,ChatTurnProperties properties,com.fragpicker.learning.report.ReportChatService reports){
+        this.reports=reports;
         this.store = store; this.engine = engine; this.models = models; this.executor = executor; this.properties = properties;
     }
     public SseEmitter send(CurrentUser user, long session, String key, SendChatMessage input) {
-        var start = store.begin(user.id(), session, key, input == null ? null : input.message()); var ticket = start.turn();
+        if(input!=null && input.report()!=null && reports==null)throw error(HttpStatus.CONFLICT,"REPORT_CHAT_CONTEXT_UNAVAILABLE");
+        var start=reports==null?store.begin(user.id(),session,key,input==null?null:input.message()):reports.begin(user.id(),session,key,input==null?null:input.message(),input==null?null:input.report());var ticket=start.turn();
         if (start.fresh() && models.getIfAvailable() == null) { safeFail(ticket, "CHAT_DISABLED"); throw error(HttpStatus.SERVICE_UNAVAILABLE, "CHAT_DISABLED"); }
         var emitter = new SseEmitter(properties.timeout().plusSeconds(15).toMillis()); var cancellation = new TurnCancellation(); var channel = new Channel(emitter, cancellation, ticket.id());
         emitter.onCompletion(channel::disconnected); emitter.onError(ignored -> channel.disconnected()); emitter.onTimeout(() -> { channel.disconnected(); emitter.complete(); });
