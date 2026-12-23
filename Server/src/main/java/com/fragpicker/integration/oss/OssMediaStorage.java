@@ -45,6 +45,18 @@ public class OssMediaStorage {
         return sign(key, properties.signedUrlTtl());
     }
 
+    /** Bounded private SDK read for portable exports; never dereferences a supplied URL. */
+    public byte[] exportFrame(long owner,long video,String bucket,String key,long size,String sha256) {
+        String base=framePrefix(owner,video);
+        if(!properties.bucket().equals(bucket) || sha256==null || !sha256.matches("[a-f0-9]{64}") || !Objects.equals(key,base+sha256))throw new IllegalArgumentException("Invalid export frame");
+        if(size<4 || size>Math.min(properties.maxCoverBytes(),3L<<20))throw new OssStorageFailure(FILE_TOO_LARGE,false);
+        try(var object=client.getObject(bucket,key);var input=object.getObjectContent()) {
+            byte[] bytes=input.readNBytes((int)size+1);
+            if(bytes.length!=size || !HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes)).equals(sha256) || bytes[0]!=(byte)0xff || bytes[1]!=(byte)0xd8 || bytes[bytes.length-2]!=(byte)0xff || bytes[bytes.length-1]!=(byte)0xd9)throw new OssStorageFailure(INTEGRITY_ERROR,false);
+            return bytes;
+        }catch(OSSException e){throw mapped(e);}catch(ClientException | IOException e){throw new OssStorageFailure(UNAVAILABLE,true);}catch(java.security.NoSuchAlgorithmException e){throw new IllegalStateException(e);}
+    }
+
     /** Read the original privately through the SDK; the caller closes the temporary copy. */
     public DownloadedMedia visualInput(long owner, long video, String bucket, String key, long size, Path directory) {
         requireOwnedKey(owner, video, MediaKind.VIDEO, key);

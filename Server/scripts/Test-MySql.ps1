@@ -51,6 +51,10 @@ if ($AndroidTestClass -eq 'com.fragpicker.android.ReportAnalysisDeviceIntegratio
     (-not $AndroidAuth -or -not $AndroidKnowledgeFixture -or $Gradle -or $AndroidPreviewFixture -or $AndroidChatLive -or $AndroidDigestLive)) {
     throw 'Report analysis device verification requires AndroidAuth, AndroidKnowledgeFixture, Maven and disabled live providers'
 }
+if ($AndroidTestClass -eq 'com.fragpicker.android.ExportApiDeviceIntegrationTest' -and
+    (-not $AndroidAuth -or -not $AndroidKnowledgeFixture -or $Gradle -or $AndroidPreviewFixture -or $AndroidChatLive -or $AndroidDigestLive)) {
+    throw 'Export API device verification requires AndroidAuth, AndroidKnowledgeFixture, Maven and disabled live providers'
+}
 if (-not $MySqlBin) {
     $MySqlBin = Split-Path (Get-Command mysqld.exe -ErrorAction Stop).Source
 }
@@ -174,6 +178,10 @@ try {
         if ($AndroidTestClass -eq 'com.fragpicker.android.ReportDeviceIntegrationTest') {
             # Exercise the real free worker; no test-only endpoint or model/provider is enabled.
             $javaArguments += @('--fragpicker.reports.enabled=true','--fragpicker.reports.poll-delay=1s')
+        }
+        if ($AndroidTestClass -eq 'com.fragpicker.android.ExportApiDeviceIntegrationTest') {
+            # Real packaged free worker; no test-only provider or production endpoint is introduced.
+            $javaArguments += @('--fragpicker.exports.enabled=true','--fragpicker.exports.poll-delay=1s')
         }
         $apiProcess = Start-Process -FilePath $javaExe -ArgumentList ($javaArguments + @(
             '--spring.profiles.active=database', '--server.address=127.0.0.1')) -WindowStyle Hidden -PassThru `

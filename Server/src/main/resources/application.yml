@@ -37,6 +37,15 @@ management:
         enabled: true
 
 fragpicker:
+  exports:
+    enabled: ${EXPORT_WORKER_ENABLED:true}
+    poll-delay: ${EXPORT_POLL_DELAY:5s}
+    lease-duration: ${EXPORT_LEASE_DURATION:5m}
+    retention: ${EXPORT_RETENTION:24h}
+    max-videos: ${EXPORT_MAX_VIDEOS:1000}
+    max-rows: ${EXPORT_MAX_ROWS:100000}
+    max-snapshot-bytes: ${EXPORT_MAX_SNAPSHOT_BYTES:16777216}
+    max-artifact-bytes: ${EXPORT_MAX_ARTIFACT_BYTES:33554432}
   reports:
     enabled: ${REPORT_WORKER_ENABLED:true}
     poll-delay: ${REPORT_POLL_DELAY:30s}

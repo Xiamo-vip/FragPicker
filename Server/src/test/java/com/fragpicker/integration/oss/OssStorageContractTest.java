@@ -36,7 +36,7 @@ class OssStorageContractTest {
             String response = "";
             if (status != 200) {
                 response = "<Error><Code>" + errorCode + "</Code><Message>provider-secret</Message><RequestId>fixture</RequestId><HostId>fixture</HostId></Error>";
-            } else if ("GET".equals(exchange.getRequestMethod()) && exchange.getRequestURI().getPath().contains("/video/")) {
+            } else if ("GET".equals(exchange.getRequestMethod()) && (exchange.getRequestURI().getPath().contains("/video/") || exchange.getRequestURI().getPath().contains("/frame/"))) {
                 exchange.sendResponseHeaders(200, uploaded.length);
                 try (var output = exchange.getResponseBody()) { output.write(uploaded); }
                 return;
@@ -186,6 +186,26 @@ class OssStorageContractTest {
         var credentials = new AliyunCredentialsProperties("fixture-ak", "fixture-secret", "fixture-sts");
         assertThat(credentials.toString()).doesNotContain("fixture-");
         assertThatThrownBy(() -> new AliyunCredentialsProperties("", "", "").validate()).hasMessageContaining("required");
+    }
+
+    @Test void portableFrameReadUsesPrivateSdkAndChecksOwnerBeforeNetwork() throws Exception {
+        var frame=storage.putFrame(10,20,Files.write(directory.resolve("portable.jpg"),new byte[]{-1,-40,-1,-39}));
+        assertThat(storage.exportFrame(10,20,frame.bucket(),frame.key(),frame.sizeBytes(),frame.sha256())).isEqualTo(uploaded);
+        int before=calls.get();
+        assertThatThrownBy(()->storage.exportFrame(11,20,frame.bucket(),frame.key(),frame.sizeBytes(),frame.sha256())).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(()->storage.exportFrame(10,20,"foreign",frame.key(),frame.sizeBytes(),frame.sha256())).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(()->storage.exportFrame(10,20,frame.bucket(),frame.key(),4,"f".repeat(64))).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(()->storage.exportFrame(10,20,frame.bucket(),frame.key(),3L<<20,frame.sha256())).isInstanceOf(OssStorageFailure.class);
+        assertThat(calls.get()).isEqualTo(before);
+    }
+    @Test void portableFrameReadRejectsChangedDigestLengthAndNonJpeg() throws Exception {
+        var frame=storage.putFrame(10,20,Files.write(directory.resolve("portable.jpg"),new byte[]{-1,-40,-1,-39}));
+        uploaded=new byte[]{-1,-40,0,-39};
+        assertThatThrownBy(()->storage.exportFrame(10,20,frame.bucket(),frame.key(),4,frame.sha256())).isInstanceOf(OssStorageFailure.class);
+        uploaded=new byte[]{-1,-40,-1,-39,0};
+        assertThatThrownBy(()->storage.exportFrame(10,20,frame.bucket(),frame.key(),4,frame.sha256())).isInstanceOf(OssStorageFailure.class);
+        var notJpeg=storage.putFrame(10,20,Files.write(directory.resolve("bad.jpg"),new byte[]{1,2,3,4}));
+        assertThatThrownBy(()->storage.exportFrame(10,20,notJpeg.bucket(),notJpeg.key(),4,notJpeg.sha256())).isInstanceOf(OssStorageFailure.class);
     }
 
     private OssProperties props(long coverLimit) {
