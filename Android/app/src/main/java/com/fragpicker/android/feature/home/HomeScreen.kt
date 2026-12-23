@@ -65,6 +65,9 @@ fun HomeRoute(api: JsonApi, user: UserProfile, onFeed: () -> Unit, onChat: () ->
         SearchScreen(onBack = { searching = false }, search = { endpoint, request ->
             if (endpoint.startsWith("/api/v1/collection-intents?")) api.request("GET", endpoint)
             else api.request("POST", endpoint, request)
+        }, accountKey = "${api.baseUrl}|${user.serverInstanceId}|${api.userId}", readFilters = { path ->
+            if (path == "/api/v1/search/platforms") org.json.JSONObject().put("items", api.getArray(path))
+            else api.request("GET", path)
         }) { row ->
             if (row.has("kind")) {
                 ElevatedCard(onClick = { onOpen(row.getLong("fragmentId")) },

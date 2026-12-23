@@ -1,6 +1,6 @@
 # 拾片 · 完整参赛计划进度与缺口审计
 
-代码基线：`3b2df8da9fb051293592e28e53e0364326e710ec`；审计时间：2026-12-24T05:58:17+08:00。
+代码基线：`fbe284f022e881c3556b66fb20f560fe59d56f26`；审计时间：2026-12-24T07:01:26+08:00。
 
 **完整计划尚未完成。** 本表是需求清点，不是完成证明；不按文件数、代码行数或测试数量算完成率。
 
@@ -9,8 +9,8 @@
 | 状态 | 需求组 | 含义 |
 |---|---:|---|
 | V | 7 | 限定范围已验证 |
-| C | 44 | 已有主体/线索，完整覆盖与验收待核对 |
-| P | 34 | 部分实现，存在明确缺口 |
+| C | 45 | 已有主体/线索，完整覆盖与验收待核对 |
+| P | 33 | 部分实现，存在明确缺口 |
 | M | 18 | 未找到对应实现，待补 |
 | E | 14 | 需真实数据/外部执行，尚未完成 |
 
@@ -18,7 +18,7 @@ V 仅承认报告所述当前样例/环境，不把单视频、夹具、跳过�
 
 ## 核心优先的下一步
 
-1. 补齐可直接影响找回体验的缺口：来源卡命中关键帧（当前仍为视频封面）、平台/专题过滤、融合后CPU重排序与完整切块策略。
+1. 继续核心找回体验：扩展片段关键帧及平台/专题过滤的真实样本验收，补融合后CPU重排序与完整切块策略。
 2. 完成无解说 Excel / 代码录屏真实视觉验收；已异步请求用户补充样例，不用模拟视频冒充真实验收。
 3. 补齐离线视频片段资源与播放、自动增量更新，然后执行完整飞行模式闭环。
 4. 核验主动学习/观点/去重在真实资料上的闭环；当前模块夹具不等于真实模型质量。
@@ -31,7 +31,7 @@ V 仅承认报告所述当前样例/环境，不把单视频、夹具、跳过�
 |---|---:|---:|---:|---:|---:|
 | 00 实施基线、架构与跨模块约束 | 1 | 10 | 6 | 2 | 0 |
 | 01 品牌与工程基础 | 2 | 1 | 4 | 1 | 0 |
-| 02 精确到秒的搜索和播放 | 1 | 6 | 2 | 0 | 0 |
+| 02 精确到秒的搜索和播放 | 1 | 7 | 1 | 0 | 0 |
 | 03 多模态视频理解 | 1 | 3 | 1 | 2 | 1 |
 | 04 混合检索与可信 AI | 0 | 4 | 2 | 1 | 0 |
 | 05 收藏意图与知识去重 | 0 | 2 | 2 | 0 | 1 |
@@ -96,7 +96,7 @@ V 仅承认报告所述当前样例/环境，不把单视频、夹具、跳过�
 | 02-05 / P0 | **字幕联动和片段循环**<br>定位；进度字幕联动；自动滚动高亮；单片段循环 | **C** 源码含字幕窗口和repeatClip，真实样例验证播放/窗口，不是所有交互完整验收。<br>待验收：真实长短视频字幕、循环及用户手动拖动联测。<br>定位：[VideoPlayer.kt](../Android/app/src/main/java/com/fragpicker/android/feature/detail/VideoPlayer.kt)、[FragmentCard.kt](../Android/app/src/main/java/com/fragpicker/android/core/ui/FragmentCard.kt)、[VideoPlayerTest.kt](../Android/app/src/androidTest/java/com/fragpicker/android/VideoPlayerTest.kt)、[detail](../Android/app/src/main/java/com/fragpicker/android/feature/detail)、[segment](../Server/src/main/java/com/fragpicker/knowledge/segment) |
 | 02-06 / P1 | **重点、自定义区间与时间笔记**<br>手动标重点；自选起止；时间点笔记；上一条下一条相关知识 | **C** 存在片段/笔记和字幕跳转主体；相关知识跳转完整覆盖未核定。<br>待验收：按计划操作逐一录屏验证。<br>定位：[detail](../Android/app/src/main/java/com/fragpicker/android/feature/detail)、[segment](../Server/src/main/java/com/fragpicker/knowledge/segment)、[VideoPlayer.kt](../Android/app/src/main/java/com/fragpicker/android/feature/detail/VideoPlayer.kt)、[FragmentCard.kt](../Android/app/src/main/java/com/fragpicker/android/core/ui/FragmentCard.kt)、[VideoPlayerTest.kt](../Android/app/src/androidTest/java/com/fragpicker/android/VideoPlayerTest.kt) |
 | 02-07 / P0 | **独立搜索与双视图**<br>自然语言；精确关键词；不依赖聊天模型；视频视图；片段视图；模糊记忆 | **C** 独立检索和UI存在，真实混合检索/模糊画面只是单视频烟雾。<br>待验收：固定多领域语料、检索双视图和无答案场景。<br>定位：[SearchService.java](../Server/src/main/java/com/fragpicker/knowledge/search/SearchService.java)、[SearchRequest.java](../Server/src/main/java/com/fragpicker/knowledge/search/SearchRequest.java)、[SearchScreen.kt](../Android/app/src/main/java/com/fragpicker/android/feature/search/SearchScreen.kt)、[SearchServiceTest.java](../Server/src/test/java/com/fragpicker/knowledge/search/SearchServiceTest.java)、[HybridIndex.java](../Server/src/main/java/com/fragpicker/knowledge/search/HybridIndex.java)、[UnifiedSearchController.java](../Server/src/main/java/com/fragpicker/knowledge/search/UnifiedSearchController.java)、[ImageSearchService.java](../Server/src/main/java/com/fragpicker/knowledge/search/ImageSearchService.java) |
-| 02-08 / P0 | **全局搜索筛选完整性**<br>作者；收藏日期；平台；分类；专题；意图；原文；OCR；个人笔记 | **P** 后端已加入平台与当前用户专题筛选，覆盖视频/基线片段/混合/笔记/OCR/图像/统一七条路径；候选排序截断前过滤，旧请求兼容，真实MySQL/HTTP及单元22项通过。Android尚未接入，不标整项完成。<br>待验收：Android平台与专题选择、清除、组合条件/账号切换/错误状态设备回归；扩展真实多平台多专题分页样本。<br>定位：[SearchService.java](../Server/src/main/java/com/fragpicker/knowledge/search/SearchService.java)、[SearchRequest.java](../Server/src/main/java/com/fragpicker/knowledge/search/SearchRequest.java)、[SearchScreen.kt](../Android/app/src/main/java/com/fragpicker/android/feature/search/SearchScreen.kt)、[SearchServiceTest.java](../Server/src/test/java/com/fragpicker/knowledge/search/SearchServiceTest.java)、[intent](../Server/src/main/java/com/fragpicker/knowledge/intent)、[intent](../Android/app/src/main/java/com/fragpicker/android/feature/intent)、[ImageSearchMapper.java](../Server/src/main/java/com/fragpicker/knowledge/search/ImageSearchMapper.java)、[SearchController.java](../Server/src/main/java/com/fragpicker/knowledge/search/SearchController.java)、[SearchMapper.java](../Server/src/main/java/com/fragpicker/knowledge/search/SearchMapper.java)、[SearchPlatform.java](../Server/src/main/java/com/fragpicker/knowledge/search/SearchPlatform.java)、[SearchScope.java](../Server/src/main/java/com/fragpicker/knowledge/search/SearchScope.java)、[UnifiedSearchController.java](../Server/src/main/java/com/fragpicker/knowledge/search/UnifiedSearchController.java)、[SearchSourceFilterTest.java](../Server/src/test/java/com/fragpicker/knowledge/search/SearchSourceFilterTest.java)、[SearchSourceFilterIntegrationTest.java](../Server/src/test/java/com/fragpicker/knowledge/search/SearchSourceFilterIntegrationTest.java)、[SEARCH_SOURCE_FILTERS.md](../docs/SEARCH_SOURCE_FILTERS.md) |
+| 02-08 / P0 | **全局搜索筛选完整性**<br>作者；收藏日期；平台；分类；专题；意图；原文；OCR；个人笔记 | **C** 前后端平台/当前用户专题筛选已接通七路检索。Android动态目录、专题名称查询与游标分页、清除/失败重试、空查询组合拦截、账号/服务实例切换取消迟到结果均实现；最终18项组件/搜索/意图设备测试及单条真实抖音视频七路界面流程通过。专题验收通过正式API临时建立并清理，仅证明当前样例，不标全量验收。<br>待验收：扩展真实多平台、多领域、多专题与大库分页样本；跨设备/旧数据/离线网络切换回归及正式质量评测。真实笔记正向命中尚需实际笔记样本；未预热冷启动及资源竞争仍需回归。<br>定位：[SearchService.java](../Server/src/main/java/com/fragpicker/knowledge/search/SearchService.java)、[SearchRequest.java](../Server/src/main/java/com/fragpicker/knowledge/search/SearchRequest.java)、[SearchScreen.kt](../Android/app/src/main/java/com/fragpicker/android/feature/search/SearchScreen.kt)、[SearchServiceTest.java](../Server/src/test/java/com/fragpicker/knowledge/search/SearchServiceTest.java)、[intent](../Server/src/main/java/com/fragpicker/knowledge/intent)、[intent](../Android/app/src/main/java/com/fragpicker/android/feature/intent)、[ImageSearchMapper.java](../Server/src/main/java/com/fragpicker/knowledge/search/ImageSearchMapper.java)、[SearchController.java](../Server/src/main/java/com/fragpicker/knowledge/search/SearchController.java)、[SearchMapper.java](../Server/src/main/java/com/fragpicker/knowledge/search/SearchMapper.java)、[SearchPlatform.java](../Server/src/main/java/com/fragpicker/knowledge/search/SearchPlatform.java)、[SearchScope.java](../Server/src/main/java/com/fragpicker/knowledge/search/SearchScope.java)、[UnifiedSearchController.java](../Server/src/main/java/com/fragpicker/knowledge/search/UnifiedSearchController.java)、[SearchSourceFilterTest.java](../Server/src/test/java/com/fragpicker/knowledge/search/SearchSourceFilterTest.java)、[SearchSourceFilterIntegrationTest.java](../Server/src/test/java/com/fragpicker/knowledge/search/SearchSourceFilterIntegrationTest.java)、[SEARCH_SOURCE_FILTERS.md](../docs/SEARCH_SOURCE_FILTERS.md)、[HomeScreen.kt](../Android/app/src/main/java/com/fragpicker/android/feature/home/HomeScreen.kt)、[JsonApi.kt](../Android/app/src/main/java/com/fragpicker/android/core/network/JsonApi.kt)、[progress_audit.py](../Evaluation/progress_audit.py)、[test_progress_audit.py](../Evaluation/test_progress_audit.py)、[SearchSourceFilters.kt](../Android/app/src/main/java/com/fragpicker/android/feature/search/SearchSourceFilters.kt)、[SearchSourceFiltersTest.kt](../Android/app/src/androidTest/java/com/fragpicker/android/SearchSourceFiltersTest.kt)、[SearchSourceDeviceIntegrationTest.kt](../Android/app/src/androidTest/java/com/fragpicker/android/SearchSourceDeviceIntegrationTest.kt)、[ANDROID_SEARCH_SOURCE_FILTERS.md](../docs/ANDROID_SEARCH_SOURCE_FILTERS.md)、[SearchScreenTest.kt](../Android/app/src/androidTest/java/com/fragpicker/android/SearchScreenTest.kt) |
 | 02-09 / P0 | **同视频多片段和相邻语境**<br>默认每视频最多3段；更多展开；去重；相邻合并；上下文补足；兼容旧搜索 | **C** perVideo与上下文逻辑存在；更多展开完整交互/质量尚未验收。<br>待验收：人工标注的相邻/重叠/跨块/长视频案例。<br>定位：[SearchService.java](../Server/src/main/java/com/fragpicker/knowledge/search/SearchService.java)、[SearchRequest.java](../Server/src/main/java/com/fragpicker/knowledge/search/SearchRequest.java)、[SearchScreen.kt](../Android/app/src/main/java/com/fragpicker/android/feature/search/SearchScreen.kt)、[SearchServiceTest.java](../Server/src/test/java/com/fragpicker/knowledge/search/SearchServiceTest.java)、[HybridIndex.java](../Server/src/main/java/com/fragpicker/knowledge/search/HybridIndex.java)、[UnifiedSearchController.java](../Server/src/main/java/com/fragpicker/knowledge/search/UnifiedSearchController.java)、[ImageSearchService.java](../Server/src/main/java/com/fragpicker/knowledge/search/ImageSearchService.java) |
 
 ### 03 多模态视频理解

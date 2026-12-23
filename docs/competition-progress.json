@@ -1,7 +1,7 @@
 {
   "schema": "fragpicker-competition-progress/v1",
-  "basisCommit": "3b2df8da9fb051293592e28e53e0364326e710ec",
-  "auditedAt": "2026-12-24T05:58:17+08:00",
+  "basisCommit": "fbe284f022e881c3556b66fb20f560fe59d56f26",
+  "auditedAt": "2026-12-24T07:01:26+08:00",
   "fullGoalComplete": false,
   "scope": "用户完整12阶段升级计划、跨模块约束、综合验收及参赛交付；核心优先，零碎功能可延期但不能算完成",
   "stateLabels": {
@@ -246,7 +246,7 @@
     },
     "Android/app/src/main/java/com/fragpicker/android/feature/home/HomeScreen.kt": {
       "kind": "file",
-      "sha256": "026dec3abc1595ced83b701ca468d3e7839c6462bea76100791ddcf5fc17e748"
+      "sha256": "fd58af439778fcaf0648cc15ee90742a2926826f076d01e26b02edb4ad997326"
     },
     "Android/app/src/main/java/com/fragpicker/android/MainActivity.kt": {
       "kind": "file",
@@ -326,7 +326,7 @@
     },
     "Android/app/src/main/java/com/fragpicker/android/feature/search/SearchScreen.kt": {
       "kind": "file",
-      "sha256": "b9f0864f119857b32e6857599f37ebfece9a51cf6571e68551e017fa22899d2a"
+      "sha256": "bd946379edfedb3e7492680ea84289ecc13482b99a4c32fc2a611b21c0113634"
     },
     "Server/src/test/java/com/fragpicker/knowledge/search/SearchServiceTest.java": {
       "kind": "file",
@@ -526,7 +526,39 @@
     },
     "docs/SEARCH_SOURCE_FILTERS.md": {
       "kind": "file",
-      "sha256": "dcebfe651f89d67ee0c0f589c46d84ee00146b160be341cd7b2229ea2690d9ac"
+      "sha256": "e89eebad668a150d3f0ca00c42696529e5f78179a0ae52b315d4a59715b54ca8"
+    },
+    "Android/app/src/main/java/com/fragpicker/android/core/network/JsonApi.kt": {
+      "kind": "file",
+      "sha256": "2befc9bd382ed5752a33fa2f2876bb650f12759e94cdc085ee51235d76366b84"
+    },
+    "Evaluation/progress_audit.py": {
+      "kind": "file",
+      "sha256": "9c1c0c49cb7d5cc23422c183952736a3854ad52f47d2cb1a4981d67e7c67ba50"
+    },
+    "Evaluation/test_progress_audit.py": {
+      "kind": "file",
+      "sha256": "8f240227d2e039180464e7561c972e226444d6ebee4d9739147f8d57fd28ef58"
+    },
+    "Android/app/src/main/java/com/fragpicker/android/feature/search/SearchSourceFilters.kt": {
+      "kind": "file",
+      "sha256": "450bd50dbcc7c97cb27e8036173f7a067b693d3c988eed4620aa674d14f41e8d"
+    },
+    "Android/app/src/androidTest/java/com/fragpicker/android/SearchSourceFiltersTest.kt": {
+      "kind": "file",
+      "sha256": "7cfb599c8063df8abfd9b5f22b5d7070cbd0c297fd757cef51b96d9db811e1d4"
+    },
+    "Android/app/src/androidTest/java/com/fragpicker/android/SearchSourceDeviceIntegrationTest.kt": {
+      "kind": "file",
+      "sha256": "f6f20ffd889657379187a2ece300413c2634a11d88eb96dde8499cd56b85d579"
+    },
+    "docs/ANDROID_SEARCH_SOURCE_FILTERS.md": {
+      "kind": "file",
+      "sha256": "1b9bfe275be4114761da9e614156b404466269838dbf68f117386287cdd31361"
+    },
+    "Android/app/src/androidTest/java/com/fragpicker/android/SearchScreenTest.kt": {
+      "kind": "file",
+      "sha256": "ef5a541913d25b679a859035e55d8810ca6ec18ce0ac9bb5d39618d898e6078d"
     }
   },
   "requirements": [
@@ -1433,7 +1465,7 @@
       "id": "02-08",
       "stage": "02",
       "title": "全局搜索筛选完整性",
-      "state": "P",
+      "state": "C",
       "priority": "P0",
       "checks": [
         "作者",
@@ -1461,10 +1493,19 @@
         "Server/src/main/java/com/fragpicker/knowledge/search/UnifiedSearchController.java",
         "Server/src/test/java/com/fragpicker/knowledge/search/SearchSourceFilterTest.java",
         "Server/src/test/java/com/fragpicker/knowledge/search/SearchSourceFilterIntegrationTest.java",
-        "docs/SEARCH_SOURCE_FILTERS.md"
+        "docs/SEARCH_SOURCE_FILTERS.md",
+        "Android/app/src/main/java/com/fragpicker/android/feature/home/HomeScreen.kt",
+        "Android/app/src/main/java/com/fragpicker/android/core/network/JsonApi.kt",
+        "Evaluation/progress_audit.py",
+        "Evaluation/test_progress_audit.py",
+        "Android/app/src/main/java/com/fragpicker/android/feature/search/SearchSourceFilters.kt",
+        "Android/app/src/androidTest/java/com/fragpicker/android/SearchSourceFiltersTest.kt",
+        "Android/app/src/androidTest/java/com/fragpicker/android/SearchSourceDeviceIntegrationTest.kt",
+        "docs/ANDROID_SEARCH_SOURCE_FILTERS.md",
+        "Android/app/src/androidTest/java/com/fragpicker/android/SearchScreenTest.kt"
       ],
-      "notes": "后端已加入平台与当前用户专题筛选，覆盖视频/基线片段/混合/笔记/OCR/图像/统一七条路径；候选排序截断前过滤，旧请求兼容，真实MySQL/HTTP及单元22项通过。Android尚未接入，不标整项完成。",
-      "acceptanceNeeded": "Android平台与专题选择、清除、组合条件/账号切换/错误状态设备回归；扩展真实多平台多专题分页样本。",
+      "notes": "前后端平台/当前用户专题筛选已接通七路检索。Android动态目录、专题名称查询与游标分页、清除/失败重试、空查询组合拦截、账号/服务实例切换取消迟到结果均实现；最终18项组件/搜索/意图设备测试及单条真实抖音视频七路界面流程通过。专题验收通过正式API临时建立并清理，仅证明当前样例，不标全量验收。",
+      "acceptanceNeeded": "扩展真实多平台、多领域、多专题与大库分页样本；跨设备/旧数据/离线网络切换回归及正式质量评测。真实笔记正向命中尚需实际笔记样本；未预热冷启动及资源竞争仍需回归。",
       "proofRefs": []
     },
     {

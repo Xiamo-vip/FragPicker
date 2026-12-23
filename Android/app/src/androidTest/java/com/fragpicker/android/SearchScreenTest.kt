@@ -263,16 +263,20 @@ class SearchScreenTest {
                 }) { Text(it.getString("title")) }
             }
         }
-        fun tap(tag: String) = ui.onNodeWithTag(tag).performScrollTo().performClick()
+        fun node(tag: String): SemanticsNodeInteraction {
+            ui.onNodeWithTag("search_list").performScrollToNode(hasTestTag(tag))
+            return ui.onNodeWithTag(tag).performScrollTo()
+        }
+        fun tap(tag: String) = node(tag).performClick()
         tap("search_submit")
         ui.onNodeWithText("请输入想找的知识。").assertExists()
         ui.onNodeWithTag("search_query").performTextInput("变化率")
         tap("search_filters")
-        ui.onNodeWithTag("search_keyword").performScrollTo().performTextInput("数学")
-        ui.onNodeWithTag("search_from").performScrollTo().performTextInput("2026-02-30")
+        node("search_keyword").performTextInput("数学")
+        node("search_from").performTextInput("2026-02-30")
         tap("search_submit")
         ui.runOnIdle { assertTrue(requests.isEmpty()) }
-        ui.onNodeWithTag("search_from").performScrollTo().performTextReplacement("2026-02-28")
+        node("search_from").performTextReplacement("2026-02-28")
         tap("search_submit")
         ui.onNodeWithText("导数").assertExists()
         ui.runOnIdle {

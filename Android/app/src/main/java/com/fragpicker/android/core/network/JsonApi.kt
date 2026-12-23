@@ -7,6 +7,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asExecutor
 import kotlinx.coroutines.suspendCancellableCoroutine
 import org.json.JSONObject
+import org.json.JSONArray
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URI
@@ -26,6 +27,11 @@ class JsonApi(val auth: AuthRepository, val userId: Long, val baseUrl: String = 
     suspend fun requestExact(method: String, path: String, body: JSONObject? = null, key: String? = null): JSONObject =
         auth.authorized(userId) { bearer -> raw(method, path, body, key, bearer, true) }
 
+    /** Read an array response through the same owner, refresh, size and cancellation gates. */
+    suspend fun getArray(path: String): JSONArray = auth.authorized(userId) { bearer ->
+        raw("GET", path, null, null, bearer, arrayResponse = true).getJSONArray("items")
+    }
+
     fun connection(path: String, bearer: String): HttpURLConnection {
         require(path.startsWith("/api/v1/") && !path.contains(".."))
         return (URI(baseUrl.trimEnd('/') + path).toURL().openConnection() as HttpURLConnection).apply {
@@ -37,7 +43,8 @@ class JsonApi(val auth: AuthRepository, val userId: Long, val baseUrl: String = 
         }
     }
 
-    private suspend fun raw(method: String, path: String, body: JSONObject?, key: String?, bearer: String, exactDecimals: Boolean = false): JSONObject =
+    private suspend fun raw(method: String, path: String, body: JSONObject?, key: String?, bearer: String, exactDecimals: Boolean = false,
+                            arrayResponse: Boolean = false): JSONObject =
         suspendCancellableCoroutine { continuation ->
             val connection = connection(path, bearer)
             continuation.invokeOnCancellation { connection.disconnect() }
@@ -66,7 +73,11 @@ class JsonApi(val auth: AuthRepository, val userId: Long, val baseUrl: String = 
                     }.orEmpty()
                     if (status !in 200..299) throw AuthApiFailure(status,
                         runCatching { JSONObject(text).optString("code", "HTTP_ERROR") }.getOrDefault("HTTP_ERROR"))
-                    continuation.resume(if (status == 204 || (status == 202 && text.isBlank())) JSONObject() else JSONObject(if (exactDecimals) preserveJsonDecimals(text) else text))
+                    continuation.resume(when {
+                        arrayResponse -> JSONObject().put("items", JSONArray(text))
+                        status == 204 || (status == 202 && text.isBlank()) -> JSONObject()
+                        else -> JSONObject(if (exactDecimals) preserveJsonDecimals(text) else text)
+                    })
                 } catch (failure: Exception) { continuation.resumeWithException(failure) }
                 finally { connection.disconnect() }
             }

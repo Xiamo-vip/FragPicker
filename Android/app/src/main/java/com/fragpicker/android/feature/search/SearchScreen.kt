@@ -37,9 +37,27 @@ private val categories = listOf("LEARNING", "TECHNOLOGY", "LIFESTYLE", "HEALTH",
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
+fun SearchScreen(onBack: () -> Unit, search: suspend (String, JSONObject) -> JSONObject,
+                 result: @Composable (JSONObject) -> Unit) = SearchScreen(onBack, search, "", null, result)
+
+@Composable
 fun SearchScreen(
     onBack: () -> Unit,
     search: suspend (String, JSONObject) -> JSONObject,
+    accountKey: String,
+    readFilters: (suspend (String) -> JSONObject)?,
+    result: @Composable (JSONObject) -> Unit
+) {
+    // Remove all account-owned selections, pending requests, results and dialogs together.
+    key(accountKey) { SearchContent(onBack, search, readFilters, result) }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+private fun SearchContent(
+    onBack: () -> Unit,
+    search: suspend (String, JSONObject) -> JSONObject,
+    readFilters: (suspend (String) -> JSONObject)?,
     result: @Composable (JSONObject) -> Unit
 ) {
     BackHandler(onBack = onBack)
@@ -50,6 +68,11 @@ fun SearchScreen(
     var from by rememberSaveable { mutableStateOf("") }
     var to by rememberSaveable { mutableStateOf("") }
     var category by rememberSaveable { mutableStateOf<String?>(null) }
+    var platform by rememberSaveable { mutableStateOf<String?>(null) }
+    var platformLabel by rememberSaveable { mutableStateOf<String?>(null) }
+    var topicId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var topicName by rememberSaveable { mutableStateOf<String?>(null) }
+    var sourceDialog by rememberSaveable { mutableStateOf<String?>(null) }
     var intent by rememberSaveable { mutableStateOf<IntentKind?>(null) }
     var intentKeyword by rememberSaveable { mutableStateOf("") }
     var choosingIntent by rememberSaveable { mutableStateOf(false) }
@@ -73,14 +96,21 @@ fun SearchScreen(
         .put("author", author.trim().ifEmpty { null }).put("keyword", keyword.trim().ifEmpty { null })
         .put("fromDate", from.trim().ifEmpty { null }).put("toDate", to.trim().ifEmpty { null })
         .put("category", category).put("intentKind", intent?.name)
-        .put("intentKeyword", intentKeyword.ifBlank { null }).toString()
-    val otherFilters = listOf(author, keyword, from, to, category.orEmpty()).count { it.isNotBlank() }
+        .put("intentKeyword", intentKeyword.ifBlank { null }).put("platform", platform).put("topicId", topicId).toString()
+    val otherFilters = listOf(author, keyword, from, to, category.orEmpty(), platform.orEmpty(), topicName.orEmpty()).count { it.isNotBlank() }
     val browsing = submitted?.let { JSONObject(it).getString("query").isBlank() } == true
 
     if (choosingIntent) IntentFilterDialog(intent, intentKeyword, { choosingIntent = false }) { kind, label ->
         intent = kind
         intentKeyword = label
         choosingIntent = false
+    }
+    sourceDialog?.let { kind ->
+        SearchSourceDialog(kind, platform, topicId, readFilters, { sourceDialog = null }) { code, id, label ->
+            if (kind == "platform") { platform = code; platformLabel = label }
+            else { topicId = id; topicName = label }
+            sourceDialog = null
+        }
     }
 
     fun submit() {
@@ -201,6 +231,9 @@ fun SearchScreen(
                         modifier = Modifier.testTag("search_submit")) { Text("搜索") }
                 }
             }
+            // Validation must remain visible near the submit action even with a long open form.
+            error?.let { message -> item { Text(message, Modifier.testTag("search_error"), color = MaterialTheme.colorScheme.error) } }
+            if (loading) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
             item {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     SearchMode.entries.forEach { choice ->
@@ -210,8 +243,12 @@ fun SearchScreen(
                 }
             }
             if (intent != null) item {
-                Text(if (intentKeyword.isNotEmpty()) "意图包含：$intentKeyword" else "可留空搜索框，仅按收藏意图浏览视频。",
+                Text(if (intentKeyword.isNotEmpty()) "意图包含：$intentKeyword" else "仅按收藏意图浏览时可留空；组合筛选需输入搜索内容。",
                     style = MaterialTheme.typography.bodySmall)
+            }
+            if (platform != null || topicId != null) item {
+                Text(listOfNotNull(platformLabel?.let { "平台：$it" }, topicName?.let { "专题：$it" }).joinToString(" · "),
+                    modifier = Modifier.testTag("search_source_summary"), style = MaterialTheme.typography.bodySmall)
             }
             if (mode == SearchMode.SEGMENTS) item {
                 Column {
@@ -224,6 +261,16 @@ fun SearchScreen(
                     Text(if (hybrid) "结合原文词语和语义找片段，首次建立索引可能稍慢。"
                          else "逐条比较语义相似度，优先显示含有原词的片段。",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            if (expanded) item {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { keyboard?.hide(); sourceDialog = "platform" }, modifier = Modifier.testTag("search_platform")) {
+                        Text("平台 · ${platformLabel ?: "不限"}", maxLines = 2)
+                    }
+                    OutlinedButton(onClick = { keyboard?.hide(); sourceDialog = "topic" }, modifier = Modifier.testTag("search_topic")) {
+                        Text("专题 · ${topicName ?: "不限"}", maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    }
                 }
             }
             if (expanded) item {
@@ -242,12 +289,11 @@ fun SearchScreen(
                                 label = { Text(categoryLabel(code)) })
                         }
                     }
-                    TextButton(onClick = { author = ""; keyword = ""; from = ""; to = ""; category = null; intent = null; intentKeyword = "" }) { Text("清空筛选") }
-                    Button(onClick = ::submit, modifier = Modifier.fillMaxWidth()) { Text("应用筛选并搜索") }
+                    TextButton(onClick = { author = ""; keyword = ""; from = ""; to = ""; category = null; intent = null; intentKeyword = ""; platform = null; platformLabel = null; topicId = null; topicName = null },
+                        modifier = Modifier.testTag("search_clear_filters")) { Text("清空筛选") }
+                    Button(onClick = ::submit, modifier = Modifier.fillMaxWidth().testTag("search_apply_filters")) { Text("应用筛选并搜索") }
                 }
             }
-            if (loading) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
-            error?.let { message -> item { Text(message, color = MaterialTheme.colorScheme.error) } }
             if (unified && submitted == null) item {
                 Text("同时查找视频原文、画面文字、笔记和相似画面。同一时间点可切换来源。")
             }
