@@ -38,6 +38,11 @@ import java.util.Locale
 fun HomeRoute(api: JsonApi, user: UserProfile, onFeed: () -> Unit, onChat: () -> Unit, onHistory: () -> Unit, onOpen: (Long) -> Unit) {
     var graph by rememberSaveable(user.id) { mutableStateOf(false) }
     val openVideo = LocalOpenVideo.current
+    var actions by rememberSaveable(user.id) { mutableStateOf(false) }
+    if(actions){
+        com.fragpicker.android.feature.action.ActionRoute(api,close={actions=false},play={target->actions=false;openVideo(target)})
+        return
+    }
     var topics by rememberSaveable(user.id) { mutableStateOf(false) }
     if(topics) {
         com.fragpicker.android.feature.topic.TopicRoute(api,close={topics=false},play={target->topics=false;openVideo(target)})
@@ -90,13 +95,13 @@ fun HomeRoute(api: JsonApi, user: UserProfile, onFeed: () -> Unit, onChat: () ->
             } finally { model.pause() }
         }
     }
-    HomeScreen(api, user, state, { model.refresh() }, onFeed, onChat, onHistory, onOpen, onSearch = { searching = true }, onGraph = { graph = true }, onRecap = { recapping = true },onTopics={topics=true})
+    HomeScreen(api, user, state, { model.refresh() }, onFeed, onChat, onHistory, onOpen, onSearch = { searching = true }, onGraph = { graph = true }, onRecap = { recapping = true },onTopics={topics=true},onActions={actions=true})
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun HomeScreen(api: JsonApi, user: UserProfile, state: HomeState, onRefresh: () -> Unit,
-               onFeed: () -> Unit, onChat: () -> Unit, onHistory: () -> Unit, onOpen: (Long) -> Unit, onGraph: () -> Unit = {}, onSearch: () -> Unit, onRecap: () -> Unit = {},onTopics:()->Unit={}) {
+               onFeed: () -> Unit, onChat: () -> Unit, onHistory: () -> Unit, onOpen: (Long) -> Unit, onGraph: () -> Unit = {}, onSearch: () -> Unit, onRecap: () -> Unit = {},onTopics:()->Unit={},onActions:()->Unit={}) {
     val digest = state.digest
     val result = digest?.optJSONObject("result")
     Scaffold(containerColor = Color.Transparent, topBar = {
@@ -123,6 +128,7 @@ fun HomeScreen(api: JsonApi, user: UserProfile, state: HomeState, onRefresh: () 
                     Text("回忆知识点 · 完成复习 · 找回历史片段")
                 }
             } }
+            item { OutlinedButton(onClick=onActions,modifier=Modifier.fillMaxWidth().testTag("home_actions")){Text("收藏转行动 · 实践与结果")} }
             item { OutlinedButton(onClick=onTopics,modifier=Modifier.fillMaxWidth().testTag("home_topics")){Text("我的专题 · 把资料连成学习方向")} }
             item { OutlinedButton(onClick = onGraph, modifier = Modifier.fillMaxWidth().testTag("home_graph")) { Text("个人知识星图") } }
             if (state.loading && digest == null) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }

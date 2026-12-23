@@ -50,6 +50,9 @@ class AndroidKnowledgeFixtureTest {
             jdbc.update("UPDATE fragment_sentences SET content=CONCAT(content,'机密概念') WHERE fragment_id=? AND user_id=?", foreignFragment, foreign);
             jdbc.update("UPDATE fragment_knowledge SET keywords=JSON_ARRAY('机密概念','导数') WHERE user_id=?", foreign);
         }
+        if ("true".equals(System.getenv("ANDROID_ACTION_FIXTURE"))) {
+            jdbc.update("UPDATE fragment_sentences SET content='导数描述函数的瞬时变化率。先创建一个求导练习项目。然后运行求导测试。' WHERE fragment_id=? AND user_id=?", fragment, owner);
+        }
         var worker = new IndexWorker(indexes, embeddings);
         assertThat(worker.runOnce()).isTrue(); assertThat(worker.runOnce()).isTrue();
         assertThat(jdbc.queryForObject("SELECT status FROM fragments WHERE id = ?", String.class, fragment)).isEqualTo("READY");

@@ -139,6 +139,10 @@ internal fun SegmentNotes(api: JsonApi, id: Long, start: Long, end: Long, play: 
                 Column(Modifier.padding(12.dp)) {
                     Text(row.optionalString("note") ?: "已标记的片段", style = MaterialTheme.typography.bodyLarge)
                     TextButton(onClick = { play(a, b) }) { Text("回放 · ${timestamp(a)} – ${timestamp(b)}") }
+                    com.fragpicker.android.feature.action.ActionButton(api,row.getLong("id")){destination->
+                        if(destination.fragmentId==id){val at=destination.startMs?:a;play(at,destination.endMs)}
+                        else openVideo(destination)
+                    }
                     com.fragpicker.android.feature.review.CreateReviewButton(api,row.getLong("id"))
                     com.fragpicker.android.feature.review.GenerateReviewButton(api,row.getLong("id")){destination->
                         if(destination.fragmentId==id){val at=destination.startMs?:a;play(at,destination.endMs?:Math.addExact(at,1))}

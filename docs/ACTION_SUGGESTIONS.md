@@ -6,7 +6,7 @@
 
 默认启用免费本地规则；环境变量 `ACTION_LOCAL_SUGGESTIONS_ENABLED=false` 可关闭。关闭不影响手动任务、已创建任务与精确重试。没有云端生成能力、模型调用或推断费用，capabilities 如实返回 false。这里的“本地”指 Java 服务器 CPU，不是 Android 离线功能。
 
-模型语义行动提取、付费服务显式开启/计量/预算、Android 操作入口仍是后续独立模块。没有以固定规则替代完整参赛目标的模型功能验收。
+模型语义行动提取、付费服务显式开启/计量/预算仍是后续独立模块。Android 操作入口已接入，见 [ANDROID_ACTIONS.md](ANDROID_ACTIONS.md)。没有以固定规则替代完整参赛目标的模型功能验收。
 
 ## API（均须当前账号登录）
 

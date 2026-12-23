@@ -35,6 +35,10 @@ if ($AndroidTestClass -eq 'com.fragpicker.android.PlanDeviceIntegrationTest' -an
     (-not $AndroidAuth -or -not $AndroidKnowledgeFixture -or $Gradle -or $AndroidPreviewFixture -or $AndroidChatLive -or $AndroidDigestLive)) {
     throw 'Learning-plan device verification requires AndroidAuth, AndroidKnowledgeFixture, Maven and disabled live providers'
 }
+if ($AndroidTestClass -eq 'com.fragpicker.android.ActionDeviceIntegrationTest' -and
+    (-not $AndroidAuth -or -not $AndroidKnowledgeFixture -or $Gradle -or $AndroidPreviewFixture -or $AndroidChatLive -or $AndroidDigestLive)) {
+    throw 'Practice-action device verification requires AndroidAuth, AndroidKnowledgeFixture, Maven and disabled live providers'
+}
 if (-not $MySqlBin) {
     $MySqlBin = Split-Path (Get-Command mysqld.exe -ErrorAction Stop).Source
 }
@@ -56,7 +60,7 @@ $testServiceFlags = @('AI_CHAT_ENABLED','PARSEVIDEO_ENABLED','OSS_ENABLED','TING
     'MEDIA_WORKER_ENABLED','VISUAL_CLIENT_ENABLED','VISUAL_WORKER_ENABLED','TRANSCRIPTION_WORKER_ENABLED','MEDIA_CLEANUP_ENABLED','KNOWLEDGE_ENRICHMENT_ENABLED',
     'KNOWLEDGE_INDEX_ENABLED','DIGEST_WORKER_ENABLED','DIGEST_SCHEDULE_ENABLED','CLAIMS_MANUAL_COMPARE_ENABLED','REVIEW_GENERATION_ENABLED','FEYNMAN_GENERATION_ENABLED')
 foreach ($name in (@('DB_TEST_URL','DB_TEST_USERNAME','DB_TEST_PASSWORD','MYSQL_PWD','JWT_SIGNING_KEY',
-        'DB_URL','DB_USERNAME','DB_PASSWORD','SERVER_PORT','ANDROID_KNOWLEDGE_FIXTURE','ANDROID_GRAPH_FIXTURE','ANDROID_CLAIMS_FIXTURE','ANDROID_COMPARISON_FIXTURE','ANDROID_RETRY_FIXTURE','ANDROID_PREVIEW_FIXTURE','ANDROID_REVIEW_GENERATION_FIXTURE','ANDROID_FEYNMAN_FIXTURE') + $testServiceFlags)) {
+        'DB_URL','DB_USERNAME','DB_PASSWORD','SERVER_PORT','ANDROID_KNOWLEDGE_FIXTURE','ANDROID_GRAPH_FIXTURE','ANDROID_CLAIMS_FIXTURE','ANDROID_COMPARISON_FIXTURE','ANDROID_RETRY_FIXTURE','ANDROID_PREVIEW_FIXTURE','ANDROID_REVIEW_GENERATION_FIXTURE','ANDROID_FEYNMAN_FIXTURE','ANDROID_ACTION_FIXTURE') + $testServiceFlags)) {
     $savedEnvironment[$name] = [Environment]::GetEnvironmentVariable($name)
 }
 $testProcess = $null
@@ -97,6 +101,7 @@ try {
     if ($AndroidTestClass -in @('com.fragpicker.android.ClaimsDeviceIntegrationTest','com.fragpicker.android.ComparisonJobsDeviceIntegrationTest') -and -not $AndroidKnowledgeFixture) { throw 'ClaimsDeviceIntegrationTest requires AndroidKnowledgeFixture' }
     $env:ANDROID_CLAIMS_FIXTURE = if ($AndroidTestClass -in @('com.fragpicker.android.ClaimsDeviceIntegrationTest','com.fragpicker.android.ComparisonJobsDeviceIntegrationTest')) { 'true' } else { 'false' }
     $env:ANDROID_REVIEW_GENERATION_FIXTURE = if ($AndroidTestClass -eq 'com.fragpicker.android.ReviewGenerationDeviceIntegrationTest') { 'true' } else { 'false' }
+    $env:ANDROID_ACTION_FIXTURE = if ($AndroidTestClass -eq 'com.fragpicker.android.ActionDeviceIntegrationTest') { 'true' } else { 'false' }
     $env:ANDROID_FEYNMAN_FIXTURE = if ($AndroidTestClass -eq 'com.fragpicker.android.FeynmanDeviceIntegrationTest') { 'true' } else { 'false' }
     $env:ANDROID_COMPARISON_FIXTURE = if ($AndroidTestClass -eq 'com.fragpicker.android.ComparisonJobsDeviceIntegrationTest') { 'true' } else { 'false' }
     $env:ANDROID_KNOWLEDGE_FIXTURE = if ($AndroidKnowledgeFixture) { 'true' } else { 'false' }
