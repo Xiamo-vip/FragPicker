@@ -136,6 +136,8 @@ fragpicker:
       max-attempts: ${KNOWLEDGE_MAX_ATTEMPTS:3}
       retry-base-delay: ${KNOWLEDGE_RETRY_BASE_DELAY:10s}
   ingestion:
+    visual-embedding-worker:
+      enabled: ${VISUAL_EMBEDDING_WORKER_ENABLED:false}
     cleanup-worker:
       enabled: ${MEDIA_CLEANUP_ENABLED:true}
       poll-delay: ${MEDIA_CLEANUP_POLL_DELAY:5s}
