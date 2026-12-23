@@ -23,7 +23,7 @@ try {
             if ([string]::IsNullOrWhiteSpace($line) -or $line.TrimStart().StartsWith('#')) { continue }
             if ($line -notmatch '^\s*([A-Z][A-Z0-9_]*)\s*=(.*)$') { throw 'Invalid environment file assignment; values were not logged' }
             $name = $Matches[1]; $value = $Matches[2].Trim()
-            if ($name -notmatch '^(DB_|JWT_|PARSEVIDEO_|INGESTION_|TRANSCRIPTION_|OSS_|TINGWU_|ALIBABA_CLOUD_|AI_CHAT_|AI_USAGE_|KNOWLEDGE_|CONCEPTS_|CLAIMS_|REVIEW_|FEYNMAN_|ACTION_|VISUAL_|IMAGE_SEARCH_|DIGEST_|MEDIA_|INDEX_|SEARCH_|CHAT_|SCHEDULER_|SERVER_PORT$)') {
+            if ($name -notmatch '^(DB_|JWT_|PARSEVIDEO_|INGESTION_|TRANSCRIPTION_|OSS_|TINGWU_|ALIBABA_CLOUD_|AI_CHAT_|AI_USAGE_|KNOWLEDGE_|CONCEPTS_|CLAIMS_|REVIEW_|FEYNMAN_|ACTION_|REPORT_|VISUAL_|IMAGE_SEARCH_|DIGEST_|MEDIA_|INDEX_|SEARCH_|CHAT_|SCHEDULER_|SERVER_PORT$)') {
                 throw "Unsupported application variable: $name"
             }
             if ($seen.ContainsKey($name)) { throw "Duplicate environment variable: $name" }; $seen[$name] = $true
@@ -42,7 +42,7 @@ try {
     if ($keyBytes.Length -lt 32) { throw 'JWT_SIGNING_KEY requires at least 32 random bytes' }
     foreach ($name in @('AI_CHAT_ENABLED','PARSEVIDEO_ENABLED','OSS_ENABLED','TINGWU_ENABLED','INGESTION_WORKER_ENABLED',
             'MEDIA_WORKER_ENABLED','TRANSCRIPTION_WORKER_ENABLED','KNOWLEDGE_ENRICHMENT_ENABLED','KNOWLEDGE_INDEX_ENABLED',
-            'DIGEST_WORKER_ENABLED','DIGEST_SCHEDULE_ENABLED','MEDIA_CLEANUP_ENABLED')) { $null = Enabled $name }
+            'DIGEST_WORKER_ENABLED','DIGEST_SCHEDULE_ENABLED','MEDIA_CLEANUP_ENABLED','REPORT_WORKER_ENABLED')) { $null = Enabled $name }
     foreach ($name in ($disabledByDefault + @('VISUAL_INDEX_REFRESH_ENABLED','VISUAL_OCR_ENABLED','CONCEPTS_ON_FIRST_INDEX'))) { $null = Enabled $name }
     if (Enabled 'AI_CHAT_ENABLED') { Need 'AI_CHAT_API_KEY'; Need 'AI_CHAT_MODEL' }
     if (Enabled 'PARSEVIDEO_ENABLED') { Need 'PARSEVIDEO_BASE_URL' }

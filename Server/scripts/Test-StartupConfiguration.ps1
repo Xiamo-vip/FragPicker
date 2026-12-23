@@ -211,7 +211,16 @@ try {
     $values = $local.Clone(); $values['ACTION_AI_ENABLED'] = 'yes'
     Expect-Rejection (Write-Fixture $values) 'Expected true or false: ACTION_AI_ENABLED'; Assert-EnvironmentRestored
     Write-Output 'PASS action generation invalid boolean rejected'
-    Write-Output '29 startup configuration checks passed; no database/cloud connectivity attempted.'
+    $values = $local.Clone(); $values['REPORT_WORKER_ENABLED'] = 'true'; $values['REPORT_POLL_DELAY'] = '30s'; $values['REPORT_BATCH_SIZE'] = '1'
+    Check-Configuration (Write-Fixture $values); Assert-EnvironmentRestored
+    Write-Output 'PASS facts-only periodic reports need no chat provider'
+    $values = $local.Clone(); $values['REPORT_WORKER_ENABLED'] = 'false'
+    Check-Configuration (Write-Fixture $values); Assert-EnvironmentRestored
+    Write-Output 'PASS periodic reports can be explicitly disabled'
+    $values = $local.Clone(); $values['REPORT_WORKER_ENABLED'] = 'yes'
+    Expect-Rejection (Write-Fixture $values) 'Expected true or false: REPORT_WORKER_ENABLED'; Assert-EnvironmentRestored
+    Write-Output 'PASS periodic report invalid boolean rejected'
+    Write-Output '32 startup configuration checks passed; no database/cloud connectivity attempted.'
 } finally {
     foreach ($name in $saved.Keys) {
         if ($null -eq $saved[$name]) { Remove-Item -LiteralPath "Env:$name" -ErrorAction SilentlyContinue }

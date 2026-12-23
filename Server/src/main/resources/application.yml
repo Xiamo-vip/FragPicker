@@ -37,6 +37,13 @@ management:
         enabled: true
 
 fragpicker:
+  reports:
+    enabled: ${REPORT_WORKER_ENABLED:true}
+    poll-delay: ${REPORT_POLL_DELAY:30s}
+    lease-duration: ${REPORT_LEASE_DURATION:2m}
+    check-delay: ${REPORT_CHECK_DELAY:5m}
+    account-scan-delay: ${REPORT_ACCOUNT_SCAN_DELAY:5m}
+    batch-size: ${REPORT_BATCH_SIZE:1}
   actions:
     ai:
       enabled: ${ACTION_AI_ENABLED:false}
