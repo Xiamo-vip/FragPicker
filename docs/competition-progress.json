@@ -1,0 +1,3551 @@
+{
+  "schema": "fragpicker-competition-progress/v1",
+  "basisCommit": "b7627a5c281326b629cdec0527508cf110bc512f",
+  "auditedAt": "2026-12-24T04:08:26+08:00",
+  "fullGoalComplete": false,
+  "scope": "用户完整12阶段升级计划、跨模块约束、综合验收及参赛交付；核心优先，零碎功能可延期但不能算完成",
+  "stateLabels": {
+    "V": "限定范围已验证",
+    "C": "已有主体/线索，完整覆盖与验收待核对",
+    "P": "部分实现，存在明确缺口",
+    "M": "未找到对应实现，待补",
+    "E": "需真实数据/外部执行，尚未完成"
+  },
+  "stages": {
+    "00": "实施基线、架构与跨模块约束",
+    "01": "品牌与工程基础",
+    "02": "精确到秒的搜索和播放",
+    "03": "多模态视频理解",
+    "04": "混合检索与可信 AI",
+    "05": "收藏意图与知识去重",
+    "06": "个人知识星图",
+    "07": "跨视频观点分析",
+    "08": "主动复习与记忆",
+    "09": "专题学习与实践行动",
+    "10": "成长报告与时间线",
+    "11": "语音、播客与资产导出",
+    "12": "离线知识包",
+    "13": "综合测试、评测及参赛交付"
+  },
+  "proofs": {
+    "core_chain": {
+      "path": ".fragpicker-runtime/core-chain-bf26428/VERIFICATION.txt",
+      "sha256": "2681b7e0329cfb464bce1cab39cacd2c06d10b2bd4ec0bc8217348ed6c3046d1",
+      "scope": "单视频/特定测试环境的历史验收记录；不是全量验收",
+      "portable": false
+    },
+    "visual_tool": {
+      "path": ".fragpicker-runtime/visual-tool-df5507b/VERIFICATION.txt",
+      "sha256": "491dff006eb7af712d0d8e74562fe6c5683831f622bc98488cee8b0399315d2f",
+      "scope": "单视频/特定测试环境的历史验收记录；不是全量验收",
+      "portable": false
+    },
+    "visual_chat": {
+      "path": ".fragpicker-runtime/visual-chat-62e0055/VERIFICATION.txt",
+      "sha256": "270fcdcc2cfafe2341aa79556450cd8bddb9fbfb74ee71cb0fdfcc6f4d051d99",
+      "scope": "单视频/特定测试环境的历史验收记录；不是全量验收",
+      "portable": false
+    }
+  },
+  "evidence": {
+    "Server/scripts/CoreChain.py": {
+      "kind": "file",
+      "sha256": "3ddc9911d74877ad9a9015a2848778b5dc28def96a3e32f500cc9ddb335ddf90"
+    },
+    "docs/CORE_CHAIN_ACCEPTANCE.md": {
+      "kind": "file",
+      "sha256": "04585e6639adad1ccd4dbd8c9688944b8c40555b411a900120b10074307f2f41"
+    },
+    "Android/app/src/androidTest/java/com/fragpicker/android/CoreCloudDeviceIntegrationTest.kt": {
+      "kind": "file",
+      "sha256": "d9c8e0cc264fd969f192f06a7c890d786dd37e15dc9471cb2a78a6414276a0d9"
+    },
+    "Server/src/main/java/com/fragpicker/learning/plan": {
+      "kind": "directory",
+      "sha256": null
+    },
+    "Server/src/main/java/com/fragpicker/learning/topic": {
+      "kind": "directory",
+      "sha256": null
+    },
+    "Android/app/src/main/java/com/fragpicker/android/feature/plan": {
+      "kind": "directory",
+      "sha256": null
+    },
+    "Android/app/src/main/java/com/fragpicker/android/feature/topic": {
+      "kind": "directory",
+      "sha256": null
+    },
+    "Server/src/main/java/com/fragpicker/review/ReviewDrafts.java": {
+      "kind": "file",
+      "sha256": "6b3ae511bfeaef4131034dd8c42107f1bf0f744ee69c2b7cfa721196724dda7f"
+    },
+    "Server/src/main/java/com/fragpicker/review/ReviewCardService.java": {
+      "kind": "file",
+      "sha256": "aa9873ae18bc40fa9b427d8841ab9508c05208f0ac67ba0711b677aab1af7e12"
+    },
+    "Android/app/src/main/java/com/fragpicker/android/feature/review": {
+      "kind": "directory",
+      "sha256": null
+    },
+    "Server/src/main/java/com/fragpicker/learning/report/GrowthFactsService.java": {
+      "kind": "file",
+      "sha256": "51d8b14f88cc7fa87c584aab761d4366b3c1bbb2ab50652f462b66d73cb3ca36"
+    },
+    "Server/src/main/java/com/fragpicker/learning/report/PeriodicReportScheduler.java": {
+      "kind": "file",
+      "sha256": "3978cf84c774bc59676ceeaa3e8fa580bcd5cb290147321db07bdbe4fd589b89"
+    },
+    "Android/app/src/main/java/com/fragpicker/android/feature/report/ReportScreen.kt": {
+      "kind": "file",
+      "sha256": "55dc7fdcc026be5539b02b37af07bc4fd9c89e46ce97f249cc0c4f26bb7b4c06"
+    },
+    "docs/ANDROID_REPORTS.md": {
+      "kind": "file",
+      "sha256": "4d733f922c18a0bdd5de6968e1e95a3d6d0c832050ce40ca96c7b7b6b2530922"
+    },
+    "Android/app/src/main/res/values/strings.xml": {
+      "kind": "file",
+      "sha256": "57ef32152ebdb87914426c50f91a30918acb09559963ab3fb482469fb660f1a0"
+    },
+    "Android/app/src/main/AndroidManifest.xml": {
+      "kind": "file",
+      "sha256": "d0a2ca75be206d71c13386f73f407f3412e71cb69c28d29aa607bcb81c0daddf"
+    },
+    "Android/app/build.gradle.kts": {
+      "kind": "file",
+      "sha256": "1f239b72e84a41ff36a8b0418aabfcfcf78721a91ec9728224c8da80a73f6bdb"
+    },
+    "Server/pom.xml": {
+      "kind": "file",
+      "sha256": "6e3749d1f4051431d8964366f2f57bd5d0d69f28edae5faf6f0ac8f5307e4134"
+    },
+    "Server/src/main/resources/application.yml": {
+      "kind": "file",
+      "sha256": "0dbf93a32bac2ad496bef1016ab14e4b4200cdbc86e5026f2a1077e19a7c953b"
+    },
+    "Server/src/main/resources/db/migration": {
+      "kind": "directory",
+      "sha256": null
+    },
+    "Server/scripts/Start-Server.ps1": {
+      "kind": "file",
+      "sha256": "751a1c3bfb42bd8f8d09fd7830c3a2d4524ae5ae86844c7a7bddc24381f12280"
+    },
+    "MediaWorker/main.py": {
+      "kind": "file",
+      "sha256": "1c934386716b975e5700bf46a23aadd56dff808732ba0897fb294268f37a2847"
+    },
+    "MediaWorker/frames.py": {
+      "kind": "file",
+      "sha256": "32d1e054a90b9fb6aefb9e7a637d1444a1700e3ca640b60dccc9156a0a814c9d"
+    },
+    "MediaWorker/ocr.py": {
+      "kind": "file",
+      "sha256": "39ab1ce7eabb3fcf3e839d2920476b3ea8c73f7feb0d863a336270403621ade9"
+    },
+    "MediaWorker/semantic.py": {
+      "kind": "file",
+      "sha256": "3bf0aa7b027a931b7f4ef93034085cc2161a76633f1b6acf4ebcb0a80a6826cc"
+    },
+    "MediaWorker/caption.py": {
+      "kind": "file",
+      "sha256": "a93ebf8baf9501431f110c7317946c804b01a20d6149fa4601f770f28de3f0a7"
+    },
+    "Server/src/main/java/com/fragpicker/usage": {
+      "kind": "directory",
+      "sha256": null
+    },
+    "docs/USAGE_BUDGETS.md": {
+      "kind": "file",
+      "sha256": "58c3ec4749bbc87d6665e508943ccee22c869938c222f9bc6ad2865721d955a0"
+    },
+    "Android/app/src/main/java/com/fragpicker/android/feature/detail": {
+      "kind": "directory",
+      "sha256": null
+    },
+    "Server/src/main/java/com/fragpicker/knowledge/segment": {
+      "kind": "directory",
+      "sha256": null
+    },
+    "Server/src/main/java/com/fragpicker/knowledge/index/UnicodeChunker.java": {
+      "kind": "file",
+      "sha256": "c9f96628c14329020edeca31b9a62d96d1d12aab6a9418bddba19ef6395d39cc"
+    },
+    "Server/src/main/java/com/fragpicker/knowledge/index/IndexStore.java": {
+      "kind": "file",
+      "sha256": "bf926cd31fb9e96528546e5bf06dce8eba9a42bd343adcbffe99ddc6847d8ded"
+    },
+    "Server/src/main/java/com/fragpicker/auth": {
+      "kind": "directory",
+      "sha256": null
+    },
+    "Android/app/src/main/java/com/fragpicker/android/core/auth": {
+      "kind": "directory",
+      "sha256": null
+    },
+    "Server/src/test/java/com/fragpicker/auth": {
+      "kind": "directory",
+      "sha256": null
+    },
+    "Server/src/main/java/com/fragpicker/knowledge/backfill": {
+      "kind": "directory",
+      "sha256": null
+    },
+    "Server/src/main/java/com/fragpicker/ingestion/framebackfill": {
+      "kind": "directory",
+      "sha256": null
+    },
+    "Android/app/src/main/java/com/fragpicker/android/feature/backfill": {
+      "kind": "directory",
+      "sha256": null
+    },
+    "docs/INDEX_BACKFILLS.md": {
+      "kind": "file",
+      "sha256": "6214f187d4c6df34acf6bc842abc7bad950ca95d38930bd4aef4fde0ec1a8eff"
+    },
+    "docs/FRAME_EMBEDDING_BACKFILL.md": {
+      "kind": "file",
+      "sha256": "f0d0d514e3f3e5f92b46038613147463e95f0f26892b06eb43aa792b7ec724c1"
+    },
+    "Server/src/main/java/com/fragpicker/export/ExportProtocol.java": {
+      "kind": "file",
+      "sha256": "122d488c93f924cfc08f681c47d08633dcffb9058ad0f12a57012e9dd637c3e2"
+    },
+    "Server/src/main/java/com/fragpicker/export/ExportRenderer.java": {
+      "kind": "file",
+      "sha256": "aff7618a4d7c44107739597429bb111f6e351dc7e515b3b37a638195c64079ed"
+    },
+    "Android/app/src/main/java/com/fragpicker/android/feature/export/ExportScreen.kt": {
+      "kind": "file",
+      "sha256": "3a3e58f1a3d10431397aa6210bf790f6ab7e38f6addd84337ca4a097d700b368"
+    },
+    "docs/PORTABLE_EXPORTS.md": {
+      "kind": "file",
+      "sha256": "21067e30b9d3677346d8ec528c2716e2b8a971c5d957508367468f2c572c04e5"
+    },
+    "Server/src/main/java/com/fragpicker/offline": {
+      "kind": "directory",
+      "sha256": null
+    },
+    "Server/src/main/java/com/fragpicker/sync": {
+      "kind": "directory",
+      "sha256": null
+    },
+    "Android/app/src/main/java/com/fragpicker/android/feature/offline": {
+      "kind": "directory",
+      "sha256": null
+    },
+    "docs/ANDROID_OFFLINE_DOWNLOADS.md": {
+      "kind": "file",
+      "sha256": "e4eed29ad703e93a3d4a7ce67ec152876752166b40c06017acdf17d914462456"
+    },
+    "docs/ANDROID_OFFLINE_ENTRY.md": {
+      "kind": "file",
+      "sha256": "eb9f7af21020285cd4e6c1b8f53266bbf9582ab6cb717d0b3b29521294a6190d"
+    },
+    "Android/app/src/main/java/com/fragpicker/android/feature/home/HomeScreen.kt": {
+      "kind": "file",
+      "sha256": "026dec3abc1595ced83b701ca468d3e7839c6462bea76100791ddcf5fc17e748"
+    },
+    "Android/app/src/main/java/com/fragpicker/android/MainActivity.kt": {
+      "kind": "file",
+      "sha256": "f32a1f9bd4d6a7328dfd9e156a73a8a132fbb075140a3945566a067b0f27d069"
+    },
+    "Android/app/src/main/java/com/fragpicker/android/core/theme": {
+      "kind": "directory",
+      "sha256": null
+    },
+    "docs/ANDROID_DESIGN.md": {
+      "kind": "file",
+      "sha256": "44b79835bfe711c8dd62038e92db9494e85d9de54d2eccbfb9d9104ead293927"
+    },
+    "Server/src/main/java/com/fragpicker/knowledge/tool/HistorySearchTool.java": {
+      "kind": "file",
+      "sha256": "9a40617ec6871c4959a00be92c3b60961b8460cf8d03aa7fd4d76d2f56a99a62"
+    },
+    "Server/src/main/java/com/fragpicker/chat/turn/ChatTurnEngine.java": {
+      "kind": "file",
+      "sha256": "33db99683572e337baebc39b876fbf51abc530e7ac47dda9174dfc47a99fee9e"
+    },
+    "Server/src/main/java/com/fragpicker/chat/turn/EvidenceReview.java": {
+      "kind": "file",
+      "sha256": "c723bd4f6d750a84254e6a1f7fa92d2ccbc8151a74bd146cb2a484d68f7e1fc1"
+    },
+    "Android/app/src/main/java/com/fragpicker/android/feature/chat/CitationChecks.kt": {
+      "kind": "file",
+      "sha256": "fd7611fbbbb5f19386f720f205ecc7e4b1419346ecb463be7a1b5d869c46fadb"
+    },
+    "Android/app/src/androidTest/java/com/fragpicker/android/VisualChatDeviceIntegrationTest.kt": {
+      "kind": "file",
+      "sha256": "4537fbc5c1382c42ff7fa2820d44470108de0a31bba48165957c28687122eba2"
+    },
+    "Server/src/main/java/com/fragpicker/review/DailyRecapService.java": {
+      "kind": "file",
+      "sha256": "b77c3c88fcc67b99e2d3e8ebdbb0e60b9a6607e548ba492a3b5af4847086cd89"
+    },
+    "Server/src/main/java/com/fragpicker/digest": {
+      "kind": "directory",
+      "sha256": null
+    },
+    "docs/DAILY_RECAP.md": {
+      "kind": "file",
+      "sha256": "396b7641fb1dc369662e8c1adbe743f0e4ee1ff457ce6e94147004513d2bc28c"
+    },
+    "docs/work-introduction/FragmentsPicker_作品介绍.md": {
+      "kind": "file",
+      "sha256": "1a4407dfd273651d2584d3a3ea34caebfe07aabd90fb5ec2942226d1bee2c20e"
+    },
+    "docs/work-introduction/FragmentsPicker_作品介绍.docx": {
+      "kind": "file",
+      "sha256": "afd30c7decacf0d1e15fd11b27e62f24e04caf1362c2aa2e4b6fa6d04de85040"
+    },
+    "docs/work-introduction/FragmentsPicker_作品介绍.pdf": {
+      "kind": "file",
+      "sha256": "8eae3154e517a6aa4b7efa8af920d815bd526215db70be888855d00f2367feba"
+    },
+    "Android/app/src/main/java/com/fragpicker/android/feature/detail/VideoPlayer.kt": {
+      "kind": "file",
+      "sha256": "b4f4cc41f7bfdb4508ee7347471e9da72476688a4dd4466f1f1bdcec95890173"
+    },
+    "Android/app/src/main/java/com/fragpicker/android/core/ui/FragmentCard.kt": {
+      "kind": "file",
+      "sha256": "3305694a13ff00f505aeb411e5787444e23285fb9f7a112e47867de3ce3e1c4b"
+    },
+    "Android/app/src/androidTest/java/com/fragpicker/android/VideoPlayerTest.kt": {
+      "kind": "file",
+      "sha256": "349111a25539101f14306f52a81b9ba7305abba601ad9200379f141b59835f62"
+    },
+    "Server/src/main/java/com/fragpicker/knowledge/search/SearchService.java": {
+      "kind": "file",
+      "sha256": "ced939116230613bf3bc3463fb078a1a65aef638cf7d382a52d1787857b39a0a"
+    },
+    "Server/src/main/java/com/fragpicker/knowledge/search/SearchRequest.java": {
+      "kind": "file",
+      "sha256": "c6c9b3c38742b5af3f743e2fd3309c1af80c587de0b24d7a342c6688c1880a0a"
+    },
+    "Android/app/src/main/java/com/fragpicker/android/feature/search/SearchScreen.kt": {
+      "kind": "file",
+      "sha256": "b9f0864f119857b32e6857599f37ebfece9a51cf6571e68551e017fa22899d2a"
+    },
+    "Server/src/test/java/com/fragpicker/knowledge/search/SearchServiceTest.java": {
+      "kind": "file",
+      "sha256": "718b073985ada4e8952e93dcd4ae2a34cbfe9997c1180240728f2adf01dfa596"
+    },
+    "Server/src/main/java/com/fragpicker/knowledge/search/HybridIndex.java": {
+      "kind": "file",
+      "sha256": "b8e333e82d6491541042388a12dd843f6d9094ee42b712308f11042991bcd3a2"
+    },
+    "Server/src/main/java/com/fragpicker/knowledge/search/UnifiedSearchController.java": {
+      "kind": "file",
+      "sha256": "964c1d6e9e2fb538c8f63505649779287d1305b560ddb1e340aa844e160cdd8a"
+    },
+    "Server/src/main/java/com/fragpicker/knowledge/search/ImageSearchService.java": {
+      "kind": "file",
+      "sha256": "c3cb6c095b4b644e9a91409c5aa41408dd5e213775277f444de35755aaf146a2"
+    },
+    "Server/src/main/java/com/fragpicker/knowledge/intent": {
+      "kind": "directory",
+      "sha256": null
+    },
+    "Android/app/src/main/java/com/fragpicker/android/feature/intent": {
+      "kind": "directory",
+      "sha256": null
+    },
+    "Server/src/main/java/com/fragpicker/knowledge/similarity": {
+      "kind": "directory",
+      "sha256": null
+    },
+    "Android/app/src/main/java/com/fragpicker/android/feature/similarity": {
+      "kind": "directory",
+      "sha256": null
+    },
+    "Server/src/main/java/com/fragpicker/knowledge/claim": {
+      "kind": "directory",
+      "sha256": null
+    },
+    "Android/app/src/main/java/com/fragpicker/android/feature/claims": {
+      "kind": "directory",
+      "sha256": null
+    },
+    "docs/CLAIMS.md": {
+      "kind": "file",
+      "sha256": "f7c3b64c021dd11645592ea08300bc3e01d8cafe91c26fe60d67d014bb354de1"
+    },
+    "Evaluation/retrieval_eval.py": {
+      "kind": "file",
+      "sha256": "33db20af3c8481f7862a9870d6d1a735fb45c6e62e05ac95d791989ba56af42f"
+    },
+    "Evaluation/capture_retrieval.py": {
+      "kind": "file",
+      "sha256": "dc76038c333de51a6b9e1333174ccc7a9051fc91804a2c98cd74ba7cf8b59bb9"
+    },
+    "Evaluation/README.md": {
+      "kind": "file",
+      "sha256": "14a48f904b3e73026a0245585c5426f96c0ac0f08ae5c97e8ade978774f0e82c"
+    },
+    "Server/src/main/java/com/fragpicker/knowledge/graph": {
+      "kind": "directory",
+      "sha256": null
+    },
+    "Android/app/src/main/java/com/fragpicker/android/feature/graph/GraphScreen.kt": {
+      "kind": "file",
+      "sha256": "29d7c39fe54cdb7ccd386c2492f2faa998a9c50d3f14379f42e30eb377cc08b1"
+    },
+    "docs/STRUCTURED_CONCEPTS.md": {
+      "kind": "file",
+      "sha256": "6fc5dbf81fa7eff0d23056189e0045fdb7ad1185d8f3251cf1b387842aced77c"
+    },
+    "Server/src/main/java/com/fragpicker/review/FsrsEngine.java": {
+      "kind": "file",
+      "sha256": "55acbcf7d08d5a6c4a49e9719efe986fe9cfa21343b02bc786874b566b2bb962"
+    },
+    "docs/REVIEW_SCHEDULING.md": {
+      "kind": "file",
+      "sha256": "1592c72ced0c6aa1e48958c646ff63369b4ca4ee1a309be5f4f7df5ca287cc17"
+    },
+    "docs/OFFLINE_REVIEW_SYNC.md": {
+      "kind": "file",
+      "sha256": "151915ddfe4149a6d15eeef7f3fcc47f78e041f1fb473ac010b7ed8df02a0061"
+    },
+    "Server/src/main/java/com/fragpicker/review/FeynmanPreviewService.java": {
+      "kind": "file",
+      "sha256": "1547f3492b09106916f579804c3b5c0e2e68a139f25d64311be145b69b3e0299"
+    },
+    "Server/src/main/java/com/fragpicker/review/FeynmanGenerationExecutor.java": {
+      "kind": "file",
+      "sha256": "d4cc214138b260674aace7c561b093f6cb79c6103e4405919aef10c66bc71754"
+    },
+    "docs/FEYNMAN_ANDROID.md": {
+      "kind": "file",
+      "sha256": "711972204754587b25fe26836bc9de9701e4e0a286b87f58604f9519c0fe0e54"
+    },
+    "Server/src/main/java/com/fragpicker/learning/action/ActionService.java": {
+      "kind": "file",
+      "sha256": "623c9020d18072f34e0f686e9d8a63389a2f29995402ca7bb5026c4684f2c611"
+    },
+    "Android/app/src/main/java/com/fragpicker/android/feature/action": {
+      "kind": "directory",
+      "sha256": null
+    },
+    "docs/ACTION_AI.md": {
+      "kind": "file",
+      "sha256": "b61ae27f778c6659eeefdb5afaa6c1ed0aac13fef83f18a18df5762840a0655d"
+    },
+    "AGENTS.md": {
+      "kind": "file",
+      "sha256": "9f3ed0fb9771ac2c2e2179a96ee68b3d12de72811474d2017083785e77a97245"
+    },
+    ".gitignore": {
+      "kind": "file",
+      "sha256": "fc8cb4519cc6855bcba400e52da3d0b663c2ad7956060bcbd346c0dc9821a09a"
+    }
+  },
+  "requirements": [
+    {
+      "id": "00-01",
+      "stage": "00",
+      "title": "产品目标与完整知识闭环",
+      "state": "P",
+      "priority": "P0",
+      "checks": [
+        "拾取",
+        "多模态理解",
+        "提炼",
+        "关联",
+        "找回",
+        "复习",
+        "掌握估计",
+        "实践",
+        "成长反馈"
+      ],
+      "evidence": [
+        "Server/scripts/CoreChain.py",
+        "docs/CORE_CHAIN_ACCEPTANCE.md",
+        "Android/app/src/androidTest/java/com/fragpicker/android/CoreCloudDeviceIntegrationTest.kt",
+        "Server/src/main/java/com/fragpicker/learning/plan",
+        "Server/src/main/java/com/fragpicker/learning/topic",
+        "Android/app/src/main/java/com/fragpicker/android/feature/plan",
+        "Android/app/src/main/java/com/fragpicker/android/feature/topic",
+        "Server/src/main/java/com/fragpicker/review/ReviewDrafts.java",
+        "Server/src/main/java/com/fragpicker/review/ReviewCardService.java",
+        "Android/app/src/main/java/com/fragpicker/android/feature/review",
+        "Server/src/main/java/com/fragpicker/learning/report/GrowthFactsService.java",
+        "Server/src/main/java/com/fragpicker/learning/report/PeriodicReportScheduler.java",
+        "Android/app/src/main/java/com/fragpicker/android/feature/report/ReportScreen.kt",
+        "docs/ANDROID_REPORTS.md"
+      ],
+      "notes": "多数领域已有主体；仍缺无解说样例、部分资产和正式实验。",
+      "acceptanceNeeded": "全场景验收矩阵逐项通过，不能以单视频代替全目标。",
+      "proofRefs": []
+    },
+    {
+      "id": "00-02",
+      "stage": "00",
+      "title": "保留现有栈、数据和应用身份",
+      "state": "C",
+      "priority": "P0",
+      "checks": [
+        "Kotlin Compose",
+        "Java21 Spring MyBatis-Plus LangChain4j",
+        "MySQL",
+        "既有包名签名与迁移历史"
+      ],
+      "evidence": [
+        "Android/app/src/main/res/values/strings.xml",
+        "Android/app/src/main/AndroidManifest.xml",
+        "Android/app/build.gradle.kts",
+        "Server/pom.xml",
+        "Server/src/main/resources/application.yml",
+        "Server/src/main/resources/db/migration",
+        "Server/scripts/Start-Server.ps1"
+      ],
+      "notes": "当前栈和增量迁移可见，APK证书已局部核对；未做生产全量数据升级恢复演练。",
+      "acceptanceNeeded": "真实旧数据备份升级恢复及完整回归。",
+      "proofRefs": []
+    },
+    {
+      "id": "00-03",
+      "stage": "00",
+      "title": "普通CPU、本地优先、付费显式开启",
+      "state": "P",
+      "priority": "P0",
+      "checks": [
+        "CPU媒体推理",
+        "新云付费能力默认关闭",
+        "资源不足保留OCR",
+        "不要求独立显卡"
+      ],
+      "evidence": [
+        "MediaWorker/main.py",
+        "MediaWorker/frames.py",
+        "MediaWorker/ocr.py",
+        "MediaWorker/semantic.py",
+        "MediaWorker/caption.py",
+        "Server/src/main/java/com/fragpicker/usage",
+        "docs/USAGE_BUDGETS.md",
+        "Server/pom.xml",
+        "Server/src/main/resources/application.yml",
+        "Server/src/main/resources/db/migration",
+        "Server/scripts/Start-Server.ps1"
+      ],
+      "notes": "已有本地CLIP/OCR与功能开关；可选云视觉、语音能力未找到。旧版原有服务默认true不等于新付费能力全默认true。",
+      "acceptanceNeeded": "配置矩阵、资源基准和新能力费用门禁逐项核对。",
+      "proofRefs": []
+    },
+    {
+      "id": "00-04",
+      "stage": "00",
+      "title": "独立媒体服务只对内部开放",
+      "state": "C",
+      "priority": "P0",
+      "checks": [
+        "MediaWorker独立目录",
+        "Java编排",
+        "内部鉴权",
+        "Android不直连媒体服务"
+      ],
+      "evidence": [
+        "MediaWorker/main.py",
+        "MediaWorker/frames.py",
+        "MediaWorker/ocr.py",
+        "MediaWorker/semantic.py",
+        "MediaWorker/caption.py",
+        "Server/pom.xml",
+        "Server/src/main/resources/application.yml",
+        "Server/src/main/resources/db/migration",
+        "Server/scripts/Start-Server.ps1"
+      ],
+      "notes": "代码和现有真实链路有此结构，部署网络隔离未在正式环境核验。",
+      "acceptanceNeeded": "普通CPU正式部署及外网不可直连验证。",
+      "proofRefs": []
+    },
+    {
+      "id": "00-05",
+      "stage": "00",
+      "title": "统一知识片段与来源对象",
+      "state": "P",
+      "priority": "P0",
+      "checks": [
+        "用户视频片段ID",
+        "起止时间",
+        "转写OCR描述",
+        "关键帧",
+        "标题摘要概念",
+        "来源证据",
+        "索引版本",
+        "笔记学习状态"
+      ],
+      "evidence": [
+        "Android/app/src/main/java/com/fragpicker/android/feature/detail",
+        "Server/src/main/java/com/fragpicker/knowledge/segment",
+        "Server/src/main/java/com/fragpicker/knowledge/index/UnicodeChunker.java",
+        "Server/src/main/java/com/fragpicker/knowledge/index/IndexStore.java",
+        "MediaWorker/main.py",
+        "MediaWorker/frames.py",
+        "MediaWorker/ocr.py",
+        "MediaWorker/semantic.py",
+        "MediaWorker/caption.py",
+        "Server/src/main/java/com/fragpicker/review/ReviewDrafts.java",
+        "Server/src/main/java/com/fragpicker/review/ReviewCardService.java",
+        "Android/app/src/main/java/com/fragpicker/android/feature/review"
+      ],
+      "notes": "knowledge_segments、索引块、视觉帧分属不同模型；不是所有入口都以保存片段为唯一基本单位。",
+      "acceptanceNeeded": "统一契约、映射、删除/版本演进及全部客户端入口核对。",
+      "proofRefs": []
+    },
+    {
+      "id": "00-06",
+      "stage": "00",
+      "title": "异步任务、归属、幂等及取消重试",
+      "state": "C",
+      "priority": "P0",
+      "checks": [
+        "当前用户身份",
+        "幂等",
+        "持久租约",
+        "失败重试",
+        "取消",
+        "删除清理",
+        "晚响应隔离"
+      ],
+      "evidence": [
+        "Server/pom.xml",
+        "Server/src/main/resources/application.yml",
+        "Server/src/main/resources/db/migration",
+        "Server/scripts/Start-Server.ps1",
+        "Server/src/main/java/com/fragpicker/auth",
+        "Android/app/src/main/java/com/fragpicker/android/core/auth",
+        "Server/src/test/java/com/fragpicker/auth",
+        "Server/src/main/java/com/fragpicker/knowledge/backfill",
+        "Server/src/main/java/com/fragpicker/ingestion/framebackfill",
+        "Android/app/src/main/java/com/fragpicker/android/feature/backfill",
+        "docs/INDEX_BACKFILLS.md",
+        "docs/FRAME_EMBEDDING_BACKFILL.md",
+        "Server/src/main/java/com/fragpicker/export/ExportProtocol.java",
+        "Server/src/main/java/com/fragpicker/export/ExportRenderer.java",
+        "Android/app/src/main/java/com/fragpicker/android/feature/export/ExportScreen.kt",
+        "docs/PORTABLE_EXPORTS.md",
+        "Server/src/main/java/com/fragpicker/offline",
+        "Server/src/main/java/com/fragpicker/sync",
+        "Android/app/src/main/java/com/fragpicker/android/feature/offline",
+        "docs/ANDROID_OFFLINE_DOWNLOADS.md",
+        "docs/ANDROID_OFFLINE_ENTRY.md"
+      ],
+      "notes": "多个独立模块已有机制；本审计不把目录/旧测试报告当成全模块实测。",
+      "acceptanceNeeded": "逐模块最新数据库与跨账号/中断恢复测试。",
+      "proofRefs": []
+    },
+    {
+      "id": "00-07",
+      "stage": "00",
+      "title": "主导航与首页信息架构",
+      "state": "P",
+      "priority": "P1",
+      "checks": [
+        "首页",
+        "探索",
+        "拾取",
+        "对话",
+        "我的",
+        "仪表盘星图",
+        "今日拾取新增知识待复习",
+        "新发现",
+        "最近内容"
+      ],
+      "evidence": [
+        "Android/app/src/main/java/com/fragpicker/android/feature/home/HomeScreen.kt",
+        "Android/app/src/main/java/com/fragpicker/android/MainActivity.kt",
+        "Android/app/src/main/java/com/fragpicker/android/core/theme",
+        "docs/ANDROID_DESIGN.md"
+      ],
+      "notes": "当前仍是首页/投喂/回顾/对话/设置；不是计划中的探索/我的分组。",
+      "acceptanceNeeded": "保持5项规模重构入口并验证旧入口不丢。",
+      "proofRefs": []
+    },
+    {
+      "id": "00-08",
+      "stage": "00",
+      "title": "API分组与长任务协议",
+      "state": "P",
+      "priority": "P0",
+      "checks": [
+        "保留/api/v1旧接口",
+        "segments/search/visual/concepts/graph/claims/reviews/topics/plans/actions/reports",
+        "podcasts/exports/offline/sync/backfills/usage",
+        "状态读取与取消"
+      ],
+      "evidence": [
+        "Server/pom.xml",
+        "Server/src/main/resources/application.yml",
+        "Server/src/main/resources/db/migration",
+        "Server/scripts/Start-Server.ps1",
+        "Server/src/main/java/com/fragpicker/knowledge/tool/HistorySearchTool.java",
+        "Server/src/main/java/com/fragpicker/chat/turn/ChatTurnEngine.java",
+        "Server/src/main/java/com/fragpicker/chat/turn/EvidenceReview.java",
+        "Android/app/src/main/java/com/fragpicker/android/feature/chat/CitationChecks.kt",
+        "Android/app/src/androidTest/java/com/fragpicker/android/VisualChatDeviceIntegrationTest.kt",
+        "Server/src/main/java/com/fragpicker/export/ExportProtocol.java",
+        "Server/src/main/java/com/fragpicker/export/ExportRenderer.java",
+        "Android/app/src/main/java/com/fragpicker/android/feature/export/ExportScreen.kt",
+        "docs/PORTABLE_EXPORTS.md",
+        "Server/src/main/java/com/fragpicker/offline",
+        "Server/src/main/java/com/fragpicker/sync",
+        "Android/app/src/main/java/com/fragpicker/android/feature/offline",
+        "docs/ANDROID_OFFLINE_DOWNLOADS.md",
+        "docs/ANDROID_OFFLINE_ENTRY.md",
+        "Server/src/main/java/com/fragpicker/knowledge/backfill",
+        "Server/src/main/java/com/fragpicker/ingestion/framebackfill",
+        "Android/app/src/main/java/com/fragpicker/android/feature/backfill",
+        "docs/INDEX_BACKFILLS.md",
+        "docs/FRAME_EMBEDDING_BACKFILL.md"
+      ],
+      "notes": "多数分组有代码；podcasts未找到，部分命名采用子路径而非原提案。",
+      "acceptanceNeeded": "发布实际OpenAPI并验证兼容和各任务取消语义。",
+      "proofRefs": []
+    },
+    {
+      "id": "00-09",
+      "stage": "00",
+      "title": "AI工具 findKnowledgeSegments",
+      "state": "C",
+      "priority": "P0",
+      "checks": [
+        "findKnowledgeSegments",
+        "模型不得指定用户ID",
+        "数据变更由客户端确认"
+      ],
+      "evidence": [
+        "Server/src/main/java/com/fragpicker/knowledge/tool/HistorySearchTool.java",
+        "Server/src/main/java/com/fragpicker/chat/turn/ChatTurnEngine.java",
+        "Server/src/main/java/com/fragpicker/chat/turn/EvidenceReview.java",
+        "Android/app/src/main/java/com/fragpicker/android/feature/chat/CitationChecks.kt",
+        "Android/app/src/androidTest/java/com/fragpicker/android/VisualChatDeviceIntegrationTest.kt"
+      ],
+      "notes": "已有同类页面/API不代表具名AI工具已注册。",
+      "acceptanceNeeded": "真实模型选择该工具及历史来源兼容验收。",
+      "proofRefs": []
+    },
+    {
+      "id": "00-10",
+      "stage": "00",
+      "title": "AI工具 searchVisualEvidence",
+      "state": "V",
+      "priority": "P0",
+      "checks": [
+        "searchVisualEvidence",
+        "模型不得指定用户ID",
+        "数据变更由客户端确认"
+      ],
+      "evidence": [
+        "Server/src/main/java/com/fragpicker/knowledge/tool/HistorySearchTool.java",
+        "Server/src/main/java/com/fragpicker/chat/turn/ChatTurnEngine.java",
+        "Server/src/main/java/com/fragpicker/chat/turn/EvidenceReview.java",
+        "Android/app/src/main/java/com/fragpicker/android/feature/chat/CitationChecks.kt",
+        "Android/app/src/androidTest/java/com/fragpicker/android/VisualChatDeviceIntegrationTest.kt"
+      ],
+      "notes": "画面工具已真实调用，只有候选而非事实证明。",
+      "acceptanceNeeded": "当前样例已验；其余视觉/无答案/教学样例继续。",
+      "proofRefs": [
+        "visual_chat"
+      ]
+    },
+    {
+      "id": "00-11",
+      "stage": "00",
+      "title": "AI工具 findRelatedConcepts",
+      "state": "C",
+      "priority": "P1",
+      "checks": [
+        "findRelatedConcepts",
+        "模型不得指定用户ID",
+        "数据变更由客户端确认"
+      ],
+      "evidence": [
+        "Server/src/main/java/com/fragpicker/knowledge/tool/HistorySearchTool.java",
+        "Server/src/main/java/com/fragpicker/chat/turn/ChatTurnEngine.java",
+        "Server/src/main/java/com/fragpicker/chat/turn/EvidenceReview.java",
+        "Android/app/src/main/java/com/fragpicker/android/feature/chat/CitationChecks.kt",
+        "Android/app/src/androidTest/java/com/fragpicker/android/VisualChatDeviceIntegrationTest.kt"
+      ],
+      "notes": "已有同类页面/API不代表具名AI工具已注册。",
+      "acceptanceNeeded": "真实图谱和云端自主工具选择。",
+      "proofRefs": []
+    },
+    {
+      "id": "00-12",
+      "stage": "00",
+      "title": "AI工具 compareSavedClaims",
+      "state": "C",
+      "priority": "P1",
+      "checks": [
+        "compareSavedClaims",
+        "模型不得指定用户ID",
+        "数据变更由客户端确认"
+      ],
+      "evidence": [
+        "Server/src/main/java/com/fragpicker/knowledge/tool/HistorySearchTool.java",
+        "Server/src/main/java/com/fragpicker/chat/turn/ChatTurnEngine.java",
+        "Server/src/main/java/com/fragpicker/chat/turn/EvidenceReview.java",
+        "Android/app/src/main/java/com/fragpicker/android/feature/chat/CitationChecks.kt",
+        "Android/app/src/androidTest/java/com/fragpicker/android/VisualChatDeviceIntegrationTest.kt"
+      ],
+      "notes": "已有同类页面/API不代表具名AI工具已注册。",
+      "acceptanceNeeded": "四组真实观点及云端工具选择。",
+      "proofRefs": []
+    },
+    {
+      "id": "00-13",
+      "stage": "00",
+      "title": "AI工具 findSimilarKnowledge",
+      "state": "C",
+      "priority": "P1",
+      "checks": [
+        "findSimilarKnowledge",
+        "模型不得指定用户ID",
+        "数据变更由客户端确认"
+      ],
+      "evidence": [
+        "Server/src/main/java/com/fragpicker/knowledge/tool/HistorySearchTool.java",
+        "Server/src/main/java/com/fragpicker/chat/turn/ChatTurnEngine.java",
+        "Server/src/main/java/com/fragpicker/chat/turn/EvidenceReview.java",
+        "Android/app/src/main/java/com/fragpicker/android/feature/chat/CitationChecks.kt",
+        "Android/app/src/androidTest/java/com/fragpicker/android/VisualChatDeviceIntegrationTest.kt"
+      ],
+      "notes": "已有同类页面/API不代表具名AI工具已注册。",
+      "acceptanceNeeded": "三种真实去重场景及云端工具选择。",
+      "proofRefs": []
+    },
+    {
+      "id": "00-14",
+      "stage": "00",
+      "title": "AI工具 getLearningProgress",
+      "state": "M",
+      "priority": "P1",
+      "checks": [
+        "getLearningProgress",
+        "模型不得指定用户ID",
+        "数据变更由客户端确认"
+      ],
+      "evidence": [
+        "Server/src/main/java/com/fragpicker/knowledge/tool/HistorySearchTool.java",
+        "Server/src/main/java/com/fragpicker/chat/turn/ChatTurnEngine.java",
+        "Server/src/main/java/com/fragpicker/chat/turn/EvidenceReview.java",
+        "Android/app/src/main/java/com/fragpicker/android/feature/chat/CitationChecks.kt",
+        "Android/app/src/androidTest/java/com/fragpicker/android/VisualChatDeviceIntegrationTest.kt"
+      ],
+      "notes": "已有同类页面/API不代表具名AI工具已注册。",
+      "acceptanceNeeded": "补只读工具、权限和真实数据解释。",
+      "proofRefs": []
+    },
+    {
+      "id": "00-15",
+      "stage": "00",
+      "title": "AI工具 buildLearningPlan",
+      "state": "C",
+      "priority": "P1",
+      "checks": [
+        "buildLearningPlan",
+        "模型不得指定用户ID",
+        "数据变更由客户端确认"
+      ],
+      "evidence": [
+        "Server/src/main/java/com/fragpicker/knowledge/tool/HistorySearchTool.java",
+        "Server/src/main/java/com/fragpicker/chat/turn/ChatTurnEngine.java",
+        "Server/src/main/java/com/fragpicker/chat/turn/EvidenceReview.java",
+        "Android/app/src/main/java/com/fragpicker/android/feature/chat/CitationChecks.kt",
+        "Android/app/src/androidTest/java/com/fragpicker/android/VisualChatDeviceIntegrationTest.kt"
+      ],
+      "notes": "已有同类页面/API不代表具名AI工具已注册。",
+      "acceptanceNeeded": "真实用户时限目标和云端生成质量验收。",
+      "proofRefs": []
+    },
+    {
+      "id": "00-16",
+      "stage": "00",
+      "title": "AI工具 generateReviewQuestions",
+      "state": "M",
+      "priority": "P1",
+      "checks": [
+        "generateReviewQuestions",
+        "模型不得指定用户ID",
+        "数据变更由客户端确认"
+      ],
+      "evidence": [
+        "Server/src/main/java/com/fragpicker/knowledge/tool/HistorySearchTool.java",
+        "Server/src/main/java/com/fragpicker/chat/turn/ChatTurnEngine.java",
+        "Server/src/main/java/com/fragpicker/chat/turn/EvidenceReview.java",
+        "Android/app/src/main/java/com/fragpicker/android/feature/chat/CitationChecks.kt",
+        "Android/app/src/androidTest/java/com/fragpicker/android/VisualChatDeviceIntegrationTest.kt"
+      ],
+      "notes": "已有同类页面/API不代表具名AI工具已注册。",
+      "acceptanceNeeded": "补只读题目草案工具；保存仍需客户端确认。",
+      "proofRefs": []
+    },
+    {
+      "id": "00-17",
+      "stage": "00",
+      "title": "AI工具 getPeriodicReport",
+      "state": "C",
+      "priority": "P1",
+      "checks": [
+        "getPeriodicReport",
+        "模型不得指定用户ID",
+        "数据变更由客户端确认"
+      ],
+      "evidence": [
+        "Server/src/main/java/com/fragpicker/knowledge/tool/HistorySearchTool.java",
+        "Server/src/main/java/com/fragpicker/chat/turn/ChatTurnEngine.java",
+        "Server/src/main/java/com/fragpicker/chat/turn/EvidenceReview.java",
+        "Android/app/src/main/java/com/fragpicker/android/feature/chat/CitationChecks.kt",
+        "Android/app/src/androidTest/java/com/fragpicker/android/VisualChatDeviceIntegrationTest.kt"
+      ],
+      "notes": "已有同类页面/API不代表具名AI工具已注册。",
+      "acceptanceNeeded": "真实统计周期及云端工具选择。",
+      "proofRefs": []
+    },
+    {
+      "id": "00-18",
+      "stage": "00",
+      "title": "原视频、账号、聊天、日总结与历史保留",
+      "state": "C",
+      "priority": "P0",
+      "checks": [
+        "登录注册",
+        "视频投喂",
+        "聊天历史",
+        "北京时间22点日总结和次日补齐",
+        "日历",
+        "不主动推送"
+      ],
+      "evidence": [
+        "Server/src/main/java/com/fragpicker/auth",
+        "Android/app/src/main/java/com/fragpicker/android/core/auth",
+        "Server/src/test/java/com/fragpicker/auth",
+        "Server/scripts/CoreChain.py",
+        "docs/CORE_CHAIN_ACCEPTANCE.md",
+        "Android/app/src/androidTest/java/com/fragpicker/android/CoreCloudDeviceIntegrationTest.kt",
+        "Server/src/main/java/com/fragpicker/review/DailyRecapService.java",
+        "Server/src/main/java/com/fragpicker/digest",
+        "docs/DAILY_RECAP.md",
+        "Android/app/src/main/java/com/fragpicker/android/feature/home/HomeScreen.kt",
+        "Android/app/src/main/java/com/fragpicker/android/MainActivity.kt",
+        "Android/app/src/main/java/com/fragpicker/android/core/theme",
+        "docs/ANDROID_DESIGN.md"
+      ],
+      "notes": "当前单样例和模块代码不是生产旧数据完整回归。",
+      "acceptanceNeeded": "升级前后固定旧数据集逐项对比。",
+      "proofRefs": []
+    },
+    {
+      "id": "00-19",
+      "stage": "00",
+      "title": "全页面视觉、可访问性与状态规范",
+      "state": "P",
+      "priority": "P1",
+      "checks": [
+        "保留Liquid Glass底栏和明暗主题",
+        "动效服务信息且核心操作优先",
+        "小屏和大字体",
+        "深色模式与减少动画",
+        "每个新增页加载/空数据/失败/离线状态",
+        "低性能设备自动降低绘制复杂度"
+      ],
+      "evidence": [
+        "Android/app/src/main/java/com/fragpicker/android/feature/home/HomeScreen.kt",
+        "Android/app/src/main/java/com/fragpicker/android/MainActivity.kt",
+        "Android/app/src/main/java/com/fragpicker/android/core/theme",
+        "Android/app/src/main/java/com/fragpicker/android/feature/graph/GraphScreen.kt",
+        "docs/ANDROID_DESIGN.md"
+      ],
+      "notes": "主题、局部大字体和简化图存在；不代表每个新页四态及自动性能降级全覆盖。",
+      "acceptanceNeeded": "按全部页面矩阵检查小屏/大字体/深色/离线/减少动画及低端设备。",
+      "proofRefs": []
+    },
+    {
+      "id": "01-01",
+      "stage": "01",
+      "title": "应用品牌名称与标语",
+      "state": "V",
+      "priority": "P1",
+      "checks": [
+        "拾片 · FragmentsPicker",
+        "拾起碎片，点亮知识星河。",
+        "保留应用标识"
+      ],
+      "evidence": [
+        "Android/app/src/main/res/values/strings.xml",
+        "Android/app/src/main/AndroidManifest.xml",
+        "Android/app/build.gradle.kts"
+      ],
+      "notes": "资源、Manifest和实测APK签名/包名已核对；这不代表全部品牌页面完成。",
+      "acceptanceNeeded": "仅已核对当前构建，版本发布时继续确认。",
+      "proofRefs": [
+        "visual_chat"
+      ]
+    },
+    {
+      "id": "01-02",
+      "stage": "01",
+      "title": "登录/启动/关于/项目介绍统一",
+      "state": "P",
+      "priority": "P1",
+      "checks": [
+        "启动页",
+        "登录页",
+        "关于页",
+        "产品术语",
+        "空状态引导",
+        "保留主题与液态玻璃"
+      ],
+      "evidence": [
+        "Android/app/src/main/res/values/strings.xml",
+        "Android/app/src/main/AndroidManifest.xml",
+        "Android/app/build.gradle.kts",
+        "Android/app/src/main/java/com/fragpicker/android/feature/home/HomeScreen.kt",
+        "Android/app/src/main/java/com/fragpicker/android/MainActivity.kt",
+        "Android/app/src/main/java/com/fragpicker/android/core/theme",
+        "docs/ANDROID_DESIGN.md",
+        "docs/work-introduction/FragmentsPicker_作品介绍.md",
+        "docs/work-introduction/FragmentsPicker_作品介绍.docx",
+        "docs/work-introduction/FragmentsPicker_作品介绍.pdf"
+      ],
+      "notes": "名称和部分空状态已更新；作品介绍截图仍注明更名前版本。",
+      "acceptanceNeeded": "逐页面截图和术语审计；更新作品介绍。",
+      "proofRefs": []
+    },
+    {
+      "id": "01-03",
+      "stage": "01",
+      "title": "真实环境回归基线与历史文档整理",
+      "state": "P",
+      "priority": "P0",
+      "checks": [
+        "旧模块真实基线",
+        "区分模拟和真实",
+        "修正过期阶段文档"
+      ],
+      "evidence": [
+        "Server/pom.xml",
+        "Server/src/main/resources/application.yml",
+        "Server/src/main/resources/db/migration",
+        "Server/scripts/Start-Server.ps1",
+        "Server/scripts/CoreChain.py",
+        "docs/CORE_CHAIN_ACCEPTANCE.md",
+        "Android/app/src/androidTest/java/com/fragpicker/android/CoreCloudDeviceIntegrationTest.kt"
+      ],
+      "notes": "有多次局部基线；PROJECT_PLAN仍写四页、云验证延后，与现状冲突。",
+      "acceptanceNeeded": "本次建立审计，仍需最新完整回归。",
+      "proofRefs": []
+    },
+    {
+      "id": "01-04",
+      "stage": "01",
+      "title": "Docker Compose整体部署",
+      "state": "M",
+      "priority": "P1",
+      "checks": [
+        "Java",
+        "MySQL",
+        "MediaWorker",
+        "配置模板",
+        "普通CPU一键启动"
+      ],
+      "evidence": [
+        "Server/pom.xml",
+        "Server/src/main/resources/application.yml",
+        "Server/src/main/resources/db/migration",
+        "Server/scripts/Start-Server.ps1"
+      ],
+      "notes": "未找到本项目整体Compose/Dockerfile；README中的解析服务Docker不能代替整体部署。",
+      "acceptanceNeeded": "新增部署文件，在干净CPU环境实际启动。",
+      "proofRefs": []
+    },
+    {
+      "id": "01-05",
+      "stage": "01",
+      "title": "Windows启动与环境模板",
+      "state": "P",
+      "priority": "P1",
+      "checks": [
+        "Windows启动",
+        "环境变量模板",
+        "媒体服务编排",
+        "不写真实密钥"
+      ],
+      "evidence": [
+        "Server/pom.xml",
+        "Server/src/main/resources/application.yml",
+        "Server/src/main/resources/db/migration",
+        "Server/scripts/Start-Server.ps1",
+        "Server/scripts/CoreChain.py",
+        "docs/CORE_CHAIN_ACCEPTANCE.md",
+        "Android/app/src/androidTest/java/com/fragpicker/android/CoreCloudDeviceIntegrationTest.kt"
+      ],
+      "notes": "有Start-Server及专用隔离验收启动器；普通生产完整启动/停止需要整体验收。",
+      "acceptanceNeeded": "干净Windows按文档启动全栈。",
+      "proofRefs": []
+    },
+    {
+      "id": "01-06",
+      "stage": "01",
+      "title": "功能开关、耗时、资源和费用",
+      "state": "P",
+      "priority": "P0",
+      "checks": [
+        "开关",
+        "任务耗时",
+        "资源使用",
+        "调用量",
+        "费用",
+        "每日上限"
+      ],
+      "evidence": [
+        "Server/src/main/java/com/fragpicker/usage",
+        "docs/USAGE_BUDGETS.md",
+        "Server/pom.xml",
+        "Server/src/main/resources/application.yml",
+        "Server/src/main/resources/db/migration",
+        "Server/scripts/Start-Server.ps1"
+      ],
+      "notes": "model_usage和预算存在；单价缺失时费用未知，资源使用全覆盖未证明。",
+      "acceptanceNeeded": "配置真实单价/上限并核对CPU内存存储统计。",
+      "proofRefs": []
+    },
+    {
+      "id": "01-07",
+      "stage": "01",
+      "title": "独立演示账号与真实知识库",
+      "state": "V",
+      "priority": "P0",
+      "checks": [
+        "隔离数据库",
+        "独立高位用户",
+        "真实测试视频",
+        "不碰生产DB"
+      ],
+      "evidence": [
+        "Server/scripts/CoreChain.py",
+        "docs/CORE_CHAIN_ACCEPTANCE.md",
+        "Android/app/src/androidTest/java/com/fragpicker/android/CoreCloudDeviceIntegrationTest.kt"
+      ],
+      "notes": "当前隔离账户/一条真实抖音样例可复跑，不是完整比赛示例知识库。",
+      "acceptanceNeeded": "正式演示账号和多领域内容另行扩充。",
+      "proofRefs": [
+        "core_chain",
+        "visual_chat"
+      ]
+    },
+    {
+      "id": "01-08",
+      "stage": "01",
+      "title": "V17起增量迁移与旧数据验收",
+      "state": "C",
+      "priority": "P0",
+      "checks": [
+        "保留V1-V16",
+        "V17后增量",
+        "账号视频聊天日总结历史不清空"
+      ],
+      "evidence": [
+        "Server/pom.xml",
+        "Server/src/main/resources/application.yml",
+        "Server/src/main/resources/db/migration",
+        "Server/scripts/Start-Server.ps1"
+      ],
+      "notes": "迁移到V58，存在局部旧行升级验证；全量生产旧数据未演练。",
+      "acceptanceNeeded": "备份、升级、恢复和前后业务比对。",
+      "proofRefs": []
+    },
+    {
+      "id": "02-01",
+      "stage": "02",
+      "title": "AI来源卡片定位真实播放",
+      "state": "V",
+      "priority": "P0",
+      "checks": [
+        "命中原文",
+        "时间点/区间",
+        "播放当前命中",
+        "完整视频入口"
+      ],
+      "evidence": [
+        "Server/src/main/java/com/fragpicker/knowledge/tool/HistorySearchTool.java",
+        "Server/src/main/java/com/fragpicker/chat/turn/ChatTurnEngine.java",
+        "Server/src/main/java/com/fragpicker/chat/turn/EvidenceReview.java",
+        "Android/app/src/main/java/com/fragpicker/android/feature/chat/CitationChecks.kt",
+        "Android/app/src/androidTest/java/com/fragpicker/android/VisualChatDeviceIntegrationTest.kt",
+        "Android/app/src/main/java/com/fragpicker/android/feature/detail/VideoPlayer.kt",
+        "Android/app/src/main/java/com/fragpicker/android/core/ui/FragmentCard.kt",
+        "Android/app/src/androidTest/java/com/fragpicker/android/VideoPlayerTest.kt",
+        "Server/scripts/CoreChain.py",
+        "docs/CORE_CHAIN_ACCEPTANCE.md",
+        "Android/app/src/androidTest/java/com/fragpicker/android/CoreCloudDeviceIntegrationTest.kt"
+      ],
+      "notes": "真实图像来源3卡，61.600秒目标，PixelCopy帧63.012秒；字幕搜索亦有真实案例。",
+      "acceptanceNeeded": "当前样例完成，不等同所有视频定位精度达标。",
+      "proofRefs": [
+        "core_chain",
+        "visual_chat"
+      ]
+    },
+    {
+      "id": "02-02",
+      "stage": "02",
+      "title": "来源卡片对应关键帧预览",
+      "state": "P",
+      "priority": "P0",
+      "checks": [
+        "对应命中关键帧",
+        "不是仅视频封面"
+      ],
+      "evidence": [
+        "Android/app/src/main/java/com/fragpicker/android/feature/detail/VideoPlayer.kt",
+        "Android/app/src/main/java/com/fragpicker/android/core/ui/FragmentCard.kt",
+        "Android/app/src/androidTest/java/com/fragpicker/android/VideoPlayerTest.kt"
+      ],
+      "notes": "FragmentCard仍调用SignedCover，最新截图是视频封面，不是命中帧。",
+      "acceptanceNeeded": "按来源时间读取私有关键帧，错误/无帧状态和真实截图验收。",
+      "proofRefs": []
+    },
+    {
+      "id": "02-03",
+      "stage": "02",
+      "title": "来源卡片保存及加入复习",
+      "state": "P",
+      "priority": "P0",
+      "checks": [
+        "保存知识片段",
+        "加入复习",
+        "来源回溯"
+      ],
+      "evidence": [
+        "Android/app/src/main/java/com/fragpicker/android/feature/detail/VideoPlayer.kt",
+        "Android/app/src/main/java/com/fragpicker/android/core/ui/FragmentCard.kt",
+        "Android/app/src/androidTest/java/com/fragpicker/android/VideoPlayerTest.kt",
+        "Android/app/src/main/java/com/fragpicker/android/feature/detail",
+        "Server/src/main/java/com/fragpicker/knowledge/segment",
+        "Server/src/main/java/com/fragpicker/review/ReviewDrafts.java",
+        "Server/src/main/java/com/fragpicker/review/ReviewCardService.java",
+        "Android/app/src/main/java/com/fragpicker/android/feature/review"
+      ],
+      "notes": "有SaveSegmentButton及复习页面，但卡片并非全部具备直接加入复习路径；单帧没有伪造结束时间。",
+      "acceptanceNeeded": "从AI命中到保存/出题/复习的实际闭环。",
+      "proofRefs": []
+    },
+    {
+      "id": "02-04",
+      "stage": "02",
+      "title": "导航与播放器边界兼容",
+      "state": "C",
+      "priority": "P0",
+      "checks": [
+        "VideoDestination起止/高亮",
+        "旧视频详情入口",
+        "无时间普通详情",
+        "越界按时长处理"
+      ],
+      "evidence": [
+        "Android/app/src/main/java/com/fragpicker/android/feature/detail/VideoPlayer.kt",
+        "Android/app/src/main/java/com/fragpicker/android/core/ui/FragmentCard.kt",
+        "Android/app/src/androidTest/java/com/fragpicker/android/VideoPlayerTest.kt"
+      ],
+      "notes": "代码与既有设备测试覆盖部分边界；本审计未重跑全部。",
+      "acceptanceNeeded": "旧聊天快照、无时间、越界和损坏参数设备回归。",
+      "proofRefs": []
+    },
+    {
+      "id": "02-05",
+      "stage": "02",
+      "title": "字幕联动和片段循环",
+      "state": "C",
+      "priority": "P0",
+      "checks": [
+        "定位",
+        "进度字幕联动",
+        "自动滚动高亮",
+        "单片段循环"
+      ],
+      "evidence": [
+        "Android/app/src/main/java/com/fragpicker/android/feature/detail/VideoPlayer.kt",
+        "Android/app/src/main/java/com/fragpicker/android/core/ui/FragmentCard.kt",
+        "Android/app/src/androidTest/java/com/fragpicker/android/VideoPlayerTest.kt",
+        "Android/app/src/main/java/com/fragpicker/android/feature/detail",
+        "Server/src/main/java/com/fragpicker/knowledge/segment"
+      ],
+      "notes": "源码含字幕窗口和repeatClip，真实样例验证播放/窗口，不是所有交互完整验收。",
+      "acceptanceNeeded": "真实长短视频字幕、循环及用户手动拖动联测。",
+      "proofRefs": []
+    },
+    {
+      "id": "02-06",
+      "stage": "02",
+      "title": "重点、自定义区间与时间笔记",
+      "state": "C",
+      "priority": "P1",
+      "checks": [
+        "手动标重点",
+        "自选起止",
+        "时间点笔记",
+        "上一条下一条相关知识"
+      ],
+      "evidence": [
+        "Android/app/src/main/java/com/fragpicker/android/feature/detail",
+        "Server/src/main/java/com/fragpicker/knowledge/segment",
+        "Android/app/src/main/java/com/fragpicker/android/feature/detail/VideoPlayer.kt",
+        "Android/app/src/main/java/com/fragpicker/android/core/ui/FragmentCard.kt",
+        "Android/app/src/androidTest/java/com/fragpicker/android/VideoPlayerTest.kt"
+      ],
+      "notes": "存在片段/笔记和字幕跳转主体；相关知识跳转完整覆盖未核定。",
+      "acceptanceNeeded": "按计划操作逐一录屏验证。",
+      "proofRefs": []
+    },
+    {
+      "id": "02-07",
+      "stage": "02",
+      "title": "独立搜索与双视图",
+      "state": "C",
+      "priority": "P0",
+      "checks": [
+        "自然语言",
+        "精确关键词",
+        "不依赖聊天模型",
+        "视频视图",
+        "片段视图",
+        "模糊记忆"
+      ],
+      "evidence": [
+        "Server/src/main/java/com/fragpicker/knowledge/search/SearchService.java",
+        "Server/src/main/java/com/fragpicker/knowledge/search/SearchRequest.java",
+        "Android/app/src/main/java/com/fragpicker/android/feature/search/SearchScreen.kt",
+        "Server/src/test/java/com/fragpicker/knowledge/search/SearchServiceTest.java",
+        "Server/src/main/java/com/fragpicker/knowledge/search/HybridIndex.java",
+        "Server/src/main/java/com/fragpicker/knowledge/search/UnifiedSearchController.java",
+        "Server/src/main/java/com/fragpicker/knowledge/search/ImageSearchService.java"
+      ],
+      "notes": "独立检索和UI存在，真实混合检索/模糊画面只是单视频烟雾。",
+      "acceptanceNeeded": "固定多领域语料、检索双视图和无答案场景。",
+      "proofRefs": []
+    },
+    {
+      "id": "02-08",
+      "stage": "02",
+      "title": "全局搜索筛选完整性",
+      "state": "P",
+      "priority": "P0",
+      "checks": [
+        "作者",
+        "收藏日期",
+        "平台",
+        "分类",
+        "专题",
+        "意图",
+        "原文",
+        "OCR",
+        "个人笔记"
+      ],
+      "evidence": [
+        "Server/src/main/java/com/fragpicker/knowledge/search/SearchService.java",
+        "Server/src/main/java/com/fragpicker/knowledge/search/SearchRequest.java",
+        "Android/app/src/main/java/com/fragpicker/android/feature/search/SearchScreen.kt",
+        "Server/src/test/java/com/fragpicker/knowledge/search/SearchServiceTest.java",
+        "Server/src/main/java/com/fragpicker/knowledge/intent",
+        "Android/app/src/main/java/com/fragpicker/android/feature/intent"
+      ],
+      "notes": "SearchRequest包含日期/分类/作者/keyword/intent，无平台/专题过滤字段。",
+      "acceptanceNeeded": "补平台和专题过滤，跨账号/组合/分页验收。",
+      "proofRefs": []
+    },
+    {
+      "id": "02-09",
+      "stage": "02",
+      "title": "同视频多片段和相邻语境",
+      "state": "C",
+      "priority": "P0",
+      "checks": [
+        "默认每视频最多3段",
+        "更多展开",
+        "去重",
+        "相邻合并",
+        "上下文补足",
+        "兼容旧搜索"
+      ],
+      "evidence": [
+        "Server/src/main/java/com/fragpicker/knowledge/search/SearchService.java",
+        "Server/src/main/java/com/fragpicker/knowledge/search/SearchRequest.java",
+        "Android/app/src/main/java/com/fragpicker/android/feature/search/SearchScreen.kt",
+        "Server/src/test/java/com/fragpicker/knowledge/search/SearchServiceTest.java",
+        "Server/src/main/java/com/fragpicker/knowledge/search/HybridIndex.java",
+        "Server/src/main/java/com/fragpicker/knowledge/search/UnifiedSearchController.java",
+        "Server/src/main/java/com/fragpicker/knowledge/search/ImageSearchService.java"
+      ],
+      "notes": "perVideo与上下文逻辑存在；更多展开完整交互/质量尚未验收。",
+      "acceptanceNeeded": "人工标注的相邻/重叠/跨块/长视频案例。",
+      "proofRefs": []
+    },
+    {
+      "id": "03-01",
+      "stage": "03",
+      "title": "关键帧抽取与覆盖",
+      "state": "C",
+      "priority": "P0",
+      "checks": [
+        "FFmpeg候选",
+        "场景变化",
+        "感知哈希去重",
+        "OCR变化择优",
+        "默认最多60",
+        "长视频分段覆盖",
+        "私有OSS"
+      ],
+      "evidence": [
+        "MediaWorker/main.py",
+        "MediaWorker/frames.py",
+        "MediaWorker/ocr.py",
+        "MediaWorker/semantic.py",
+        "MediaWorker/caption.py",
+        "Server/scripts/CoreChain.py",
+        "docs/CORE_CHAIN_ACCEPTANCE.md",
+        "Android/app/src/androidTest/java/com/fragpicker/android/CoreCloudDeviceIntegrationTest.kt"
+      ],
+      "notes": "CPU代码和12张真实样例存在；小时级长视频覆盖未实测。",
+      "acceptanceNeeded": "长视频、重复/静态幻灯片与资源上限实测。",
+      "proofRefs": []
+    },
+    {
+      "id": "03-02",
+      "stage": "03",
+      "title": "真实OCR与图文向量检索",
+      "state": "V",
+      "priority": "P0",
+      "checks": [
+        "PaddleOCR CPU",
+        "图文语义特征",
+        "已有帧索引",
+        "本地CPU图文查询"
+      ],
+      "evidence": [
+        "MediaWorker/main.py",
+        "MediaWorker/frames.py",
+        "MediaWorker/ocr.py",
+        "MediaWorker/semantic.py",
+        "MediaWorker/caption.py",
+        "Server/src/main/java/com/fragpicker/knowledge/search/HybridIndex.java",
+        "Server/src/main/java/com/fragpicker/knowledge/search/UnifiedSearchController.java",
+        "Server/src/main/java/com/fragpicker/knowledge/search/ImageSearchService.java"
+      ],
+      "notes": "实际OCR/CLIP检索和12帧向量已验证；不代表文字/代码识别准确率。",
+      "acceptanceNeeded": "当前样例完成，Excel/代码质量另验。",
+      "proofRefs": [
+        "visual_tool",
+        "visual_chat"
+      ]
+    },
+    {
+      "id": "03-03",
+      "stage": "03",
+      "title": "本地轻量视觉描述与降级",
+      "state": "C",
+      "priority": "P0",
+      "checks": [
+        "CPU描述",
+        "资源不足保留OCR和关键帧",
+        "注明推断与原文来源"
+      ],
+      "evidence": [
+        "MediaWorker/main.py",
+        "MediaWorker/frames.py",
+        "MediaWorker/ocr.py",
+        "MediaWorker/semantic.py",
+        "MediaWorker/caption.py"
+      ],
+      "notes": "有caption模块和上限；完整CPU实推质量未在本次审计复跑。",
+      "acceptanceNeeded": "低资源、无模型、失败/取消、复杂画面实测。",
+      "proofRefs": []
+    },
+    {
+      "id": "03-04",
+      "stage": "03",
+      "title": "可选兼容云端视觉模型",
+      "state": "M",
+      "priority": "P2",
+      "checks": [
+        "显式开启",
+        "兼容视觉接口",
+        "复杂画面增强",
+        "费用上限"
+      ],
+      "evidence": [
+        "MediaWorker/main.py",
+        "MediaWorker/frames.py",
+        "MediaWorker/ocr.py",
+        "MediaWorker/semantic.py",
+        "MediaWorker/caption.py",
+        "Server/src/main/java/com/fragpicker/usage",
+        "docs/USAGE_BUDGETS.md"
+      ],
+      "notes": "未找到独立可选云视觉供应商业务接入。",
+      "acceptanceNeeded": "新增可选适配及费用/权限/失败门禁；不默认付费。",
+      "proofRefs": []
+    },
+    {
+      "id": "03-05",
+      "stage": "03",
+      "title": "语音与视觉并行及无语音状态机",
+      "state": "C",
+      "priority": "P0",
+      "checks": [
+        "视觉与转写并行",
+        "无语音有效画面可完成",
+        "视觉失败语音仍可用",
+        "两者无信息需人工补充"
+      ],
+      "evidence": [
+        "MediaWorker/main.py",
+        "MediaWorker/frames.py",
+        "MediaWorker/ocr.py",
+        "MediaWorker/semantic.py",
+        "MediaWorker/caption.py",
+        "Server/scripts/CoreChain.py",
+        "docs/CORE_CHAIN_ACCEPTANCE.md",
+        "Android/app/src/androidTest/java/com/fragpicker/android/CoreCloudDeviceIntegrationTest.kt",
+        "Server/src/main/java/com/fragpicker/knowledge/index/UnicodeChunker.java",
+        "Server/src/main/java/com/fragpicker/knowledge/index/IndexStore.java"
+      ],
+      "notes": "状态与silent标记有源码/迁移；现有真实样例有语音，不是无解说验收。",
+      "acceptanceNeeded": "真实无解说Excel/代码视频和故障分支。",
+      "proofRefs": []
+    },
+    {
+      "id": "03-06",
+      "stage": "03",
+      "title": "图文步骤、代码与界面笔记",
+      "state": "P",
+      "priority": "P0",
+      "checks": [
+        "操作步骤截图",
+        "关键知识",
+        "代码片段",
+        "界面操作",
+        "原文依据",
+        "时间"
+      ],
+      "evidence": [
+        "MediaWorker/main.py",
+        "MediaWorker/frames.py",
+        "MediaWorker/ocr.py",
+        "MediaWorker/semantic.py",
+        "MediaWorker/caption.py",
+        "Android/app/src/main/java/com/fragpicker/android/feature/detail",
+        "Server/src/main/java/com/fragpicker/knowledge/segment",
+        "Server/src/main/java/com/fragpicker/review/ReviewDrafts.java",
+        "Server/src/main/java/com/fragpicker/review/ReviewCardService.java",
+        "Android/app/src/main/java/com/fragpicker/android/feature/review"
+      ],
+      "notes": "有OCR/帧/摘要和看图代码卡，不等同连贯步骤及截图笔记自动整理完整实现。",
+      "acceptanceNeeded": "教学样例端到端核对步骤、代码和证据。",
+      "proofRefs": []
+    },
+    {
+      "id": "03-07",
+      "stage": "03",
+      "title": "多语言字幕与翻译",
+      "state": "M",
+      "priority": "P2",
+      "checks": [
+        "多语言字幕",
+        "翻译",
+        "保留原文证据"
+      ],
+      "evidence": [
+        "MediaWorker/main.py",
+        "MediaWorker/frames.py",
+        "MediaWorker/ocr.py",
+        "MediaWorker/semantic.py",
+        "MediaWorker/caption.py",
+        "Android/app/src/main/java/com/fragpicker/android/feature/detail",
+        "Server/src/main/java/com/fragpicker/knowledge/segment"
+      ],
+      "notes": "未找到字幕翻译专门流程和客户端入口。",
+      "acceptanceNeeded": "实现语言/翻译版本、原文对照及成本控制。",
+      "proofRefs": []
+    },
+    {
+      "id": "03-08",
+      "stage": "03",
+      "title": "三类真实视频视觉验收",
+      "state": "E",
+      "priority": "P0",
+      "checks": [
+        "无解说Excel",
+        "代码录屏",
+        "普通口播",
+        "视觉信息与步骤/语音检索"
+      ],
+      "evidence": [
+        "Server/scripts/CoreChain.py",
+        "docs/CORE_CHAIN_ACCEPTANCE.md",
+        "Android/app/src/androidTest/java/com/fragpicker/android/CoreCloudDeviceIntegrationTest.kt",
+        "MediaWorker/main.py",
+        "MediaWorker/frames.py",
+        "MediaWorker/ocr.py",
+        "MediaWorker/semantic.py",
+        "MediaWorker/caption.py"
+      ],
+      "notes": "只有现有真实语音/画面样例；已异步请求补充Excel和代码样例。",
+      "acceptanceNeeded": "取得样例并逐项验收，不以模拟数据替代。",
+      "proofRefs": []
+    },
+    {
+      "id": "04-01",
+      "stage": "04",
+      "title": "中文全文、语义、OCR和图文混合",
+      "state": "C",
+      "priority": "P0",
+      "checks": [
+        "CJK全文",
+        "BGE",
+        "OCR",
+        "图文",
+        "意图",
+        "时间作者概念过滤",
+        "RRF融合"
+      ],
+      "evidence": [
+        "Server/src/main/java/com/fragpicker/knowledge/search/HybridIndex.java",
+        "Server/src/main/java/com/fragpicker/knowledge/search/UnifiedSearchController.java",
+        "Server/src/main/java/com/fragpicker/knowledge/search/ImageSearchService.java",
+        "Server/src/main/java/com/fragpicker/knowledge/search/SearchService.java",
+        "Server/src/main/java/com/fragpicker/knowledge/search/SearchRequest.java",
+        "Android/app/src/main/java/com/fragpicker/android/feature/search/SearchScreen.kt",
+        "Server/src/test/java/com/fragpicker/knowledge/search/SearchServiceTest.java"
+      ],
+      "notes": "Lucene CJK/HNSW和跨通道融合存在；概念过滤等所有组合未核定。",
+      "acceptanceNeeded": "多域语料与过滤/排序/召回消融。",
+      "proofRefs": []
+    },
+    {
+      "id": "04-02",
+      "stage": "04",
+      "title": "CPU本地重排序",
+      "state": "M",
+      "priority": "P0",
+      "checks": [
+        "融合后可独立评估的CPU候选重排序",
+        "与不重排基线对照的开关"
+      ],
+      "evidence": [
+        "Server/src/main/java/com/fragpicker/knowledge/search/HybridIndex.java",
+        "Server/src/main/java/com/fragpicker/knowledge/search/UnifiedSearchController.java",
+        "Server/src/main/java/com/fragpicker/knowledge/search/ImageSearchService.java"
+      ],
+      "notes": "未找到融合后的独立重排序阶段；RRF本身不是再次重排序。交叉编码器可作为候选方案，不是用户已经锁定的实现。",
+      "acceptanceNeeded": "选择CPU方案并记录资源预算，与融合不重排做消融。",
+      "proofRefs": []
+    },
+    {
+      "id": "04-03",
+      "stage": "04",
+      "title": "Lucene权威源和基线保留",
+      "state": "C",
+      "priority": "P0",
+      "checks": [
+        "MySQL权威",
+        "Lucene可重建",
+        "全文/向量",
+        "保留MySQL向量扫描基线",
+        "不强制额外向量库"
+      ],
+      "evidence": [
+        "Server/src/main/java/com/fragpicker/knowledge/search/HybridIndex.java",
+        "Server/src/main/java/com/fragpicker/knowledge/search/UnifiedSearchController.java",
+        "Server/src/main/java/com/fragpicker/knowledge/search/ImageSearchService.java",
+        "Server/src/main/java/com/fragpicker/knowledge/index/UnicodeChunker.java",
+        "Server/src/main/java/com/fragpicker/knowledge/index/IndexStore.java"
+      ],
+      "notes": "单活跃内存索引代际可重建；正式规模/并发/P95未测。",
+      "acceptanceNeeded": "注明规模冷暖机CPU内存并实际基准。",
+      "proofRefs": []
+    },
+    {
+      "id": "04-04",
+      "stage": "04",
+      "title": "语义切块完整策略",
+      "state": "P",
+      "priority": "P0",
+      "checks": [
+        "语句边界",
+        "转写停顿",
+        "章节",
+        "主题变化",
+        "画面变化",
+        "窗口兜底"
+      ],
+      "evidence": [
+        "Server/src/main/java/com/fragpicker/knowledge/index/UnicodeChunker.java",
+        "Server/src/main/java/com/fragpicker/knowledge/index/IndexStore.java"
+      ],
+      "notes": "已有来源行/章节和来源内边界384窗口/重叠；未见将停顿、主题、画面变化统一为自适应边界的完整策略。",
+      "acceptanceNeeded": "实现并对齐人工区间，不伪造细分时间。",
+      "proofRefs": []
+    },
+    {
+      "id": "04-05",
+      "stage": "04",
+      "title": "版本构建后切换不打断旧检索",
+      "state": "C",
+      "priority": "P0",
+      "checks": [
+        "独立索引版本",
+        "构建成功切换",
+        "重建失败保留旧版",
+        "旧接口兼容"
+      ],
+      "evidence": [
+        "Server/src/main/java/com/fragpicker/knowledge/index/UnicodeChunker.java",
+        "Server/src/main/java/com/fragpicker/knowledge/index/IndexStore.java",
+        "Server/src/main/java/com/fragpicker/knowledge/backfill",
+        "Server/src/main/java/com/fragpicker/ingestion/framebackfill",
+        "Android/app/src/main/java/com/fragpicker/android/feature/backfill",
+        "docs/INDEX_BACKFILLS.md",
+        "docs/FRAME_EMBEDDING_BACKFILL.md"
+      ],
+      "notes": "有发布与快照逻辑，旧测试报告不是当前完整压力验收。",
+      "acceptanceNeeded": "并发重建/读取/删除/失败的实际数据库测试。",
+      "proofRefs": []
+    },
+    {
+      "id": "04-06",
+      "stage": "04",
+      "title": "片段引用、归属和支持状态",
+      "state": "P",
+      "priority": "P0",
+      "checks": [
+        "视频片段原文时间画面",
+        "所有权核对",
+        "SUPPORTED/PARTIALLY_SUPPORTED/CONFLICTING/INSUFFICIENT",
+        "区分通用知识"
+      ],
+      "evidence": [
+        "Server/src/main/java/com/fragpicker/knowledge/tool/HistorySearchTool.java",
+        "Server/src/main/java/com/fragpicker/chat/turn/ChatTurnEngine.java",
+        "Server/src/main/java/com/fragpicker/chat/turn/EvidenceReview.java",
+        "Android/app/src/main/java/com/fragpicker/android/feature/chat/CitationChecks.kt",
+        "Android/app/src/androidTest/java/com/fragpicker/android/VisualChatDeviceIntegrationTest.kt"
+      ],
+      "notes": "EXTRACTIVE_V1是局部逐字/措辞规则，不是任意结论的语义支持验证；图像候选保持不足。",
+      "acceptanceNeeded": "补语义关键结论支持检查及人工引用评测，保留规则检查边界。",
+      "proofRefs": []
+    },
+    {
+      "id": "04-07",
+      "stage": "04",
+      "title": "错误引用/空库/无关依据处理",
+      "state": "C",
+      "priority": "P0",
+      "checks": [
+        "错误视频ID",
+        "错误片段",
+        "无关证据",
+        "空知识库",
+        "资料不足",
+        "跨账号"
+      ],
+      "evidence": [
+        "Server/src/main/java/com/fragpicker/knowledge/tool/HistorySearchTool.java",
+        "Server/src/main/java/com/fragpicker/chat/turn/ChatTurnEngine.java",
+        "Server/src/main/java/com/fragpicker/chat/turn/EvidenceReview.java",
+        "Android/app/src/main/java/com/fragpicker/android/feature/chat/CitationChecks.kt",
+        "Android/app/src/androidTest/java/com/fragpicker/android/VisualChatDeviceIntegrationTest.kt"
+      ],
+      "notes": "有单元/数据库测试主体；不将所有夹具等同真实云/正式数据。",
+      "acceptanceNeeded": "独立无答案集与真实云模型错误引用用例。",
+      "proofRefs": []
+    },
+    {
+      "id": "05-01",
+      "stage": "05",
+      "title": "默认与自定义收藏意图",
+      "state": "C",
+      "priority": "P1",
+      "checks": [
+        "以后要用/正在学习/项目参考/灵感/实践/考试/没空/自定义",
+        "一键投喂不强制表单",
+        "后补修改",
+        "搜索和专题关联"
+      ],
+      "evidence": [
+        "Server/src/main/java/com/fragpicker/knowledge/intent",
+        "Android/app/src/main/java/com/fragpicker/android/feature/intent",
+        "Server/src/main/java/com/fragpicker/knowledge/search/SearchService.java",
+        "Server/src/main/java/com/fragpicker/knowledge/search/SearchRequest.java",
+        "Android/app/src/main/java/com/fragpicker/android/feature/search/SearchScreen.kt",
+        "Server/src/test/java/com/fragpicker/knowledge/search/SearchServiceTest.java",
+        "Server/src/main/java/com/fragpicker/learning/plan",
+        "Server/src/main/java/com/fragpicker/learning/topic",
+        "Android/app/src/main/java/com/fragpicker/android/feature/plan",
+        "Android/app/src/main/java/com/fragpicker/android/feature/topic"
+      ],
+      "notes": "意图CRUD与检索有源码；全部默认选项和专题联动逐项验收待补。",
+      "acceptanceNeeded": "真实快捷投喂/补充/修改/查询联测。",
+      "proofRefs": []
+    },
+    {
+      "id": "05-02",
+      "stage": "05",
+      "title": "相同资源识别",
+      "state": "C",
+      "priority": "P0",
+      "checks": [
+        "平台资源ID",
+        "文件哈希",
+        "重复提交不自动删除"
+      ],
+      "evidence": [
+        "Server/src/main/java/com/fragpicker/knowledge/similarity",
+        "Android/app/src/main/java/com/fragpicker/android/feature/similarity",
+        "Server/scripts/CoreChain.py",
+        "docs/CORE_CHAIN_ACCEPTANCE.md",
+        "Android/app/src/androidTest/java/com/fragpicker/android/CoreCloudDeviceIntegrationTest.kt"
+      ],
+      "notes": "有资源身份/相似扫描主体；未用真实三类样本验证全覆盖。",
+      "acceptanceNeeded": "平台同资源不同分享链接及相同文件案例。",
+      "proofRefs": []
+    },
+    {
+      "id": "05-03",
+      "stage": "05",
+      "title": "相似视频与重复知识层次",
+      "state": "P",
+      "priority": "P0",
+      "checks": [
+        "画面哈希",
+        "转写相似",
+        "观点",
+        "语义召回",
+        "内容比较"
+      ],
+      "evidence": [
+        "Server/src/main/java/com/fragpicker/knowledge/similarity",
+        "Android/app/src/main/java/com/fragpicker/android/feature/similarity",
+        "MediaWorker/main.py",
+        "MediaWorker/frames.py",
+        "MediaWorker/ocr.py",
+        "MediaWorker/semantic.py",
+        "MediaWorker/caption.py",
+        "Server/src/main/java/com/fragpicker/knowledge/claim",
+        "Android/app/src/main/java/com/fragpicker/android/feature/claims",
+        "docs/CLAIMS.md"
+      ],
+      "notes": "有语义相似和原文差异；视频画面哈希层/跨作者语义重复完整性未证明。",
+      "acceptanceNeeded": "分层阈值与相似、重复、新增条件的人工评测。",
+      "proofRefs": []
+    },
+    {
+      "id": "05-04",
+      "stage": "05",
+      "title": "新增知识与保留选择",
+      "state": "P",
+      "priority": "P1",
+      "checks": [
+        "相似收藏",
+        "已掌握知识",
+        "新增内容案例条件",
+        "仅看新增",
+        "保留全部或取消"
+      ],
+      "evidence": [
+        "Server/src/main/java/com/fragpicker/knowledge/similarity",
+        "Android/app/src/main/java/com/fragpicker/android/feature/similarity",
+        "Server/src/main/java/com/fragpicker/review/ReviewDrafts.java",
+        "Server/src/main/java/com/fragpicker/review/ReviewCardService.java",
+        "Android/app/src/main/java/com/fragpicker/android/feature/review"
+      ],
+      "notes": "POSSIBLE_ADDITION是字面差异候选；不能当已掌握或真实语义新增。",
+      "acceptanceNeeded": "掌握来源需明确、语义增量依据和用户保留操作。",
+      "proofRefs": []
+    },
+    {
+      "id": "05-05",
+      "stage": "05",
+      "title": "去重三场景与F1",
+      "state": "E",
+      "priority": "P0",
+      "checks": [
+        "相同视频",
+        "不同作者同主题",
+        "同主题新增",
+        "F1>=85%挑战目标"
+      ],
+      "evidence": [
+        "Server/src/main/java/com/fragpicker/knowledge/similarity",
+        "Android/app/src/main/java/com/fragpicker/android/feature/similarity",
+        "Evaluation/retrieval_eval.py",
+        "Evaluation/capture_retrieval.py",
+        "Evaluation/README.md"
+      ],
+      "notes": "尚无独立人工去重标注及实际F1结果。",
+      "acceptanceNeeded": "准备三场景真视频并盲标测试。",
+      "proofRefs": []
+    },
+    {
+      "id": "06-01",
+      "stage": "06",
+      "title": "概念提取与归一",
+      "state": "P",
+      "priority": "P1",
+      "checks": [
+        "概念术语",
+        "人物作品",
+        "案例方法",
+        "前置",
+        "名称别名",
+        "向量相似",
+        "人工修正"
+      ],
+      "evidence": [
+        "Server/src/main/java/com/fragpicker/knowledge/graph",
+        "Android/app/src/main/java/com/fragpicker/android/feature/graph/GraphScreen.kt",
+        "docs/STRUCTURED_CONCEPTS.md"
+      ],
+      "notes": "有本地与可选模型抽取、别名和人工合并；语义合并建议/前置自动生成覆盖不足。",
+      "acceptanceNeeded": "真实概念标注与误合并/长视频覆盖验证。",
+      "proofRefs": []
+    },
+    {
+      "id": "06-02",
+      "stage": "06",
+      "title": "六类关系及证据",
+      "state": "P",
+      "priority": "P1",
+      "checks": [
+        "RELATED_TO",
+        "PREREQUISITE",
+        "SUPPORTS",
+        "CONTRASTS",
+        "EXAMPLE_OF",
+        "PART_OF",
+        "重要自动关系留来源"
+      ],
+      "evidence": [
+        "Server/src/main/java/com/fragpicker/knowledge/graph",
+        "Android/app/src/main/java/com/fragpicker/android/feature/graph/GraphScreen.kt",
+        "docs/STRUCTURED_CONCEPTS.md"
+      ],
+      "notes": "人工关系支持六类，自动局部投影以RELATED_TO为主；不能把枚举当全部自动关系已实现。",
+      "acceptanceNeeded": "自动关系依据和准确性评测，允许人工纠正。",
+      "proofRefs": []
+    },
+    {
+      "id": "06-03",
+      "stage": "06",
+      "title": "局部MySQL子图与交互",
+      "state": "C",
+      "priority": "P1",
+      "checks": [
+        "MySQL非图数据库",
+        "局部加载",
+        "Canvas",
+        "拖动缩放",
+        "单击聚焦",
+        "搜索",
+        "相邻",
+        "领域"
+      ],
+      "evidence": [
+        "Server/src/main/java/com/fragpicker/knowledge/graph",
+        "Android/app/src/main/java/com/fragpicker/android/feature/graph/GraphScreen.kt",
+        "docs/STRUCTURED_CONCEPTS.md"
+      ],
+      "notes": "GraphScreen/服务具备主体及节点上限/简化视图。",
+      "acceptanceNeeded": "真实大知识库、设备可访问性及关系依据实测。",
+      "proofRefs": []
+    },
+    {
+      "id": "06-04",
+      "stage": "06",
+      "title": "星图业务跳转",
+      "state": "P",
+      "priority": "P1",
+      "checks": [
+        "节点到视频/片段/复习卡/专题",
+        "双击专题",
+        "学习路径",
+        "冲突标记"
+      ],
+      "evidence": [
+        "Server/src/main/java/com/fragpicker/knowledge/graph",
+        "Android/app/src/main/java/com/fragpicker/android/feature/graph/GraphScreen.kt",
+        "docs/STRUCTURED_CONCEPTS.md",
+        "Server/src/main/java/com/fragpicker/learning/plan",
+        "Server/src/main/java/com/fragpicker/learning/topic",
+        "Android/app/src/main/java/com/fragpicker/android/feature/plan",
+        "Android/app/src/main/java/com/fragpicker/android/feature/topic",
+        "Server/src/main/java/com/fragpicker/review/ReviewDrafts.java",
+        "Server/src/main/java/com/fragpicker/review/ReviewCardService.java",
+        "Android/app/src/main/java/com/fragpicker/android/feature/review",
+        "Server/src/main/java/com/fragpicker/knowledge/claim",
+        "Android/app/src/main/java/com/fragpicker/android/feature/claims",
+        "docs/CLAIMS.md"
+      ],
+      "notes": "可从概念提及回片段；双击专题、复习卡/路径/冲突集成未完整找到。",
+      "acceptanceNeeded": "从真实图逐项进入业务，不以画布代替导航。",
+      "proofRefs": []
+    },
+    {
+      "id": "06-05",
+      "stage": "06",
+      "title": "星图视觉语义及性能降级",
+      "state": "P",
+      "priority": "P2",
+      "checks": [
+        "大小数量",
+        "亮度活跃",
+        "颜色领域",
+        "线粗强度",
+        "新增光晕",
+        "待复习暗淡",
+        "待核对标记",
+        "关闭粒子",
+        "低性能自动降级"
+      ],
+      "evidence": [
+        "Server/src/main/java/com/fragpicker/knowledge/graph",
+        "Android/app/src/main/java/com/fragpicker/android/feature/graph/GraphScreen.kt",
+        "docs/STRUCTURED_CONCEPTS.md"
+      ],
+      "notes": "当前半径按segments、线粗按evidenceCount；其余状态映射/自动性能降级不完整。",
+      "acceptanceNeeded": "可延期装饰，但保留未完成状态；业务标记优先。",
+      "proofRefs": []
+    },
+    {
+      "id": "06-06",
+      "stage": "06",
+      "title": "用户合并/纠正/隐藏与回溯",
+      "state": "C",
+      "priority": "P1",
+      "checks": [
+        "别名合并",
+        "纠错",
+        "隐藏",
+        "证据",
+        "删除隔离"
+      ],
+      "evidence": [
+        "Server/src/main/java/com/fragpicker/knowledge/graph",
+        "Android/app/src/main/java/com/fragpicker/android/feature/graph/GraphScreen.kt",
+        "docs/STRUCTURED_CONCEPTS.md"
+      ],
+      "notes": "相关Controller和页面存在；本次未复跑所有图谱设备场景。",
+      "acceptanceNeeded": "真实图编辑和来源删除后旧关系失效验收。",
+      "proofRefs": []
+    },
+    {
+      "id": "07-01",
+      "stage": "07",
+      "title": "观点结构化",
+      "state": "C",
+      "priority": "P0",
+      "checks": [
+        "主题结论",
+        "适用条件",
+        "示例依据",
+        "作者",
+        "片段时间"
+      ],
+      "evidence": [
+        "Server/src/main/java/com/fragpicker/knowledge/claim",
+        "Android/app/src/main/java/com/fragpicker/android/feature/claims",
+        "docs/CLAIMS.md"
+      ],
+      "notes": "结构化观点、证据与保存片段存在，模型覆盖仍采样。",
+      "acceptanceNeeded": "真实来源逐条核对及范围提示。",
+      "proofRefs": []
+    },
+    {
+      "id": "07-02",
+      "stage": "07",
+      "title": "五类观点关系",
+      "state": "C",
+      "priority": "P0",
+      "checks": [
+        "一致",
+        "互补",
+        "表面冲突",
+        "明显冲突",
+        "证据不足",
+        "不把差异判为事实错"
+      ],
+      "evidence": [
+        "Server/src/main/java/com/fragpicker/knowledge/claim",
+        "Android/app/src/main/java/com/fragpicker/android/feature/claims",
+        "docs/CLAIMS.md"
+      ],
+      "notes": "候选关系和人工审核机制存在，固定夹具不是真实质量证明。",
+      "acceptanceNeeded": "四组指定真实视频及证据一致性。",
+      "proofRefs": []
+    },
+    {
+      "id": "07-03",
+      "stage": "07",
+      "title": "比较入口与连续回放",
+      "state": "P",
+      "priority": "P1",
+      "checks": [
+        "首页新发现",
+        "详情关联",
+        "AI对话",
+        "多选主动对比",
+        "星图冲突",
+        "两侧原文条件时间",
+        "连续播放"
+      ],
+      "evidence": [
+        "Server/src/main/java/com/fragpicker/knowledge/claim",
+        "Android/app/src/main/java/com/fragpicker/android/feature/claims",
+        "docs/CLAIMS.md",
+        "Server/src/main/java/com/fragpicker/knowledge/tool/HistorySearchTool.java",
+        "Server/src/main/java/com/fragpicker/chat/turn/ChatTurnEngine.java",
+        "Server/src/main/java/com/fragpicker/chat/turn/EvidenceReview.java",
+        "Android/app/src/main/java/com/fragpicker/android/feature/chat/CitationChecks.kt",
+        "Android/app/src/androidTest/java/com/fragpicker/android/VisualChatDeviceIntegrationTest.kt",
+        "Server/src/main/java/com/fragpicker/knowledge/graph",
+        "Android/app/src/main/java/com/fragpicker/android/feature/graph/GraphScreen.kt",
+        "docs/STRUCTURED_CONCEPTS.md"
+      ],
+      "notes": "详情/已保存比较/手选任务有代码；首页发现、星图冲突、自动连续两侧播放未全覆盖。",
+      "acceptanceNeeded": "真实多作者同主题全链路。",
+      "proofRefs": []
+    },
+    {
+      "id": "07-04",
+      "stage": "07",
+      "title": "四组真实观点验收",
+      "state": "E",
+      "priority": "P0",
+      "checks": [
+        "一致",
+        "互补",
+        "条件不同",
+        "真正冲突"
+      ],
+      "evidence": [
+        "Server/src/main/java/com/fragpicker/knowledge/claim",
+        "Android/app/src/main/java/com/fragpicker/android/feature/claims",
+        "docs/CLAIMS.md"
+      ],
+      "notes": "暂无四组真实样例独立标注的已通过记录。",
+      "acceptanceNeeded": "准备并人工评判原文、条件和结论。",
+      "proofRefs": []
+    },
+    {
+      "id": "08-01",
+      "stage": "08",
+      "title": "七类学习卡及编辑删除",
+      "state": "C",
+      "priority": "P0",
+      "checks": [
+        "问答",
+        "选择",
+        "判断",
+        "填空",
+        "看图",
+        "代码理解",
+        "手动卡",
+        "回溯原片",
+        "编辑删除"
+      ],
+      "evidence": [
+        "Server/src/main/java/com/fragpicker/review/ReviewDrafts.java",
+        "Server/src/main/java/com/fragpicker/review/ReviewCardService.java",
+        "Android/app/src/main/java/com/fragpicker/android/feature/review"
+      ],
+      "notes": "ReviewDrafts六种自动题型+手动卡及审核有代码，真实出题质量未完成。",
+      "acceptanceNeeded": "逐题型用真实语音/OCR/代码资料验收。",
+      "proofRefs": []
+    },
+    {
+      "id": "08-02",
+      "stage": "08",
+      "title": "自动出题任务与审核保存",
+      "state": "C",
+      "priority": "P0",
+      "checks": [
+        "AI题目",
+        "异步",
+        "用户审核",
+        "确认后保存",
+        "不自动评分"
+      ],
+      "evidence": [
+        "Server/src/main/java/com/fragpicker/review/ReviewDrafts.java",
+        "Server/src/main/java/com/fragpicker/review/ReviewCardService.java",
+        "Android/app/src/main/java/com/fragpicker/android/feature/review",
+        "Server/src/main/java/com/fragpicker/usage",
+        "docs/USAGE_BUDGETS.md"
+      ],
+      "notes": "队列、执行、计量和Android审核流程存在；不代表每题有可靠教学价值。",
+      "acceptanceNeeded": "真实模型/资料的审核和原片回放闭环。",
+      "proofRefs": []
+    },
+    {
+      "id": "08-03",
+      "stage": "08",
+      "title": "FSRS版本、参数、事件及调度",
+      "state": "C",
+      "priority": "P0",
+      "checks": [
+        "经测试Java实现",
+        "算法版本",
+        "默认参数",
+        "稳定度难度次数到期",
+        "忘记/难/记住/熟练",
+        "不是客观掌握度"
+      ],
+      "evidence": [
+        "Server/src/main/java/com/fragpicker/review/FsrsEngine.java",
+        "docs/REVIEW_SCHEDULING.md",
+        "docs/OFFLINE_REVIEW_SYNC.md",
+        "Server/src/main/java/com/fragpicker/review/ReviewDrafts.java",
+        "Server/src/main/java/com/fragpicker/review/ReviewCardService.java",
+        "Android/app/src/main/java/com/fragpicker/android/feature/review"
+      ],
+      "notes": "固定上游Java实现，关闭fuzz支持事件重算；用户学习效果未验证。",
+      "acceptanceNeeded": "实际卡生成-修改-评分-下次调度和原片。",
+      "proofRefs": []
+    },
+    {
+      "id": "08-04",
+      "stage": "08",
+      "title": "每日三分钟回顾",
+      "state": "P",
+      "priority": "P1",
+      "checks": [
+        "今日3知识点",
+        "待复习",
+        "随机历史",
+        "历史今天",
+        "高频遗忘",
+        "未完成目标",
+        "应用内不推送"
+      ],
+      "evidence": [
+        "Server/src/main/java/com/fragpicker/review/DailyRecapService.java",
+        "Server/src/main/java/com/fragpicker/digest",
+        "docs/DAILY_RECAP.md",
+        "Server/src/main/java/com/fragpicker/review/ReviewDrafts.java",
+        "Server/src/main/java/com/fragpicker/review/ReviewCardService.java",
+        "Android/app/src/main/java/com/fragpicker/android/feature/review",
+        "Server/src/main/java/com/fragpicker/learning/plan",
+        "Server/src/main/java/com/fragpicker/learning/topic",
+        "Android/app/src/main/java/com/fragpicker/android/feature/plan",
+        "Android/app/src/main/java/com/fragpicker/android/feature/topic"
+      ],
+      "notes": "有DailyRecap，完整六项组合/首页展示未逐项核定。",
+      "acceptanceNeeded": "固定BJT跨日数据与每日入口实测。",
+      "proofRefs": []
+    },
+    {
+      "id": "08-05",
+      "stage": "08",
+      "title": "费曼复述反馈",
+      "state": "C",
+      "priority": "P0",
+      "checks": [
+        "文字或语音复述",
+        "正确覆盖",
+        "遗漏",
+        "待核对",
+        "回看片段",
+        "建议",
+        "证据"
+      ],
+      "evidence": [
+        "Server/src/main/java/com/fragpicker/review/FeynmanPreviewService.java",
+        "Server/src/main/java/com/fragpicker/review/FeynmanGenerationExecutor.java",
+        "docs/FEYNMAN_ANDROID.md"
+      ],
+      "notes": "文本预览/受控执行/Android入口已在源码；没有麦克风权限，语音未找到。文字路径不能宣称语音通过。",
+      "acceptanceNeeded": "真实文字复述对照原片和云端反馈；语音另补。",
+      "proofRefs": []
+    },
+    {
+      "id": "08-06",
+      "stage": "08",
+      "title": "麦克风按需授权与主动采集",
+      "state": "M",
+      "priority": "P2",
+      "checks": [
+        "主动录音",
+        "按需权限",
+        "不后台采集"
+      ],
+      "evidence": [
+        "Android/app/src/main/res/values/strings.xml",
+        "Android/app/src/main/AndroidManifest.xml",
+        "Android/app/build.gradle.kts",
+        "Server/src/main/java/com/fragpicker/review/FeynmanPreviewService.java",
+        "Server/src/main/java/com/fragpicker/review/FeynmanGenerationExecutor.java",
+        "docs/FEYNMAN_ANDROID.md"
+      ],
+      "notes": "Manifest无RECORD_AUDIO，未找到SpeechRecognizer。",
+      "acceptanceNeeded": "实现用户发起录音/识别和权限拒绝/撤销。",
+      "proofRefs": []
+    },
+    {
+      "id": "08-07",
+      "stage": "08",
+      "title": "真实主动学习完整闭环",
+      "state": "E",
+      "priority": "P0",
+      "checks": [
+        "生成卡",
+        "编辑",
+        "评分",
+        "下次调度",
+        "原片回放",
+        "复述反馈"
+      ],
+      "evidence": [
+        "Server/src/main/java/com/fragpicker/review/ReviewDrafts.java",
+        "Server/src/main/java/com/fragpicker/review/ReviewCardService.java",
+        "Android/app/src/main/java/com/fragpicker/android/feature/review",
+        "Server/src/main/java/com/fragpicker/review/FsrsEngine.java",
+        "docs/REVIEW_SCHEDULING.md",
+        "docs/OFFLINE_REVIEW_SYNC.md",
+        "Server/src/main/java/com/fragpicker/review/FeynmanPreviewService.java",
+        "Server/src/main/java/com/fragpicker/review/FeynmanGenerationExecutor.java",
+        "docs/FEYNMAN_ANDROID.md"
+      ],
+      "notes": "各模块夹具/代码不能替代同一真实知识的完整学习验证。",
+      "acceptanceNeeded": "用真实教学资料串联一次并记录，不模拟学习结果。",
+      "proofRefs": []
+    },
+    {
+      "id": "09-01",
+      "stage": "09",
+      "title": "专题多对多与共享片段",
+      "state": "C",
+      "priority": "P0",
+      "checks": [
+        "自建专题",
+        "单视频多专题",
+        "共享底层片段",
+        "成员修改不删除原视频"
+      ],
+      "evidence": [
+        "Server/src/main/java/com/fragpicker/learning/plan",
+        "Server/src/main/java/com/fragpicker/learning/topic",
+        "Android/app/src/main/java/com/fragpicker/android/feature/plan",
+        "Android/app/src/main/java/com/fragpicker/android/feature/topic"
+      ],
+      "notes": "专题CRUD和Android成员操作存在。",
+      "acceptanceNeeded": "多账号、多专题、删除/失效和真实片段联测。",
+      "proofRefs": []
+    },
+    {
+      "id": "09-02",
+      "stage": "09",
+      "title": "AI专题推荐",
+      "state": "M",
+      "priority": "P1",
+      "checks": [
+        "根据已有内容推荐专题",
+        "用户接受后建立"
+      ],
+      "evidence": [
+        "Server/src/main/java/com/fragpicker/learning/plan",
+        "Server/src/main/java/com/fragpicker/learning/topic",
+        "Android/app/src/main/java/com/fragpicker/android/feature/plan",
+        "Android/app/src/main/java/com/fragpicker/android/feature/topic"
+      ],
+      "notes": "未找到完整AI推荐专题流程；列举已有专题不等于推荐新专题。",
+      "acceptanceNeeded": "只读推荐草案、证据和客户端确认。",
+      "proofRefs": []
+    },
+    {
+      "id": "09-03",
+      "stage": "09",
+      "title": "限时学习路径",
+      "state": "C",
+      "priority": "P0",
+      "checks": [
+        "自然语言目标",
+        "前置概念",
+        "已有片段时长",
+        "每日目标/片段/时长/测验/复习",
+        "缺少资料"
+      ],
+      "evidence": [
+        "Server/src/main/java/com/fragpicker/learning/plan",
+        "Server/src/main/java/com/fragpicker/learning/topic",
+        "Android/app/src/main/java/com/fragpicker/android/feature/plan",
+        "Android/app/src/main/java/com/fragpicker/android/feature/topic",
+        "Server/src/main/java/com/fragpicker/knowledge/tool/HistorySearchTool.java",
+        "Server/src/main/java/com/fragpicker/chat/turn/ChatTurnEngine.java",
+        "Server/src/main/java/com/fragpicker/chat/turn/EvidenceReview.java",
+        "Android/app/src/main/java/com/fragpicker/android/feature/chat/CitationChecks.kt",
+        "Android/app/src/androidTest/java/com/fragpicker/android/VisualChatDeviceIntegrationTest.kt"
+      ],
+      "notes": "确定性有据限时排程和草案工具存在；不等于完整语义课程覆盖。",
+      "acceptanceNeeded": "七天Redis每天20分钟真实语料和目标质量核对。",
+      "proofRefs": []
+    },
+    {
+      "id": "09-04",
+      "stage": "09",
+      "title": "收藏转行动及成果",
+      "state": "C",
+      "priority": "P0",
+      "checks": [
+        "提取任务",
+        "待办",
+        "截止日期",
+        "来源",
+        "实践结果",
+        "完成笔记",
+        "成长计入"
+      ],
+      "evidence": [
+        "Server/src/main/java/com/fragpicker/learning/action/ActionService.java",
+        "Android/app/src/main/java/com/fragpicker/android/feature/action",
+        "docs/ACTION_AI.md",
+        "Server/src/main/java/com/fragpicker/learning/report/GrowthFactsService.java",
+        "Server/src/main/java/com/fragpicker/learning/report/PeriodicReportScheduler.java",
+        "Android/app/src/main/java/com/fragpicker/android/feature/report/ReportScreen.kt",
+        "docs/ANDROID_REPORTS.md"
+      ],
+      "notes": "已有手动/AI建议、受控保存和真实事件计数主体。",
+      "acceptanceNeeded": "真实视频到实践成果及报告，不把自报成果当客观能力。",
+      "proofRefs": []
+    },
+    {
+      "id": "09-05",
+      "stage": "09",
+      "title": "知识盲区提示",
+      "state": "P",
+      "priority": "P1",
+      "checks": [
+        "描述知识库覆盖不足",
+        "不推断个人能力",
+        "列缺失资料"
+      ],
+      "evidence": [
+        "Server/src/main/java/com/fragpicker/learning/plan",
+        "Server/src/main/java/com/fragpicker/learning/topic",
+        "Android/app/src/main/java/com/fragpicker/android/feature/plan",
+        "Android/app/src/main/java/com/fragpicker/android/feature/topic",
+        "Server/src/main/java/com/fragpicker/learning/report/GrowthFactsService.java",
+        "Server/src/main/java/com/fragpicker/learning/report/PeriodicReportScheduler.java",
+        "Android/app/src/main/java/com/fragpicker/android/feature/report/ReportScreen.kt",
+        "docs/ANDROID_REPORTS.md"
+      ],
+      "notes": "计划有资料缺口；全库领域覆盖不足检测未完整找到。",
+      "acceptanceNeeded": "覆盖口径、资料缺口及误报评测。",
+      "proofRefs": []
+    },
+    {
+      "id": "10-01",
+      "stage": "10",
+      "title": "日/周/月/年报告与重建",
+      "state": "C",
+      "priority": "P0",
+      "checks": [
+        "BJT生成",
+        "晚到补齐",
+        "手动重建",
+        "取消恢复",
+        "真实事件统计"
+      ],
+      "evidence": [
+        "Server/src/main/java/com/fragpicker/learning/report/GrowthFactsService.java",
+        "Server/src/main/java/com/fragpicker/learning/report/PeriodicReportScheduler.java",
+        "Android/app/src/main/java/com/fragpicker/android/feature/report/ReportScreen.kt",
+        "docs/ANDROID_REPORTS.md",
+        "Server/src/main/java/com/fragpicker/review/DailyRecapService.java",
+        "Server/src/main/java/com/fragpicker/digest",
+        "docs/DAILY_RECAP.md"
+      ],
+      "notes": "持久周期任务、BJT排程、失效与解释约束存在。",
+      "acceptanceNeeded": "固定跨日/迟完成/删除数据以及真实周期报表。",
+      "proofRefs": []
+    },
+    {
+      "id": "10-02",
+      "stage": "10",
+      "title": "领域和兴趣分布变化",
+      "state": "P",
+      "priority": "P1",
+      "checks": [
+        "兴趣变化",
+        "知识领域分布",
+        "不得无多周期推断趋势"
+      ],
+      "evidence": [
+        "Server/src/main/java/com/fragpicker/learning/report/GrowthFactsService.java",
+        "Server/src/main/java/com/fragpicker/learning/report/PeriodicReportScheduler.java",
+        "Android/app/src/main/java/com/fragpicker/android/feature/report/ReportScreen.kt",
+        "docs/ANDROID_REPORTS.md"
+      ],
+      "notes": "领域事实基础存在；多期趋势/兴趣变化展示未完成证明。",
+      "acceptanceNeeded": "多周期真实口径和缺失数据处理。",
+      "proofRefs": []
+    },
+    {
+      "id": "10-03",
+      "stage": "10",
+      "title": "收藏/打开/观看/复习/回答/实践分别计数",
+      "state": "P",
+      "priority": "P0",
+      "checks": [
+        "各事件分开",
+        "收藏回顾比例",
+        "最常回看",
+        "重复收藏",
+        "复习完成率",
+        "连续天数",
+        "不编时长"
+      ],
+      "evidence": [
+        "Server/src/main/java/com/fragpicker/learning/report/GrowthFactsService.java",
+        "Server/src/main/java/com/fragpicker/learning/report/PeriodicReportScheduler.java",
+        "Android/app/src/main/java/com/fragpicker/android/feature/report/ReportScreen.kt",
+        "docs/ANDROID_REPORTS.md",
+        "Server/src/main/java/com/fragpicker/learning/action/ActionService.java",
+        "Android/app/src/main/java/com/fragpicker/android/feature/action",
+        "docs/ACTION_AI.md",
+        "Server/src/main/java/com/fragpicker/review/ReviewDrafts.java",
+        "Server/src/main/java/com/fragpicker/review/ReviewCardService.java",
+        "Android/app/src/main/java/com/fragpicker/android/feature/review"
+      ],
+      "notes": "已区分复习/自报实践等；文档明确收藏且复习不是观看率，完整观看事件与时长未证明。",
+      "acceptanceNeeded": "完整事件埋点、去重、跨日及分母一致性。",
+      "proofRefs": []
+    },
+    {
+      "id": "10-04",
+      "stage": "10",
+      "title": "知识空白、时间线与成长海报",
+      "state": "P",
+      "priority": "P2",
+      "checks": [
+        "覆盖空白",
+        "历史足迹时间轴",
+        "知识成长PNG海报"
+      ],
+      "evidence": [
+        "Server/src/main/java/com/fragpicker/learning/report/GrowthFactsService.java",
+        "Server/src/main/java/com/fragpicker/learning/report/PeriodicReportScheduler.java",
+        "Android/app/src/main/java/com/fragpicker/android/feature/report/ReportScreen.kt",
+        "docs/ANDROID_REPORTS.md",
+        "Android/app/src/main/java/com/fragpicker/android/feature/home/HomeScreen.kt",
+        "Android/app/src/main/java/com/fragpicker/android/MainActivity.kt",
+        "Android/app/src/main/java/com/fragpicker/android/core/theme",
+        "docs/ANDROID_DESIGN.md"
+      ],
+      "notes": "未找到完整时间线/成长海报实现；日历不等同事件时间线。",
+      "acceptanceNeeded": "基于真实数据实现，装饰可延期但不算完成。",
+      "proofRefs": []
+    },
+    {
+      "id": "10-05",
+      "stage": "10",
+      "title": "AI解释真实统计而非造数",
+      "state": "C",
+      "priority": "P0",
+      "checks": [
+        "事实与建议分开",
+        "无分母不报0%",
+        "无数据不造量",
+        "不伪造时长掌握"
+      ],
+      "evidence": [
+        "Server/src/main/java/com/fragpicker/learning/report/GrowthFactsService.java",
+        "Server/src/main/java/com/fragpicker/learning/report/PeriodicReportScheduler.java",
+        "Android/app/src/main/java/com/fragpicker/android/feature/report/ReportScreen.kt",
+        "docs/ANDROID_REPORTS.md",
+        "Server/src/main/java/com/fragpicker/knowledge/tool/HistorySearchTool.java",
+        "Server/src/main/java/com/fragpicker/chat/turn/ChatTurnEngine.java",
+        "Server/src/main/java/com/fragpicker/chat/turn/EvidenceReview.java",
+        "Android/app/src/main/java/com/fragpicker/android/feature/chat/CitationChecks.kt",
+        "Android/app/src/androidTest/java/com/fragpicker/android/VisualChatDeviceIntegrationTest.kt"
+      ],
+      "notes": "受约束结构化解释和报告工具存在；质量需真实云数据核对。",
+      "acceptanceNeeded": "错数字/过期报告/无报告等真实模型用例。",
+      "proofRefs": []
+    },
+    {
+      "id": "11-01",
+      "stage": "11",
+      "title": "语音提问",
+      "state": "M",
+      "priority": "P1",
+      "checks": [
+        "主动语音提问",
+        "识别结果确认",
+        "权限",
+        "不后台录音"
+      ],
+      "evidence": [
+        "Android/app/src/main/res/values/strings.xml",
+        "Android/app/src/main/AndroidManifest.xml",
+        "Android/app/build.gradle.kts",
+        "Server/src/main/java/com/fragpicker/knowledge/tool/HistorySearchTool.java",
+        "Server/src/main/java/com/fragpicker/chat/turn/ChatTurnEngine.java",
+        "Server/src/main/java/com/fragpicker/chat/turn/EvidenceReview.java",
+        "Android/app/src/main/java/com/fragpicker/android/feature/chat/CitationChecks.kt",
+        "Android/app/src/androidTest/java/com/fragpicker/android/VisualChatDeviceIntegrationTest.kt"
+      ],
+      "notes": "未找到麦克风权限/语音提问实现。",
+      "acceptanceNeeded": "录音识别与文本查询全流程。",
+      "proofRefs": []
+    },
+    {
+      "id": "11-02",
+      "stage": "11",
+      "title": "知识播客生成与选择时长",
+      "state": "M",
+      "priority": "P2",
+      "checks": [
+        "每日播客",
+        "专题播客",
+        "可选时长",
+        "章节",
+        "来源"
+      ],
+      "evidence": [
+        "MediaWorker/main.py",
+        "MediaWorker/frames.py",
+        "MediaWorker/ocr.py",
+        "MediaWorker/semantic.py",
+        "MediaWorker/caption.py",
+        "Server/src/main/java/com/fragpicker/export/ExportProtocol.java",
+        "Server/src/main/java/com/fragpicker/export/ExportRenderer.java",
+        "Android/app/src/main/java/com/fragpicker/android/feature/export/ExportScreen.kt",
+        "docs/PORTABLE_EXPORTS.md"
+      ],
+      "notes": "未找到podcast任务、TTS或音频合成流程。",
+      "acceptanceNeeded": "本地CPU语音合成、脚本证据、异步任务。",
+      "proofRefs": []
+    },
+    {
+      "id": "11-03",
+      "stage": "11",
+      "title": "播客播放体验",
+      "state": "M",
+      "priority": "P2",
+      "checks": [
+        "速度",
+        "章节",
+        "锁屏",
+        "后台",
+        "原始资料跳转"
+      ],
+      "evidence": [
+        "Android/app/src/main/java/com/fragpicker/android/feature/detail/VideoPlayer.kt",
+        "Android/app/src/main/java/com/fragpicker/android/core/ui/FragmentCard.kt",
+        "Android/app/src/androidTest/java/com/fragpicker/android/VideoPlayerTest.kt"
+      ],
+      "notes": "原视频速度控制不等于音频播客/后台MediaSession。",
+      "acceptanceNeeded": "独立播客播放器及系统媒体会话。",
+      "proofRefs": []
+    },
+    {
+      "id": "11-04",
+      "stage": "11",
+      "title": "本地TTS与可选云语音",
+      "state": "M",
+      "priority": "P2",
+      "checks": [
+        "本地CPU默认",
+        "云端显式配置",
+        "费用上限"
+      ],
+      "evidence": [
+        "MediaWorker/main.py",
+        "MediaWorker/frames.py",
+        "MediaWorker/ocr.py",
+        "MediaWorker/semantic.py",
+        "MediaWorker/caption.py",
+        "Server/src/main/java/com/fragpicker/usage",
+        "docs/USAGE_BUDGETS.md"
+      ],
+      "notes": "媒体服务当前为帧/OCR/向量/描述，无TTS。",
+      "acceptanceNeeded": "可用模型、中文质量和预算门禁。",
+      "proofRefs": []
+    },
+    {
+      "id": "11-05",
+      "stage": "11",
+      "title": "Markdown/JSON/Obsidian导出",
+      "state": "C",
+      "priority": "P0",
+      "checks": [
+        "视频",
+        "指定保存片段",
+        "专题",
+        "全库",
+        "图文资产",
+        "稳定来源",
+        "相对路径/双链"
+      ],
+      "evidence": [
+        "Server/src/main/java/com/fragpicker/export/ExportProtocol.java",
+        "Server/src/main/java/com/fragpicker/export/ExportRenderer.java",
+        "Android/app/src/main/java/com/fragpicker/android/feature/export/ExportScreen.kt",
+        "docs/PORTABLE_EXPORTS.md"
+      ],
+      "notes": "三种格式（Markdown实际ZIP）及Android保存分享存在；JSON不是全部账号/聊天备份。",
+      "acceptanceNeeded": "文件实际重开和Obsidian桌面导入验收。",
+      "proofRefs": []
+    },
+    {
+      "id": "11-06",
+      "stage": "11",
+      "title": "PDF导出与中文字体",
+      "state": "M",
+      "priority": "P1",
+      "checks": [
+        "导出知识PDF",
+        "中文无乱码",
+        "打印"
+      ],
+      "evidence": [
+        "Server/src/main/java/com/fragpicker/export/ExportProtocol.java",
+        "Server/src/main/java/com/fragpicker/export/ExportRenderer.java",
+        "Android/app/src/main/java/com/fragpicker/android/feature/export/ExportScreen.kt",
+        "docs/PORTABLE_EXPORTS.md"
+      ],
+      "notes": "ExportProtocol仅JSON/MARKDOWN/OBSIDIAN_ZIP；旧作品介绍PDF不是知识导出能力。",
+      "acceptanceNeeded": "PDF生成器、嵌入字体、实际阅读打印检查。",
+      "proofRefs": []
+    },
+    {
+      "id": "11-07",
+      "stage": "11",
+      "title": "Anki APKG",
+      "state": "M",
+      "priority": "P1",
+      "checks": [
+        "卡片题目答案",
+        "图片",
+        "来源",
+        "可导入APKG"
+      ],
+      "evidence": [
+        "Server/src/main/java/com/fragpicker/export/ExportProtocol.java",
+        "Server/src/main/java/com/fragpicker/export/ExportRenderer.java",
+        "Android/app/src/main/java/com/fragpicker/android/feature/export/ExportScreen.kt",
+        "docs/PORTABLE_EXPORTS.md",
+        "Server/src/main/java/com/fragpicker/review/ReviewDrafts.java",
+        "Server/src/main/java/com/fragpicker/review/ReviewCardService.java",
+        "Android/app/src/main/java/com/fragpicker/android/feature/review"
+      ],
+      "notes": "格式未注册。",
+      "acceptanceNeeded": "生成真实APKG并Anki实际导入。",
+      "proofRefs": []
+    },
+    {
+      "id": "11-08",
+      "stage": "11",
+      "title": "PNG知识卡/海报、音频与思维导图",
+      "state": "M",
+      "priority": "P2",
+      "checks": [
+        "知识卡PNG",
+        "成长分享海报",
+        "音频文件",
+        "结构化思维导图"
+      ],
+      "evidence": [
+        "Server/src/main/java/com/fragpicker/export/ExportProtocol.java",
+        "Server/src/main/java/com/fragpicker/export/ExportRenderer.java",
+        "Android/app/src/main/java/com/fragpicker/android/feature/export/ExportScreen.kt",
+        "docs/PORTABLE_EXPORTS.md",
+        "Server/src/main/java/com/fragpicker/learning/report/GrowthFactsService.java",
+        "Server/src/main/java/com/fragpicker/learning/report/PeriodicReportScheduler.java",
+        "Android/app/src/main/java/com/fragpicker/android/feature/report/ReportScreen.kt",
+        "docs/ANDROID_REPORTS.md"
+      ],
+      "notes": "未找到三类导出生成器；界面截图不是导出能力。",
+      "acceptanceNeeded": "逐格式生成并用目标应用实际打开。",
+      "proofRefs": []
+    },
+    {
+      "id": "11-09",
+      "stage": "11",
+      "title": "导出文件实际重新打开",
+      "state": "E",
+      "priority": "P1",
+      "checks": [
+        "每格式重开",
+        "Obsidian资源显示",
+        "Anki导入",
+        "中文PDF无乱码",
+        "不留过期OSS链接"
+      ],
+      "evidence": [
+        "Server/src/main/java/com/fragpicker/export/ExportProtocol.java",
+        "Server/src/main/java/com/fragpicker/export/ExportRenderer.java",
+        "Android/app/src/main/java/com/fragpicker/android/feature/export/ExportScreen.kt",
+        "docs/PORTABLE_EXPORTS.md"
+      ],
+      "notes": "本地格式/资源契约测试不是所有第三方客户端实际导入证明。",
+      "acceptanceNeeded": "保留实际打开截图和版本，未实现格式先补齐。",
+      "proofRefs": []
+    },
+    {
+      "id": "12-01",
+      "stage": "12",
+      "title": "主动专题下载与包内容",
+      "state": "C",
+      "priority": "P0",
+      "checks": [
+        "用户主动选择",
+        "标题摘要转写帧笔记卡概念关系",
+        "不默认全视频"
+      ],
+      "evidence": [
+        "Server/src/main/java/com/fragpicker/offline",
+        "Server/src/main/java/com/fragpicker/sync",
+        "Android/app/src/main/java/com/fragpicker/android/feature/offline",
+        "docs/ANDROID_OFFLINE_DOWNLOADS.md",
+        "docs/ANDROID_OFFLINE_ENTRY.md"
+      ],
+      "notes": "V55知识包和Android下载阅读主体存在。",
+      "acceptanceNeeded": "真实专题下载/退出/多账号及资源限制验收。",
+      "proofRefs": []
+    },
+    {
+      "id": "12-02",
+      "stage": "12",
+      "title": "用户选取视频片段离线缓存/播放",
+      "state": "M",
+      "priority": "P0",
+      "checks": [
+        "选缓存视频片段",
+        "私有资源",
+        "断网播放",
+        "时长/容量限制"
+      ],
+      "evidence": [
+        "Server/src/main/java/com/fragpicker/offline",
+        "Server/src/main/java/com/fragpicker/sync",
+        "Android/app/src/main/java/com/fragpicker/android/feature/offline",
+        "docs/ANDROID_OFFLINE_DOWNLOADS.md",
+        "docs/ANDROID_OFFLINE_ENTRY.md"
+      ],
+      "notes": "includesVideoClips=false；现有离线包不包含视频。",
+      "acceptanceNeeded": "服务端片段导出、Manifest资源类型、Room/播放和撤销清理。",
+      "proofRefs": []
+    },
+    {
+      "id": "12-03",
+      "stage": "12",
+      "title": "Room FTS与WorkManager管理",
+      "state": "C",
+      "priority": "P0",
+      "checks": [
+        "本地FTS",
+        "进度",
+        "暂停",
+        "断点",
+        "WiFi",
+        "缓存容量",
+        "离线图文/复习"
+      ],
+      "evidence": [
+        "Server/src/main/java/com/fragpicker/offline",
+        "Server/src/main/java/com/fragpicker/sync",
+        "Android/app/src/main/java/com/fragpicker/android/feature/offline",
+        "docs/ANDROID_OFFLINE_DOWNLOADS.md",
+        "docs/ANDROID_OFFLINE_ENTRY.md"
+      ],
+      "notes": "已找到Room/FTS/WorkManager和离线入口，不代表完整离线播放。",
+      "acceptanceNeeded": "真实飞行模式与网络恢复录屏，不能只后端去重。",
+      "proofRefs": []
+    },
+    {
+      "id": "12-04",
+      "stage": "12",
+      "title": "自动增量更新和共享资源清理",
+      "state": "P",
+      "priority": "P0",
+      "checks": [
+        "资源增量",
+        "联网同步",
+        "共享引用计数",
+        "删除后撤销",
+        "退出清除"
+      ],
+      "evidence": [
+        "Server/src/main/java/com/fragpicker/offline",
+        "Server/src/main/java/com/fragpicker/sync",
+        "Android/app/src/main/java/com/fragpicker/android/feature/offline",
+        "docs/ANDROID_OFFLINE_DOWNLOADS.md",
+        "docs/ANDROID_OFFLINE_ENTRY.md"
+      ],
+      "notes": "服务器delta/变更流及客户端清理存在；文档明确自动增量更新未完成。",
+      "acceptanceNeeded": "编辑/删除/跨包共享、离线后联网自动更新。",
+      "proofRefs": []
+    },
+    {
+      "id": "12-05",
+      "stage": "12",
+      "title": "离线复习唯一事件与服务器重算",
+      "state": "C",
+      "priority": "P0",
+      "checks": [
+        "UUID事件",
+        "幂等",
+        "晚到排序",
+        "调度重算",
+        "不重复计数"
+      ],
+      "evidence": [
+        "Server/src/main/java/com/fragpicker/offline",
+        "Server/src/main/java/com/fragpicker/sync",
+        "Android/app/src/main/java/com/fragpicker/android/feature/offline",
+        "docs/ANDROID_OFFLINE_DOWNLOADS.md",
+        "docs/ANDROID_OFFLINE_ENTRY.md",
+        "Server/src/main/java/com/fragpicker/review/FsrsEngine.java",
+        "docs/REVIEW_SCHEDULING.md",
+        "docs/OFFLINE_REVIEW_SYNC.md"
+      ],
+      "notes": "同步账本和对账机制存在；当前审计未复跑设备断网。",
+      "acceptanceNeeded": "实际断网评分、进程重启、复网一次计数。",
+      "proofRefs": []
+    },
+    {
+      "id": "12-06",
+      "stage": "12",
+      "title": "离线身份与实时AI提示",
+      "state": "C",
+      "priority": "P0",
+      "checks": [
+        "明确离线模式",
+        "无实时AI回答",
+        "不伪造bearer",
+        "按账号/实例隔离"
+      ],
+      "evidence": [
+        "Server/src/main/java/com/fragpicker/offline",
+        "Server/src/main/java/com/fragpicker/sync",
+        "Android/app/src/main/java/com/fragpicker/android/feature/offline",
+        "docs/ANDROID_OFFLINE_DOWNLOADS.md",
+        "docs/ANDROID_OFFLINE_ENTRY.md",
+        "Server/src/main/java/com/fragpicker/auth",
+        "Android/app/src/main/java/com/fragpicker/android/core/auth",
+        "Server/src/test/java/com/fragpicker/auth"
+      ],
+      "notes": "独立离线身份/登录入口存在。",
+      "acceptanceNeeded": "飞行模式冷启动及恢复网络/迁移实例验证。",
+      "proofRefs": []
+    },
+    {
+      "id": "12-07",
+      "stage": "12",
+      "title": "完整飞行模式验收",
+      "state": "E",
+      "priority": "P0",
+      "checks": [
+        "搜索",
+        "图文",
+        "缓存视频",
+        "复习",
+        "恢复联网去重",
+        "资料删除/退出清理"
+      ],
+      "evidence": [
+        "Server/src/main/java/com/fragpicker/offline",
+        "Server/src/main/java/com/fragpicker/sync",
+        "Android/app/src/main/java/com/fragpicker/android/feature/offline",
+        "docs/ANDROID_OFFLINE_DOWNLOADS.md",
+        "docs/ANDROID_OFFLINE_ENTRY.md"
+      ],
+      "notes": "由于缺视频资源，最终离线验收尚不成立。",
+      "acceptanceNeeded": "补视频后实际飞行模式端到端。",
+      "proofRefs": []
+    },
+    {
+      "id": "13-01",
+      "stage": "13",
+      "title": "历史升级中心全部选项",
+      "state": "P",
+      "priority": "P0",
+      "checks": [
+        "日期和专题范围",
+        "语义/帧/OCR/视觉/概念/观点/卡片选择",
+        "预计耗时费用",
+        "显式确认"
+      ],
+      "evidence": [
+        "Server/src/main/java/com/fragpicker/knowledge/backfill",
+        "Server/src/main/java/com/fragpicker/ingestion/framebackfill",
+        "Android/app/src/main/java/com/fragpicker/android/feature/backfill",
+        "docs/INDEX_BACKFILLS.md",
+        "docs/FRAME_EMBEDDING_BACKFILL.md",
+        "Server/src/main/java/com/fragpicker/usage",
+        "docs/USAGE_BUDGETS.md"
+      ],
+      "notes": "目前日期索引批次与单视频画面向量；不是全部历史升级项目。",
+      "acceptanceNeeded": "统一项目范围、可用性预览和真实基准估时。",
+      "proofRefs": []
+    },
+    {
+      "id": "13-02",
+      "stage": "13",
+      "title": "历史升级控制与幂等",
+      "state": "P",
+      "priority": "P0",
+      "checks": [
+        "暂停恢复",
+        "单项重试",
+        "进度",
+        "跳过已完成",
+        "失败原因",
+        "取消剩余"
+      ],
+      "evidence": [
+        "Server/src/main/java/com/fragpicker/knowledge/backfill",
+        "Server/src/main/java/com/fragpicker/ingestion/framebackfill",
+        "Android/app/src/main/java/com/fragpicker/android/feature/backfill",
+        "docs/INDEX_BACKFILLS.md",
+        "docs/FRAME_EMBEDDING_BACKFILL.md"
+      ],
+      "notes": "索引/帧主体具备，其他升级类型尚未统一。",
+      "acceptanceNeeded": "各类型跨进程恢复、费用保护和来源删除实测。",
+      "proofRefs": []
+    },
+    {
+      "id": "13-03",
+      "stage": "13",
+      "title": "CPU和预算运行策略",
+      "state": "P",
+      "priority": "P0",
+      "checks": [
+        "媒体单并发",
+        "模型按需",
+        "搜索对话优先",
+        "后台视觉排队",
+        "重复复用",
+        "帧去重",
+        "每日调用/费用上限",
+        "超预算只停新任务"
+      ],
+      "evidence": [
+        "MediaWorker/main.py",
+        "MediaWorker/frames.py",
+        "MediaWorker/ocr.py",
+        "MediaWorker/semantic.py",
+        "MediaWorker/caption.py",
+        "Server/src/main/java/com/fragpicker/usage",
+        "docs/USAGE_BUDGETS.md",
+        "Server/pom.xml",
+        "Server/src/main/resources/application.yml",
+        "Server/src/main/resources/db/migration",
+        "Server/scripts/Start-Server.ps1"
+      ],
+      "notes": "有限并发和预算存在；统一优先级和全栈内存资源基准未完成。",
+      "acceptanceNeeded": "负载下交互/后台竞争及预算耗尽测试。",
+      "proofRefs": []
+    },
+    {
+      "id": "13-04",
+      "stage": "13",
+      "title": "数据库领域与接口文档",
+      "state": "P",
+      "priority": "P1",
+      "checks": [
+        "全部计划数据领域",
+        "ER图",
+        "API契约",
+        "增量迁移",
+        "删除触发器",
+        "来源关系"
+      ],
+      "evidence": [
+        "Server/pom.xml",
+        "Server/src/main/resources/application.yml",
+        "Server/src/main/resources/db/migration",
+        "Server/scripts/Start-Server.ps1",
+        "Server/src/main/java/com/fragpicker/export/ExportProtocol.java",
+        "Server/src/main/java/com/fragpicker/export/ExportRenderer.java",
+        "Android/app/src/main/java/com/fragpicker/android/feature/export/ExportScreen.kt",
+        "docs/PORTABLE_EXPORTS.md",
+        "Server/src/main/java/com/fragpicker/offline",
+        "Server/src/main/java/com/fragpicker/sync",
+        "Android/app/src/main/java/com/fragpicker/android/feature/offline",
+        "docs/ANDROID_OFFLINE_DOWNLOADS.md",
+        "docs/ANDROID_OFFLINE_ENTRY.md"
+      ],
+      "notes": "DDL覆盖众多领域，命名有演进；podcast领域尚缺，统一ER图及最新接口说明未整体核验，不强制特定文档技术格式。",
+      "acceptanceNeeded": "整理ER和完整接口说明、迁移/删除契约，并验证与实际实现一致。",
+      "proofRefs": []
+    },
+    {
+      "id": "13-05",
+      "stage": "13",
+      "title": "具名工程测试矩阵",
+      "state": "E",
+      "priority": "P0",
+      "checks": [
+        "Java单测",
+        "MySQL",
+        "API参数权限跨账号",
+        "Compose",
+        "真实定位",
+        "中断重试",
+        "删除清理",
+        "本地推理",
+        "云联调",
+        "构建lint",
+        "旧版兼容"
+      ],
+      "evidence": [
+        "Server/pom.xml",
+        "Server/src/main/resources/application.yml",
+        "Server/src/main/resources/db/migration",
+        "Server/scripts/Start-Server.ps1",
+        "Server/scripts/CoreChain.py",
+        "docs/CORE_CHAIN_ACCEPTANCE.md",
+        "Android/app/src/androidTest/java/com/fragpicker/android/CoreCloudDeviceIntegrationTest.kt",
+        "Server/src/main/java/com/fragpicker/knowledge/tool/HistorySearchTool.java",
+        "Server/src/main/java/com/fragpicker/chat/turn/ChatTurnEngine.java",
+        "Server/src/main/java/com/fragpicker/chat/turn/EvidenceReview.java",
+        "Android/app/src/main/java/com/fragpicker/android/feature/chat/CitationChecks.kt",
+        "Android/app/src/androidTest/java/com/fragpicker/android/VisualChatDeviceIntegrationTest.kt",
+        "Evaluation/retrieval_eval.py",
+        "Evaluation/capture_retrieval.py",
+        "Evaluation/README.md"
+      ],
+      "notes": "局部真实与夹具报告很多；未核验最新全量跨模块矩阵，模拟与真实必须分列。",
+      "acceptanceNeeded": "逐模块列命令环境输入输出、跳过和失败，再全量联测。",
+      "proofRefs": []
+    },
+    {
+      "id": "13-06",
+      "stage": "13",
+      "title": "100视频200问题人工数据集",
+      "state": "E",
+      "priority": "P0",
+      "checks": [
+        "100真实视频",
+        "200人工问题",
+        "正确视频证据区间",
+        "无答案",
+        "调优/独立测试分离"
+      ],
+      "evidence": [
+        "Evaluation/retrieval_eval.py",
+        "Evaluation/capture_retrieval.py",
+        "Evaluation/README.md"
+      ],
+      "notes": "已有评估/采集工具；仅单视频烟雾，不是正式数据。",
+      "acceptanceNeeded": "实际人工标注和独立测试，禁止生成假参与者/假标签。",
+      "proofRefs": []
+    },
+    {
+      "id": "13-07",
+      "stage": "13",
+      "title": "200题类别配额",
+      "state": "E",
+      "priority": "P0",
+      "checks": [
+        "关键词30",
+        "同义35",
+        "模糊35",
+        "时间20",
+        "跨视频25",
+        "视觉25",
+        "无答案30"
+      ],
+      "evidence": [
+        "Evaluation/retrieval_eval.py",
+        "Evaluation/capture_retrieval.py",
+        "Evaluation/README.md"
+      ],
+      "notes": "校验器支持结构/配额；尚无满足配额的真实人工集。",
+      "acceptanceNeeded": "收集并核验所有类别和泄漏隔离。",
+      "proofRefs": []
+    },
+    {
+      "id": "13-08",
+      "stage": "13",
+      "title": "五路消融",
+      "state": "E",
+      "priority": "P0",
+      "checks": [
+        "关键词",
+        "BGE",
+        "混合",
+        "混合+重排",
+        "多模态混合"
+      ],
+      "evidence": [
+        "Evaluation/retrieval_eval.py",
+        "Evaluation/capture_retrieval.py",
+        "Evaluation/README.md",
+        "Server/src/main/java/com/fragpicker/knowledge/search/HybridIndex.java",
+        "Server/src/main/java/com/fragpicker/knowledge/search/UnifiedSearchController.java",
+        "Server/src/main/java/com/fragpicker/knowledge/search/ImageSearchService.java"
+      ],
+      "notes": "已有BASELINE/HYBRID/UNIFIED捕获，关键词独立对照和重排尚缺完整实现/实验。",
+      "acceptanceNeeded": "同一独立集跑5路并保存原始排名与错误。",
+      "proofRefs": []
+    },
+    {
+      "id": "13-09",
+      "stage": "13",
+      "title": "召回、定位、引用、无答案、延迟和去重指标",
+      "state": "E",
+      "priority": "P0",
+      "checks": [
+        "Recall@5>=90%",
+        "时间命中>=85%",
+        "引用支持>=90%",
+        "无答案>=90%",
+        "P95<=2s",
+        "去重F1>=85%",
+        "时间区间或偏差<=5秒"
+      ],
+      "evidence": [
+        "Evaluation/retrieval_eval.py",
+        "Evaluation/capture_retrieval.py",
+        "Evaluation/README.md",
+        "Server/src/main/java/com/fragpicker/knowledge/tool/HistorySearchTool.java",
+        "Server/src/main/java/com/fragpicker/chat/turn/ChatTurnEngine.java",
+        "Server/src/main/java/com/fragpicker/chat/turn/EvidenceReview.java",
+        "Android/app/src/main/java/com/fragpicker/android/feature/chat/CitationChecks.kt",
+        "Android/app/src/androidTest/java/com/fragpicker/android/VisualChatDeviceIntegrationTest.kt",
+        "Server/src/main/java/com/fragpicker/knowledge/similarity",
+        "Android/app/src/main/java/com/fragpicker/android/feature/similarity"
+      ],
+      "notes": "这些是挑战目标，不是已得结果；现有计分器不覆盖全部引用/去重指标。",
+      "acceptanceNeeded": "补评测器并跑独立人工集；注明CPU内存规模并发预热。",
+      "proofRefs": []
+    },
+    {
+      "id": "13-10",
+      "stage": "13",
+      "title": "12至20人真实交叉用户实验",
+      "state": "E",
+      "priority": "P0",
+      "checks": [
+        "传统收藏夹与拾片交叉",
+        "找回耗时成功率",
+        "重复观看",
+        "满意度",
+        "7天回忆",
+        "匿名原始结果统计"
+      ],
+      "evidence": [
+        "Evaluation/retrieval_eval.py",
+        "Evaluation/capture_retrieval.py",
+        "Evaluation/README.md"
+      ],
+      "notes": "未见真实招募和结果，软件模拟不可替代。",
+      "acceptanceNeeded": "实际招募、同意、执行、匿名数据与统计方法。",
+      "proofRefs": []
+    },
+    {
+      "id": "13-11",
+      "stage": "13",
+      "title": "安装APK/JAR/媒体源码当前可运行",
+      "state": "V",
+      "priority": "P0",
+      "checks": [
+        "APK",
+        "JAR",
+        "Python媒体服务",
+        "MySQL迁移",
+        "现有示例"
+      ],
+      "evidence": [
+        "Android/app/src/main/res/values/strings.xml",
+        "Android/app/src/main/AndroidManifest.xml",
+        "Android/app/build.gradle.kts",
+        "Server/scripts/CoreChain.py",
+        "docs/CORE_CHAIN_ACCEPTANCE.md",
+        "Android/app/src/androidTest/java/com/fragpicker/android/CoreCloudDeviceIntegrationTest.kt",
+        "MediaWorker/main.py",
+        "MediaWorker/frames.py",
+        "MediaWorker/ocr.py",
+        "MediaWorker/semantic.py",
+        "MediaWorker/caption.py"
+      ],
+      "notes": "当前Windows隔离环境与模拟器的真实样例通过，不是最终全功能参赛发布。",
+      "acceptanceNeeded": "正式部署/全功能回归仍需补齐。",
+      "proofRefs": [
+        "core_chain",
+        "visual_chat"
+      ]
+    },
+    {
+      "id": "13-12",
+      "stage": "13",
+      "title": "正式CPU部署及网络异常演示",
+      "state": "E",
+      "priority": "P0",
+      "checks": [
+        "普通CPU正式服务",
+        "配置",
+        "健康检查",
+        "断网本地演示",
+        "备份恢复升级"
+      ],
+      "evidence": [
+        "Server/pom.xml",
+        "Server/src/main/resources/application.yml",
+        "Server/src/main/resources/db/migration",
+        "Server/scripts/Start-Server.ps1",
+        "Server/src/main/java/com/fragpicker/offline",
+        "Server/src/main/java/com/fragpicker/sync",
+        "Android/app/src/main/java/com/fragpicker/android/feature/offline",
+        "docs/ANDROID_OFFLINE_DOWNLOADS.md",
+        "docs/ANDROID_OFFLINE_ENTRY.md",
+        "Server/scripts/CoreChain.py",
+        "docs/CORE_CHAIN_ACCEPTANCE.md",
+        "Android/app/src/androidTest/java/com/fragpicker/android/CoreCloudDeviceIntegrationTest.kt"
+      ],
+      "notes": "本机隔离环境成功不是正式HTTPS域名部署验收；完整离线视频缺失。",
+      "acceptanceNeeded": "在实际服务器部署与恢复演练，离线演示覆盖真实资料。",
+      "proofRefs": []
+    },
+    {
+      "id": "13-13",
+      "stage": "13",
+      "title": "备份、恢复和升级说明/演练",
+      "state": "M",
+      "priority": "P0",
+      "checks": [
+        "数据库备份",
+        "私有媒体保留",
+        "恢复",
+        "增量升级",
+        "回退边界"
+      ],
+      "evidence": [
+        "Server/pom.xml",
+        "Server/src/main/resources/application.yml",
+        "Server/src/main/resources/db/migration",
+        "Server/scripts/Start-Server.ps1"
+      ],
+      "notes": "未找到完整自动备份/恢复脚本和真实恢复报告；源码回滚不等于数据库恢复。",
+      "acceptanceNeeded": "独立数据库实际备份-恢复-验证，不操作生产原库。",
+      "proofRefs": []
+    },
+    {
+      "id": "13-14",
+      "stage": "13",
+      "title": "技术资料完整包",
+      "state": "P",
+      "priority": "P1",
+      "checks": [
+        "README",
+        "需求",
+        "架构图",
+        "ER图",
+        "视频流程",
+        "检索算法",
+        "关系生成",
+        "FSRS",
+        "API",
+        "自动测试",
+        "消融",
+        "性能费用",
+        "用户实验",
+        "开源许可"
+      ],
+      "evidence": [
+        "Server/pom.xml",
+        "Server/src/main/resources/application.yml",
+        "Server/src/main/resources/db/migration",
+        "Server/scripts/Start-Server.ps1",
+        "Evaluation/retrieval_eval.py",
+        "Evaluation/capture_retrieval.py",
+        "Evaluation/README.md",
+        "docs/work-introduction/FragmentsPicker_作品介绍.md",
+        "docs/work-introduction/FragmentsPicker_作品介绍.docx",
+        "docs/work-introduction/FragmentsPicker_作品介绍.pdf"
+      ],
+      "notes": "已有大量模块说明；完整图表、统一报告、实验、许可证清单尚未齐套。",
+      "acceptanceNeeded": "按真实当前版本成册并逐文件重开检查。",
+      "proofRefs": []
+    },
+    {
+      "id": "13-15",
+      "stage": "13",
+      "title": "作品介绍Word/PDF更新",
+      "state": "P",
+      "priority": "P1",
+      "checks": [
+        "《拾片——基于多模态理解与知识关联的个人视频记忆与学习系统》",
+        "新功能",
+        "真实截图",
+        "Word",
+        "PDF"
+      ],
+      "evidence": [
+        "docs/work-introduction/FragmentsPicker_作品介绍.md",
+        "docs/work-introduction/FragmentsPicker_作品介绍.docx",
+        "docs/work-introduction/FragmentsPicker_作品介绍.pdf"
+      ],
+      "notes": "文件存在；MD仍注明源码版0.1.4及旧截图，Word/PDF未按当前全功能范围重新打开核验。",
+      "acceptanceNeeded": "功能验收后更新并实际Word/PDF重开。",
+      "proofRefs": []
+    },
+    {
+      "id": "13-16",
+      "stage": "13",
+      "title": "PPT、脚本、答辩和展示素材",
+      "state": "M",
+      "priority": "P1",
+      "checks": [
+        "答辩PPT",
+        "5分钟演示",
+        "3分钟介绍",
+        "常见问答技术回答",
+        "产品截图",
+        "异常网络本地资料"
+      ],
+      "evidence": [
+        "docs/work-introduction/FragmentsPicker_作品介绍.md",
+        "docs/work-introduction/FragmentsPicker_作品介绍.docx",
+        "docs/work-introduction/FragmentsPicker_作品介绍.pdf"
+      ],
+      "notes": "未找到完整答辩PPT及对应脚本成套交付。",
+      "acceptanceNeeded": "基于已实现事实制作，不虚构实验数据。",
+      "proofRefs": []
+    },
+    {
+      "id": "13-17",
+      "stage": "13",
+      "title": "每独立模块测试提交推送",
+      "state": "V",
+      "priority": "P0",
+      "checks": [
+        "status",
+        "diff",
+        "对应测试",
+        "只stage本模块",
+        "cached diff",
+        "commit",
+        "push",
+        "远程核验",
+        "失败不堆叠"
+      ],
+      "evidence": [
+        "AGENTS.md",
+        ".gitignore"
+      ],
+      "notes": "最近62e0055和b7627a5的序列及远程已核验；不是全历史每个提交自动证明。",
+      "acceptanceNeeded": "持续执行，保留无关改动。",
+      "proofRefs": [
+        "visual_tool",
+        "visual_chat"
+      ]
+    },
+    {
+      "id": "13-18",
+      "stage": "13",
+      "title": "最终完成标准总审计",
+      "state": "E",
+      "priority": "P0",
+      "checks": [
+        "保留旧功能",
+        "多平台",
+        "秒级",
+        "无解说",
+        "多路搜索",
+        "证据",
+        "去重",
+        "真星图",
+        "观点",
+        "复习",
+        "路径行动",
+        "全周期报告",
+        "语音导出",
+        "离线",
+        "历史升级",
+        "真实联调",
+        "独立实验",
+        "部署材料",
+        "全部推送"
+      ],
+      "evidence": [
+        "Server/scripts/CoreChain.py",
+        "docs/CORE_CHAIN_ACCEPTANCE.md",
+        "Android/app/src/androidTest/java/com/fragpicker/android/CoreCloudDeviceIntegrationTest.kt",
+        "Evaluation/retrieval_eval.py",
+        "Evaluation/capture_retrieval.py",
+        "Evaluation/README.md"
+      ],
+      "notes": "仍有明确缺实现和外部验收；不发布完整计划完成声明。",
+      "acceptanceNeeded": "所有上述要求逐项通过真实范围对应的验收。",
+      "proofRefs": []
+    }
+  ],
+  "tableNameAudit": {
+    "expected": [
+      "knowledge_segments",
+      "segment_evidence",
+      "fragment_visual_frames",
+      "visual_jobs",
+      "collection_intents",
+      "knowledge_concepts",
+      "concept_relations",
+      "segment_concepts",
+      "knowledge_claims",
+      "claim_relations",
+      "fragment_similarities",
+      "review_cards",
+      "review_events",
+      "review_states",
+      "learning_topics",
+      "learning_plans",
+      "learning_steps",
+      "action_items",
+      "learning_events",
+      "periodic_reports",
+      "podcast_jobs",
+      "export_jobs",
+      "offline_packages",
+      "sync_changes",
+      "model_usage",
+      "backfill_jobs"
+    ],
+    "present": {
+      "knowledge_segments": "Server/src/main/resources/db/migration/V17__knowledge_segments.sql",
+      "segment_evidence": "Server/src/main/resources/db/migration/V17__knowledge_segments.sql",
+      "fragment_visual_frames": "Server/src/main/resources/db/migration/V18__visual_jobs.sql",
+      "visual_jobs": "Server/src/main/resources/db/migration/V18__visual_jobs.sql",
+      "collection_intents": "Server/src/main/resources/db/migration/V23__collection_intents.sql",
+      "knowledge_concepts": "Server/src/main/resources/db/migration/V26__concept_evidence.sql",
+      "concept_relations": "Server/src/main/resources/db/migration/V26__concept_evidence.sql",
+      "segment_concepts": "Server/src/main/resources/db/migration/V26__concept_evidence.sql",
+      "knowledge_claims": "Server/src/main/resources/db/migration/V35__evidence_bound_claims.sql",
+      "claim_relations": "Server/src/main/resources/db/migration/V36__claim_comparison_candidates.sql",
+      "fragment_similarities": "Server/src/main/resources/db/migration/V24__fragment_similarities.sql",
+      "review_cards": "Server/src/main/resources/db/migration/V38__review_cards.sql",
+      "review_events": "Server/src/main/resources/db/migration/V39__review_scheduling.sql",
+      "review_states": "Server/src/main/resources/db/migration/V39__review_scheduling.sql",
+      "learning_topics": "Server/src/main/resources/db/migration/V46__learning_topics.sql",
+      "learning_plans": "Server/src/main/resources/db/migration/V47__evidence_learning_plans.sql",
+      "learning_steps": "Server/src/main/resources/db/migration/V47__evidence_learning_plans.sql",
+      "action_items": "Server/src/main/resources/db/migration/V48__practice_actions_and_events.sql",
+      "learning_events": "Server/src/main/resources/db/migration/V48__practice_actions_and_events.sql",
+      "periodic_reports": "Server/src/main/resources/db/migration/V52__durable_periodic_reports.sql",
+      "export_jobs": "Server/src/main/resources/db/migration/V54__portable_knowledge_exports.sql",
+      "offline_packages": "Server/src/main/resources/db/migration/V55__offline_topic_packages.sql",
+      "sync_changes": "Server/src/main/resources/db/migration/V55__offline_topic_packages.sql",
+      "model_usage": "Server/src/main/resources/db/migration/V32__model_usage_budgets.sql",
+      "backfill_jobs": "Server/src/main/resources/db/migration/V29__index_backfills.sql"
+    },
+    "notFound": [
+      "podcast_jobs"
+    ],
+    "note": "命名差异不自动等于业务缺失，也不能用等价名称掩盖缺功能；需ER/接口契约人工映射。"
+  },
+  "countingNote": "检查点包含跨模块复用和重复，不是独立功能数、完成比例或工日估计。"
+}
