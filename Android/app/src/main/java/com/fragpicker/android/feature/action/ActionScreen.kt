@@ -40,7 +40,14 @@ internal fun ActionButton(api:JsonApi,segment:Long,play:(VideoDestination)->Unit
 @Composable
 internal fun ActionRoute(api:JsonApi,segment:Long?=null,close:()->Unit,play:(VideoDestination)->Unit){
     val context=LocalContext.current.applicationContext
-    key(api.userId,api.baseUrl,segment){val client=remember(api){ActionClient{m,p,b->api.request(m,p,b)}};val journal=remember{ActionStore(context,api.userId,api.baseUrl)};ActionScreen(client,journal,segment,close,play)}
+    key(api.userId,api.baseUrl,segment){
+        var model by rememberSaveable{mutableStateOf(false)}
+        var openedTask by rememberSaveable{mutableStateOf<Long?>(null)}
+        val client=remember(api){ActionClient{m,p,b->api.request(m,p,b)}}
+        val journal=remember{ActionStore(context,api.userId,api.baseUrl)}
+        if(model)ActionAiRoute(api,segment,{model=false},play,{openedTask=it;model=false})
+        else key(openedTask){ActionScreen(client,journal,segment,close,play,{openedTask=null;model=true},openedTask)}
+    }
 }
 private fun actionFailure(e:Exception)=when{
     e is AuthApiFailure && e.status==409->"任务、来源或候选已变化。请刷新核对；待确认请求保留原内容，不会自动改写。"
@@ -54,9 +61,9 @@ private fun dueDate(raw:String)=raw.trim().takeIf{it.isNotEmpty()}?.let{LocalDat
 
 @OptIn(ExperimentalMaterial3Api::class,ExperimentalLayoutApi::class)
 @Composable
-internal fun ActionScreen(client:ActionClient,journal:ActionJournal,initialSegment:Long?,close:()->Unit,play:(VideoDestination)->Unit){
+internal fun ActionScreen(client:ActionClient,journal:ActionJournal,initialSegment:Long?,close:()->Unit,play:(VideoDestination)->Unit,onAi:()->Unit={},initialTask:Long?=null){
     val scope=rememberCoroutineScope();val focus=LocalFocusManager.current;val lifecycle=LocalLifecycleOwner.current.lifecycle
-    var selected by rememberSaveable{mutableStateOf<Long?>(null)};var creating by rememberSaveable{mutableStateOf(false)}
+    var selected by rememberSaveable{mutableStateOf<Long?>(initialTask)};var creating by rememberSaveable{mutableStateOf(false)}
     var segment by rememberSaveable{mutableStateOf(initialSegment)};var filter by rememberSaveable{mutableStateOf<String?>("OPEN")};var overdue by rememberSaveable{mutableStateOf(false)}
     var title by rememberSaveable{mutableStateOf("")};var description by rememberSaveable{mutableStateOf("")};var due by rememberSaveable{mutableStateOf("")};var result by rememberSaveable{mutableStateOf("")}
     var rows by remember{mutableStateOf<List<PracticeTask>>(emptyList())};var before by remember{mutableStateOf<Long?>(null)};var counts by remember{mutableStateOf<ActionCounts?>(null)}
@@ -102,6 +109,7 @@ internal fun ActionScreen(client:ActionClient,journal:ActionJournal,initialSegme
                     Button(onClick={send(p)},enabled=ready && !corrupt && !busy,modifier=Modifier.testTag("actions_retry")){Text("重试原请求")}}
                 TextButton(onClick={clearing=true},enabled=!busy,modifier=Modifier.testTag("actions_discard")){Text("清除本机待确认记录")}
             }}}
+            item{OutlinedButton(onClick=onAi,enabled=writable,modifier=Modifier.testTag("actions_ai")){Text("模型提炼行动 · 先看来源和费用")}}
             item{OutlinedButton(onClick={operate{readJournal();reload()}},enabled=!busy,modifier=Modifier.testTag("actions_refresh")){Text("刷新（清除未提交编辑）")}}
             counts?.let{c->item{Text("${c.date} 北京时间 · 全库待实践 ${c.open} · 已完成 ${c.completed} · 逾期 ${c.overdue}\n保留的历史完成记录 ${c.transitions} · 重新打开 ${c.reopens}（自报次数，不是掌握度）",Modifier.testTag("actions_counts"))}}
             if(selected==null && !creating){

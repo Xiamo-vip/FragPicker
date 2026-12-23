@@ -93,11 +93,11 @@ $env:MAVEN_ARGS='-o -Dtest=ActionRulesTest,ActionIntegrationTest,ActionMigration
 
 `suggestionVersion`、`suggestionIndex`、`suggestionFingerprint` 只记录创建来源。人工修改任务或重新确认来源后，不代表原候选仍与当前内容语义一致；详情明确返回 `ORIGIN_REFERS_TO_CREATION_ONLY`。软删除同时清空这三个字段，硬删除沿用原级联规则。V49 不生成历史任务或实践事件。
 
-本地规则是操作候选基线，不是已实现的模型语义提取。Android 行动页面已接入本地候选审核；模型候选分析及显式启用/预算控制后端见 [ACTION_AI.md](ACTION_AI.md)，Android 专页仍需接入，不以本模块替代完整计划验收。
+本地规则是操作候选基线，不是已实现的模型语义提取。Android 行动页面已接入本地候选审核；模型候选分析及显式启用/预算控制后端见 [ACTION_AI.md](ACTION_AI.md)，Android 专页已接入，见 [ANDROID_ACTION_AI.md](ANDROID_ACTION_AI.md)，不以本模块替代完整计划验收。
 
 
 ## Android 实践入口
 
 首页“收藏转行动”和视频详情“笔记”中的已保存片段入口接入同一任务页面。支持全库／片段列表、状态／逾期筛选、分页、原文回看、手动创建、免费本地候选逐项采纳、截止日期、编辑结果、完成／重新打开、来源失效后重新确认及删除。详见 [ANDROID_ACTIONS.md](ANDROID_ACTIONS.md)。
 
-写操作在 HTTP 前持久保存不可变请求；账号和服务器分区、明确重试、冲突不改写、损坏不覆盖、退出清理。真实外部媒体播放、模型提取质量与外部供应商实测、Android 模型任务专页和离线同步仍需后续验收。
+写操作在 HTTP 前持久保存不可变请求；账号和服务器分区、明确重试、冲突不改写、损坏不覆盖、退出清理。真实外部媒体播放、模型提取质量与外部供应商实测、离线同步仍需后续验收。Android 模型任务专页已通过本机协议夹具链路验证，不替代真实模型质量评测。
