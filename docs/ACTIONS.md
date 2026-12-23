@@ -85,3 +85,12 @@ $env:MAVEN_ARGS='-o -Dtest=ActionRulesTest,ActionIntegrationTest,ActionMigration
 ```
 
 测试使用真实隔离 MySQL、HTTP 登录会话、固定原文/OCR 资料和可控服务端时钟，不调用外部模型或伪造参与者结果。AI 自动提取质量、Android 设备链路和正式环境媒体验证仍需后续模块独立验收。
+
+
+## V49：本地操作候选与逐项确认
+
+新增免费 CPU 字面规则候选接口，详见 [ACTION_SUGGESTIONS.md](ACTION_SUGGESTIONS.md)。候选来自当前归属片段的有界转写/OCR 原文，不调用模型、不自动执行指令、不自动创建任务或完成记录。用户核对并确认后才保存 `USER_REVIEWED_LOCAL` 任务；手动任务继续使用 `USER_CREATED`。
+
+`suggestionVersion`、`suggestionIndex`、`suggestionFingerprint` 只记录创建来源。人工修改任务或重新确认来源后，不代表原候选仍与当前内容语义一致；详情明确返回 `ORIGIN_REFERS_TO_CREATION_ONLY`。软删除同时清空这三个字段，硬删除沿用原级联规则。V49 不生成历史任务或实践事件。
+
+本地规则是操作候选基线，不是已实现的模型语义提取。Android 行动页面、模型候选分析及其显式启用/预算控制仍需独立交付，不以本模块替代完整计划验收。

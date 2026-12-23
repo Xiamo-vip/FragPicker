@@ -8,14 +8,15 @@ import org.apache.ibatis.annotations.*;
 public interface ActionMapper {
     record Row(long id,long fragmentId,long segmentId,String requestHash,String sourceFingerprint,Long sourceRevision,
         String title,String description,LocalDate dueDate,String status,String resultNote,String origin,long revision,
-        LocalDateTime completedAt,LocalDateTime deletedAt,LocalDateTime createdAt,LocalDateTime updatedAt){
+        LocalDateTime completedAt,LocalDateTime deletedAt,LocalDateTime createdAt,LocalDateTime updatedAt,
+        String suggestionVersion,Integer suggestionIndex,String suggestionFingerprint){
         @Override public String toString(){return "ActionRow[id="+id+"]";}
     }
     record Receipt(long actionId,String commandKind,String requestHash,long expectedRevision,long resultRevision,boolean applied){}
     record Event(long id,long actionId,String eventKind,String provenance,long actionRevision,long sourceRevision,
         String sourceFingerprint,LocalDateTime occurredAt,LocalDateTime receivedAt,LocalDate businessDate,String businessZone){}
     record Counts(long openActions,long completedActions,long overdueActions,long recordedCompletions,long recordedReopens){}
-    String FIELDS="id,fragment_id,segment_id,request_hash,source_fingerprint,source_revision,title,description,due_date,status,result_note,origin,revision,completed_at,deleted_at,created_at,updated_at ";
+    String FIELDS="id,fragment_id,segment_id,request_hash,source_fingerprint,source_revision,title,description,due_date,status,result_note,origin,revision,completed_at,deleted_at,created_at,updated_at,suggestion_version,suggestion_index,suggestion_fingerprint ";
     @Select("SELECT "+FIELDS+"FROM action_items WHERE user_id=#{owner} AND request_key=#{key}")
     Row byRequest(@Param("owner")long owner,@Param("key")String key);
     @Select("SELECT "+FIELDS+"FROM action_items WHERE user_id=#{owner} AND id=#{id}")
@@ -40,6 +41,15 @@ public interface ActionMapper {
         """)
     void insertAction(@Param("owner")long owner,@Param("key")String key,@Param("hash")String hash,@Param("source")ActionSourceService.Preview source,
         @Param("title")String title,@Param("description")String description,@Param("due")LocalDate due,@Param("now")LocalDateTime now);
+    @Insert("""
+        INSERT INTO action_items(user_id,fragment_id,segment_id,request_key,request_hash,source_fingerprint,source_revision,
+            title,description,due_date,status,result_note,origin,suggestion_version,suggestion_index,suggestion_fingerprint,created_at,updated_at)
+        VALUES(#{owner},#{source.fragmentId},#{source.segmentId},#{key},#{hash},#{source.inputFingerprint},#{source.segmentRevision},
+            #{title},#{description},#{due},'OPEN','','USER_REVIEWED_LOCAL',#{version},#{candidate.index},#{candidate.candidateFingerprint},#{now},#{now})
+        """)
+    void insertFromSuggestion(@Param("owner")long owner,@Param("key")String key,@Param("hash")String hash,@Param("source")ActionSourceService.Preview source,
+        @Param("title")String title,@Param("description")String description,@Param("due")LocalDate due,@Param("version")String version,
+        @Param("candidate")ActionSuggestions.Candidate candidate,@Param("now")LocalDateTime now);
     @Update("UPDATE action_items SET title=#{title},description=#{description},due_date=#{due},result_note=#{note},revision=revision+1,updated_at=#{now} WHERE user_id=#{owner} AND id=#{id}")
     void updateText(@Param("owner")long owner,@Param("id")long id,@Param("title")String title,@Param("description")String description,@Param("due")LocalDate due,@Param("note")String note,@Param("now")LocalDateTime now);
     @Update("UPDATE action_items SET status=#{status},result_note=#{note},completed_at=#{completed},revision=revision+1,updated_at=#{now} WHERE user_id=#{owner} AND id=#{id}")
@@ -72,6 +82,6 @@ public interface ActionMapper {
     Counts counts(@Param("owner")long owner,@Param("today")LocalDate today);
     @Delete("DELETE FROM learning_events WHERE user_id=#{owner} AND action_id=#{id}")
     void clearLearningEvents(@Param("owner")long owner,@Param("id")long id);
-    @Update("UPDATE action_items SET title='',description='',result_note='',due_date=NULL,status='OPEN',completed_at=NULL,source_fingerprint=NULL,source_revision=NULL,deleted_at=#{now},updated_at=#{now},revision=revision+1 WHERE user_id=#{owner} AND id=#{id}")
+    @Update("UPDATE action_items SET title='',description='',result_note='',due_date=NULL,status='OPEN',completed_at=NULL,source_fingerprint=NULL,source_revision=NULL,suggestion_version=NULL,suggestion_index=NULL,suggestion_fingerprint=NULL,deleted_at=#{now},updated_at=#{now},revision=revision+1 WHERE user_id=#{owner} AND id=#{id}")
     void tombstone(@Param("owner")long owner,@Param("id")long id,@Param("now")LocalDateTime now);
 }

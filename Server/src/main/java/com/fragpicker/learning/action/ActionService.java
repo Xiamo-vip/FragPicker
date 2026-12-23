@@ -15,7 +15,8 @@ import static com.fragpicker.learning.action.ActionRules.*;
 @Profile("database")
 public class ActionService {
     public record Item(long id,long fragmentId,long segmentId,long sourceRevision,String title,String description,LocalDate dueDate,
-        String status,String resultNote,String origin,long revision,Instant completedAt,boolean overdue,Instant createdAt,Instant updatedAt){
+        String status,String resultNote,String origin,long revision,Instant completedAt,boolean overdue,Instant createdAt,Instant updatedAt,
+        String suggestionVersion,Integer suggestionIndex,String suggestionFingerprint){
         @Override public String toString(){return "ActionItem[id="+id+"]";}
     }
     public record Detail(Item action,String basisStatus,ActionSourceService.Preview source,String interpretation){
@@ -100,10 +101,10 @@ public class ActionService {
     private Changed replay(long owner,ActionMapper.Row row,String key,String kind,String hash,long revision){var r=data.receiptByKey(owner,key);if(r==null)return null;if(r.actionId()!=row.id() || !r.commandKind().equals(kind) || !r.requestHash().equals(hash) || r.expectedRevision()!=revision)throw conflict("ACTION_EVENT_REUSED");return new Changed(detail(owner,row),true,r.applied(),r.resultRevision());}
     private Detail detail(long owner,ActionMapper.Row row){
         ActionSourceService.Preview source=null;try{var current=sources.preview(owner,row.segmentId());if(current.inputFingerprint().equals(row.sourceFingerprint()))source=current;}catch(ApiException unavailable){if(unavailable.status()==HttpStatus.UNAUTHORIZED)throw unavailable;}
-        return new Detail(item(row),source==null?"STALE":"CURRENT",source,"USER_DEFINED_TASK;COMPLETION_AND_RESULTS_SELF_REPORTED;SOURCE_SEMANTIC_SUPPORT_NOT_ASSESSED");
+        return new Detail(item(row),source==null?"STALE":"CURRENT",source,"USER_DEFINED_TASK;COMPLETION_AND_RESULTS_SELF_REPORTED;SOURCE_SEMANTIC_SUPPORT_NOT_ASSESSED;ORIGIN_REFERS_TO_CREATION_ONLY");
     }
     private Item item(ActionMapper.Row r){return item(r,today());}
-    private Item item(ActionMapper.Row r,LocalDate observedDay){return new Item(r.id(),r.fragmentId(),r.segmentId(),r.sourceRevision(),r.title(),r.description(),r.dueDate(),r.status(),r.resultNote(),r.origin(),r.revision(),instant(r.completedAt()),r.status().equals("OPEN") && r.dueDate()!=null && r.dueDate().isBefore(observedDay),instant(r.createdAt()),instant(r.updatedAt()));}
+    private Item item(ActionMapper.Row r,LocalDate observedDay){return new Item(r.id(),r.fragmentId(),r.segmentId(),r.sourceRevision(),r.title(),r.description(),r.dueDate(),r.status(),r.resultNote(),r.origin(),r.revision(),instant(r.completedAt()),r.status().equals("OPEN") && r.dueDate()!=null && r.dueDate().isBefore(observedDay),instant(r.createdAt()),instant(r.updatedAt()),r.suggestionVersion(),r.suggestionIndex(),r.suggestionFingerprint());}
     private ActionMapper.Row existing(long owner,long id,boolean lock){positive(id);var r=lock?data.lockAction(owner,id):data.getAction(owner,id);if(r==null)throw missing();if(r.deletedAt()!=null)throw gone();return r;}
     private void lockOwner(long owner){var u=owner>0?users.lockById(owner):null;if(u==null || !Boolean.TRUE.equals(u.getEnabled()))throw fail(HttpStatus.UNAUTHORIZED,"SESSION_INVALID","请重新登录");}
     private void version(ActionMapper.Row row,long revision){if(row.revision()!=revision)throw conflict("ACTION_CHANGED");}

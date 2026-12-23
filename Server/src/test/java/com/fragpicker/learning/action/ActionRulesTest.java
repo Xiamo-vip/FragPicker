@@ -64,7 +64,7 @@ class ActionRulesTest {
         var time=new java.util.concurrent.atomic.AtomicReference<>(Instant.parse("2026-12-25T15:59:59.999Z"));
         Clock clock=new Clock(){public ZoneId getZone(){return ZoneOffset.UTC;}public Clock withZone(ZoneId zone){return Clock.fixed(time.get(),zone);}public Instant instant(){return time.get();}};
         var mapper=mock(ActionMapper.class);var source=mock(ActionSourceService.class);var users=mock(UserAccountMapper.class);var at=LocalDateTime.parse("2026-12-25T15:59:59");
-        var row=new ActionMapper.Row(1,2,3,"a".repeat(64),"b".repeat(64),1L,"任务","",LocalDate.of(2026,12,25),"OPEN","","USER_CREATED",1,null,null,at,at);
+        var row=new ActionMapper.Row(1,2,3,"a".repeat(64),"b".repeat(64),1L,"任务","",LocalDate.of(2026,12,25),"OPEN","","USER_CREATED",1,null,null,at,at,null,null,null);
         when(mapper.pageActions(9,null,null,null,null,false,LocalDate.of(2026,12,25),null,21)).thenAnswer(i->{time.set(Instant.parse("2026-12-25T16:00:00Z"));return List.of(row);});
         var page=new ActionService(mapper,source,users,clock).page(9,null,null,null,null,false,null,20);
         assertThat(page.items()).singleElement().satisfies(item->assertThat(item.overdue()).isFalse());
