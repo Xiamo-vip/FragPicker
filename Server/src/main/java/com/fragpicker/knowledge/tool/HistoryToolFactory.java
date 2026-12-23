@@ -14,6 +14,7 @@ public class HistoryToolFactory {
     private final com.fragpicker.knowledge.graph.GraphReadService graph;
     private final SimilarKnowledgeReader similar;
     private final com.fragpicker.learning.plan.LearningPlanToolReader plans;
+    private final com.fragpicker.learning.report.PeriodicReportToolReader reports;
     private final SearchService search;
     private final ObjectMapper json;
     private final com.fragpicker.digest.DigestReadService digests;
@@ -24,10 +25,16 @@ public class HistoryToolFactory {
         com.fragpicker.knowledge.graph.GraphReadService graph,com.fragpicker.knowledge.claim.SavedClaimComparisonReader comparisons) {
         this(search,json,digests,similar,graph,comparisons,null);
     }
-    @org.springframework.beans.factory.annotation.Autowired
     public HistoryToolFactory(SearchService search,ObjectMapper json,com.fragpicker.digest.DigestReadService digests,SimilarKnowledgeReader similar,
         com.fragpicker.knowledge.graph.GraphReadService graph,com.fragpicker.knowledge.claim.SavedClaimComparisonReader comparisons,
         com.fragpicker.learning.plan.LearningPlanToolReader plans) {
+        this(search,json,digests,similar,graph,comparisons,plans,null);
+    }
+    @org.springframework.beans.factory.annotation.Autowired
+    public HistoryToolFactory(SearchService search,ObjectMapper json,com.fragpicker.digest.DigestReadService digests,SimilarKnowledgeReader similar,
+        com.fragpicker.knowledge.graph.GraphReadService graph,com.fragpicker.knowledge.claim.SavedClaimComparisonReader comparisons,
+        com.fragpicker.learning.plan.LearningPlanToolReader plans,com.fragpicker.learning.report.PeriodicReportToolReader reports) {
+        this.reports=reports;
         this.plans=plans;
         this.comparisons=comparisons;
         this.graph=graph;
@@ -39,6 +46,6 @@ public class HistoryToolFactory {
     /** Bind once per authenticated conversation turn. Never share an instance between users/turns. */
     public HistorySearchTool bind(CurrentUser user) {
         if (user == null || user.id() == null || user.id() < 1) throw new IllegalArgumentException("Missing authenticated tool owner");
-        return new HistorySearchTool(user.id(), search, json, digests, similar, graph, comparisons, plans);
+        return new HistorySearchTool(user.id(), search, json, digests, similar, graph, comparisons, plans, reports);
     }
 }
