@@ -56,6 +56,12 @@ fun FragmentCard(api: JsonApi, item: JSONObject, onOpen: (Long) -> Unit, tagPref
             }
                 ?: Text("${statusLabel(item.optionalString("status"))} · 整理完成后显示摘要", color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (target != null && onPlayMatch != null) {
+                when (item.optJSONObject("match")?.optString("sourceKind")) {
+                    "IMAGE_SIMILARITY" -> Text("相似画面候选 · 请回看核对", style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("${tagPrefix}_visual_$id"))
+                    "OCR" -> Text("画面文字 · OCR 识别，需核对", style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("${tagPrefix}_visual_$id"))
+                }
                 SourceExcerpt(target, onPlayMatch)
                 if (target.startMs != null && target.endMs != null &&
                     item.optJSONObject("match")?.optString("sourceKind") != "USER_NOTE") {

@@ -1,6 +1,7 @@
 package com.fragpicker.android
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
@@ -52,4 +53,20 @@ class FragmentCardLayoutTest {
         compose.onNodeWithText("查看内容与视频 →", useUnmergedTree = true).assertIsDisplayed()
         compose.onNodeWithText("旧标题", useUnmergedTree = true).assertDoesNotExist()
     }
+    @Test fun visualCandidateLabelAndSingleFrameReplayRemainVisibleAtLargeFont() {
+        val item=JSONObject("""{"fragmentId":42,"title":"画面候选","videoMediaPath":"/v","match":{"chunkOrdinal":61600,"sourceKind":"IMAGE_SIMILARITY","startMs":61600,"endMs":null,"text":"相似画面"}}""")
+        val opened=mutableListOf<com.fragpicker.android.core.ui.VideoDestination>()
+        compose.setContent { FragmentsPickerTheme(ThemeMode.DARK) {
+            val density=LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density,1.5f)) {
+                androidx.compose.foundation.layout.Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+                    FragmentCard(api(),item,{},onPlayMatch={opened.add(it)})
+                }
+            }
+        } }
+        compose.onNodeWithTag("fragment_visual_42",useUnmergedTree=true).assertTextContains("相似画面候选",substring=true)
+        compose.onNodeWithTag("play_match_42").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(listOf(com.fragpicker.android.core.ui.VideoDestination(42,61600,null,"相似画面")),opened) }
+    }
+
 }

@@ -50,6 +50,17 @@ class CitationChecksTest {
         ui.onNodeWithTag("check_3_0").assertDoesNotExist()
     }
 
+    @Test fun imageCandidatesNeverBecomeDirectProofEvenInOlderSnapshots() {
+        val turn=JSONObject("""{"turnId":4,"cards":[{"fragmentId":42,"videoMediaPath":"/v","match":{"chunkOrdinal":61600,"sourceKind":"IMAGE_SIMILARITY","text":"分屏画面","startMs":61600}}],"evidenceReview":{"method":"EXTRACTIVE_V1","checks":[{"marker":"[资料42#61600]","status":"SUPPORTED","cardIndex":0}]}}""")
+        val opened=mutableListOf<VideoDestination>()
+        ui.setContent { FragmentsPickerTheme(ThemeMode.LIGHT) { Column(Modifier.statusBarsPadding().verticalScroll(rememberScrollState())) { CitationChecks(turn){opened.add(it)} } } }
+        ui.onNodeWithTag("checks_4").assertTextContains("1 条待核对",substring=true).performClick()
+        ui.onNodeWithTag("check_4_0").assertTextContains("相似画面候选，非事实依据",substring=true)
+        ui.onNodeWithText("有直接依据",substring=true).assertDoesNotExist()
+        ui.onNodeWithTag("check_4_0_play").performScrollTo().performClick()
+        ui.runOnIdle { assertEquals(listOf(VideoDestination(42,61600,null,"分屏画面")),opened) }
+    }
+
     @Test fun legacyAndUncitedAnswersShowNoBadge() {
         ui.setContent {
             FragmentsPickerTheme(ThemeMode.LIGHT) {

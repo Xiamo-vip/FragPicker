@@ -33,7 +33,8 @@ internal fun CitationChecks(turn: JSONObject, onPlay: (VideoDestination) -> Unit
     var open by rememberSaveable(id) { mutableStateOf(false) }
     val attention = (0 until count).count {
         val check = checks.optJSONObject(it)
-        check == null || check.optString("status") != "SUPPORTED" || turn.boundCard(check) == null
+        check == null || check.optString("status") != "SUPPORTED" || turn.boundCard(check) == null ||
+            turn.boundCard(check)?.optJSONObject("match")?.optString("sourceKind") == "IMAGE_SIMILARITY"
     }
     val summary = if (attention > 0) "$attention 条待核对" else "$count 条原文匹配"
     OutlinedCard(Modifier.fillMaxWidth()) {
@@ -60,12 +61,14 @@ internal fun CitationChecks(turn: JSONObject, onPlay: (VideoDestination) -> Unit
 private fun CitationCheck(check: JSONObject, card: JSONObject?, tag: String, onPlay: (VideoDestination) -> Unit) {
     val marker = check.optString("marker")
     val match = card?.optJSONObject("match")
-    val status = if (card != null) check.optString("status") else "INSUFFICIENT"
+    val imageCandidate = match?.optString("sourceKind") == "IMAGE_SIMILARITY"
+    val status = if (card != null && !imageCandidate) check.optString("status") else "INSUFFICIENT"
     val label = when (status) {
         "SUPPORTED" -> "有直接依据"
         "PARTIALLY_SUPPORTED" -> "仅部分表述有依据"
         "CONFLICTING" -> "措辞相反，请核对"
         else -> when {
+            imageCandidate -> "相似画面候选，非事实依据"
             check.optString("reason") == "AMBIGUOUS_SOURCE" -> "同一视频有多个片段，引用不明确"
             card == null -> "来源不可用"
             check.optString("reason") == "INDIRECT_SOURCE" -> "缺少转写或画面原文"
@@ -81,6 +84,7 @@ private fun CitationCheck(check: JSONObject, card: JSONObject?, tag: String, onP
     check.optionalString("claim")?.let { Text("回答：$it", style = MaterialTheme.typography.bodyMedium) }
     if (card == null || match == null) return
     val kind = when (match.optString("sourceKind")) {
+        "IMAGE_SIMILARITY" -> "相似画面候选"
         "OCR" -> "画面文字"
         "TRANSCRIPT" -> "语音转写"
         else -> "资料摘录"
