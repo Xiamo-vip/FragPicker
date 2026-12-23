@@ -29,6 +29,23 @@ public interface VisualReadMapper {
     List<Row> frames(@Param("owner") long owner, @Param("id") long id,
                      @Param("after") long after, @Param("limit") int limit);
 
+    // Two ordered seeks on ix_visual_library, never a full-library ABS(at_ms - time) sort.
+    @Select("""
+        SELECT at_ms, bucket, object_key, ocr_status, ocr_text, caption_status, caption_model, caption_text
+        FROM fragment_visual_frames
+        WHERE user_id=#{owner} AND fragment_id=#{id} AND at_ms>=#{at}
+        ORDER BY at_ms LIMIT 1
+        """)
+    Row frameAtOrAfter(@Param("owner") long owner, @Param("id") long id, @Param("at") long at);
+
+    @Select("""
+        SELECT at_ms, bucket, object_key, ocr_status, ocr_text, caption_status, caption_model, caption_text
+        FROM fragment_visual_frames
+        WHERE user_id=#{owner} AND fragment_id=#{id} AND at_ms<#{at}
+        ORDER BY at_ms DESC LIMIT 1
+        """)
+    Row frameBefore(@Param("owner") long owner, @Param("id") long id, @Param("at") long at);
+
     // One batch per page. Rank only keys, then read bounded excerpts for the winners.
     @Select("""
         <script>

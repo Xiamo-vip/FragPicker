@@ -334,6 +334,82 @@ class FragmentMediaIntegrationTest {
         assertThat(visual(owner.token(), id, "").getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
     }
 
+    private ResponseEntity<JsonNode> reference(String token, long id, String query) {
+        return http.exchange("/api/v1/visual/" + id + "/reference" + query, HttpMethod.GET,
+                new HttpEntity<>(headers(token)), JsonNode.class);
+    }
+
+    private void referenceFrames(Owner owner, long id, long... times) {
+        jdbc.update("""
+            INSERT INTO visual_jobs (user_id,fragment_id,source_sha256,status,due_at,created_at,updated_at)
+            VALUES (?,?,REPEAT('a',64),'READY',NOW(),NOW(),NOW())
+            """, owner.id(), id);
+        for (long at : times) jdbc.update("""
+            INSERT INTO fragment_visual_frames
+            (fragment_id,user_id,at_ms,dhash,bucket,object_key,sha256,size_bytes,ocr_status)
+            VALUES (?,?,?,REPEAT('a',64),'test-bucket',?,REPEAT('b',64),64,'DISABLED')
+            """, id, owner.id(), at, "users/" + owner.id() + "/fragments/" + id + "/frame/" + "b".repeat(64));
+    }
+
+    @Test void contextualFrameReferenceUsesOwnedIndexedNeighboursAndNeverStartsJobs() {
+        var owner = login(); long id = submit(owner.token());
+        referenceFrames(owner, id, 0, 2000, 14000, 30000);
+        when(storage.signedFrame(anyLong(), anyLong(), anyString(), anyString()))
+                .thenReturn(new SignedMediaUrl(URI.create("https://example.invalid/frame"), Instant.now().plusSeconds(60)));
+        long before = jdbc.queryForObject("SELECT COUNT(*) FROM visual_jobs", Long.class);
+        long vectorJobs = jdbc.queryForObject("SELECT COUNT(*) FROM visual_embedding_backfills", Long.class);
+        var point = reference(owner.token(), id, "?startMs=1000");
+        assertThat(point.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(point.getHeaders().getCacheControl()).isEqualTo("no-store");
+        assertThat(point.getBody().path("purpose").asText()).isEqualTo("CONTEXT_ONLY");
+        assertThat(point.getBody().path("relation").asText()).isEqualTo("NEARBY");
+        assertThat(point.getBody().path("distanceMs").asLong()).isEqualTo(1000);
+        assertThat(point.getBody().at("/frame/atMs").asLong(-1)).isZero();
+        assertThat(point.getBody().at("/frame/image/url").asText()).isEqualTo("https://example.invalid/frame");
+        assertThat(point.getBody().toString()).doesNotContain("objectKey", "bucket", "ocrText", "caption");
+        var interval = reference(owner.token(), id, "?startMs=1001&endMs=3000").getBody();
+        assertThat(interval.path("relation").asText()).isEqualTo("IN_INTERVAL");
+        assertThat(interval.at("/frame/atMs").asLong()).isEqualTo(2000);
+        var boundary = reference(owner.token(), id, "?startMs=1000&endMs=2000").getBody();
+        assertThat(boundary.path("relation").asText()).isEqualTo("NEARBY");
+        assertThat(boundary.path("distanceMs").asLong()).isEqualTo(1);
+        var exact = reference(owner.token(), id, "?startMs=14000").getBody();
+        assertThat(exact.path("relation").asText()).isEqualTo("EXACT");
+        var far = reference(owner.token(), id, "?startMs=40001").getBody();
+        assertThat(far.path("relation").asText()).isEqualTo("UNAVAILABLE");
+        assertThat(far.hasNonNull("frame")).isFalse(); assertThat(far.hasNonNull("distanceMs")).isFalse();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM visual_jobs", Long.class)).isEqualTo(before);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM visual_embedding_backfills", Long.class)).isEqualTo(vectorJobs);
+    }
+
+    @Test void contextualFrameReferenceRejectsInvalidRangesForeignOwnersAndDeletedResources() {
+        var owner = login(); var stranger = login(); long id = submit(owner.token());
+        referenceFrames(owner, id, 1000);
+        assertThat(http.getForEntity("/api/v1/visual/" + id + "/reference?startMs=0", String.class).getStatusCode())
+                .isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(reference(stranger.token(), id, "?startMs=0&userId=" + owner.id()).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        for (String query : List.of("", "?startMs=-1", "?startMs=2&endMs=2", "?startMs=2&endMs=1",
+                "?startMs=9223372036854775808", "?startMs=1.5"))
+            assertThat(reference(owner.token(), id, query).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        verifyNoInteractions(storage);
+        long other = submit(owner.token());
+        assertThat(reference(owner.token(), other, "?startMs=1000").getBody().path("relation").asText()).isEqualTo("UNAVAILABLE");
+        jdbc.update("DELETE FROM fragments WHERE id=?", id);
+        assertThat(reference(owner.token(), id, "?startMs=0").getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+    }
+
+    @Test void contextualFrameReferenceHandlesLongTimeLimitsAndUnavailableSignature() {
+        var owner = login(); long id = submit(owner.token());
+        referenceFrames(owner, id, Long.MAX_VALUE - 1);
+        when(storage.signedFrame(anyLong(), anyLong(), anyString(), anyString()))
+                .thenThrow(new OssStorageFailure(OssStorageFailure.Code.UNAVAILABLE, true));
+        var body = reference(owner.token(), id, "?startMs=" + Long.MAX_VALUE).getBody();
+        assertThat(body.path("relation").asText()).isEqualTo("NEARBY");
+        assertThat(body.path("distanceMs").asLong()).isEqualTo(1);
+        assertThat(body.at("/frame/atMs").asLong()).isEqualTo(Long.MAX_VALUE - 1);
+        assertThat(body.at("/frame").hasNonNull("image")).isFalse();
+    }
+
     @Test void returnsVideoAndCoverWithServerExpiryAndNoStore() {
         var owner = login(); long fragment = submit(owner.token()); seed(owner.id(), fragment, MediaKind.VIDEO); seed(owner.id(), fragment, MediaKind.COVER);
         for (var kind : MediaKind.values()) {

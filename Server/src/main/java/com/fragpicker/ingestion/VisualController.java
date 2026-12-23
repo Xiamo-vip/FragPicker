@@ -26,6 +26,9 @@ public class VisualController {
     }
     public record Page(long fragmentId, String status, String errorCode, boolean canProcess,
                        List<Frame> frames, Long nextAfterMs) {}
+    public record ReferenceFrame(long atMs, SignedMediaUrl image) {}
+    public record FrameReference(long fragmentId, long startMs, Long endMs, String purpose,
+                                 String relation, Long distanceMs, long maxDistanceMs, ReferenceFrame frame) {}
 
     private final VisualReadMapper read;
     private final VisualJobStore jobs;
@@ -62,6 +65,21 @@ public class VisualController {
         Long next = rows.size() > limit ? rows.get(limit - 1).atMs() : null;
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new Page(id, state.status(),
                 state.errorCode(), enabled && state.videoStored(), frames, next));
+    }
+
+    @GetMapping("/reference")
+    public ResponseEntity<FrameReference> reference(@AuthenticationPrincipal CurrentUser user, @PathVariable long id,
+                                                   @RequestParam long startMs,
+                                                   @RequestParam(required = false) Long endMs) {
+        if (!VisualFrameLocator.valid(id, startMs, endMs))
+            throw new ApiException(HttpStatus.BAD_REQUEST, "VISUAL_REFERENCE_INVALID", "请检查来源时间区间");
+        long owner = user.id();
+        owned(owner, id);
+        var selected = VisualFrameLocator.locate(read, owner, id, startMs, endMs);
+        var row = selected.row();
+        var frame = row == null ? null : new ReferenceFrame(row.atMs(), sign(owner, id, row));
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new FrameReference(id, startMs, endMs,
+                "CONTEXT_ONLY", selected.relation().name(), selected.distanceMs(), VisualFrameLocator.MAX_DISTANCE_MS, frame));
     }
 
     private SignedMediaUrl sign(long owner, long id, VisualReadMapper.Row row) {

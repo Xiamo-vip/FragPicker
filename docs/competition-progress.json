@@ -1,7 +1,7 @@
 {
   "schema": "fragpicker-competition-progress/v1",
-  "basisCommit": "0ae35229eb7acb5ae937f24a0632864d3351ea38",
-  "auditedAt": "2026-12-24T04:08:26+08:00",
+  "basisCommit": "e56f0e906c37f178da55efc3c33d47a4c206193f",
+  "auditedAt": "2026-12-24T04:46:21+08:00",
   "fullGoalComplete": false,
   "scope": "用户完整12阶段升级计划、跨模块约束、综合验收及参赛交付；核心优先，零碎功能可延期但不能算完成",
   "stateLabels": {
@@ -451,6 +451,34 @@
     "docs/ANDROID_EVIDENCE_FRAME_PREVIEW.md": {
       "kind": "file",
       "sha256": "17a1c399c686ae115c9d95975ce17a34f30d71ebd2f940f31f12fbe4d52a00cc"
+    },
+    "Server/src/main/java/com/fragpicker/ingestion/VisualController.java": {
+      "kind": "file",
+      "sha256": "899ad4a9d7e963c7a92e419d83a581187e4cf29805582ff3a791d52a925d6791"
+    },
+    "Server/src/main/java/com/fragpicker/ingestion/VisualReadMapper.java": {
+      "kind": "file",
+      "sha256": "bf14181dafd36a87644b7098cf8a81d5dd12564a3cae0f76352db886d7b79e86"
+    },
+    "Server/src/main/java/com/fragpicker/ingestion/VisualFrameLocator.java": {
+      "kind": "file",
+      "sha256": "8f6db6f21734964a4929001a781833bc21d3f10a498c2079340a60c887eadf7c"
+    },
+    "Server/src/test/java/com/fragpicker/ingestion/VisualFrameLocatorTest.java": {
+      "kind": "file",
+      "sha256": "45fcb3d4799fd5be3a6b933c95f10e8414956ad2e6b01ff6787a53ad96d2835a"
+    },
+    "Server/src/test/java/com/fragpicker/ingestion/VisualFrameReferenceControllerTest.java": {
+      "kind": "file",
+      "sha256": "0fa7ed78a0dd8038230258f72ce44f1ebaa4e69eb9a89867da4d2ecb5599f948"
+    },
+    "Server/src/test/java/com/fragpicker/ingestion/FragmentMediaIntegrationTest.java": {
+      "kind": "file",
+      "sha256": "18e3067319ba4c155e98b6fb06df3582c0261167dc96ff6f8c6b3e41e5b957d6"
+    },
+    "docs/VISUAL_FRAME_REFERENCE_API.md": {
+      "kind": "file",
+      "sha256": "0c6f4cb8e614b0172f1fa6281db45049020778b62a344208154f96e4a59cfe81"
     }
   },
   "requirements": [
@@ -1217,10 +1245,17 @@
         "Android/app/src/androidTest/java/com/fragpicker/android/VideoPlayerTest.kt",
         "Android/app/src/main/java/com/fragpicker/android/core/ui/EvidenceFramePreview.kt",
         "Android/app/src/androidTest/java/com/fragpicker/android/EvidenceFramePreviewTest.kt",
-        "docs/ANDROID_EVIDENCE_FRAME_PREVIEW.md"
+        "docs/ANDROID_EVIDENCE_FRAME_PREVIEW.md",
+        "Server/src/main/java/com/fragpicker/ingestion/VisualController.java",
+        "Server/src/main/java/com/fragpicker/ingestion/VisualReadMapper.java",
+        "Server/src/main/java/com/fragpicker/ingestion/VisualFrameLocator.java",
+        "Server/src/test/java/com/fragpicker/ingestion/VisualFrameLocatorTest.java",
+        "Server/src/test/java/com/fragpicker/ingestion/VisualFrameReferenceControllerTest.java",
+        "Server/src/test/java/com/fragpicker/ingestion/FragmentMediaIntegrationTest.java",
+        "docs/VISUAL_FRAME_REFERENCE_API.md"
       ],
-      "notes": "OCR与IMAGE_SIMILARITY来源卡按命中时间读取私有关键帧，严格核对视频与毫秒时间；缺帧/失败不替换成封面，支持重试。普通视频卡仍保留封面。此范围不包含转写来源自动选择最近关键帧，完整需求仍为部分实现。",
-      "acceptanceNeeded": "新增设备与真实私有帧验收记录见来源卡关键帧文档；转写片段最近关键帧、更多视频与OCR真实来源覆盖仍待完成。",
+      "notes": "OCR/IMAGE来源已显示精确命中私有帧；后端新增只读来源区间关联接口，区间内优先、区间外10秒内选最近帧并显式返回关系/距离，CONTEXT_ONLY不充当转写事实依据。Android转写来源关联尚待接入；完整需求仍部分实现。",
+      "acceptanceNeeded": "接入Android转写来源并展示实际帧时间/附近提示；真实语音来源及无帧/失败设备闭环、更多视频与OCR来源覆盖。",
       "proofRefs": []
     },
     {
