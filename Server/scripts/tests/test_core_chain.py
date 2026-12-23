@@ -128,5 +128,61 @@ class CoreChainTest(unittest.TestCase):
         with self.assertRaisesRegex(c.GateError,'EXPLICIT_CLOUD_ADMISSION'):c.initialize(self.r,Args())
         self.assertFalse((self.r/'run.env').exists())
 
+    def test_clip_remains_opt_in_and_never_probes_by_default(self):
+        from types import SimpleNamespace
+        with patch.object(c,'probe_local_clip') as probe:
+            self.assertIsNone(c.configure_local_clip(self.r,self.s,SimpleNamespace(clip_dir=None)))
+            probe.assert_not_called()
+        self.assertNotIn('localClip',c.load(self.r))
+
+    def clip(self):
+        return {'directory':str((self.r/'clip').resolve()),'model':'unit-model',
+                'weightsSha256':'a'*64,'tokenizerSha256':'b'*64}
+
+    def test_clip_enable_pins_configuration_only_after_success(self):
+        from types import SimpleNamespace
+        config=self.clip();args=SimpleNamespace(clip_dir=config['directory'])
+        with patch.object(c,'probe_local_clip',return_value=config):
+            self.assertEqual(config,c.configure_local_clip(self.r,self.s,args))
+        self.assertEqual(config,c.load(self.r)['localClip'])
+        with patch.object(c,'probe_local_clip') as probe:
+            with self.assertRaisesRegex(c.GateError,'EXPLICIT_DIRECTORY'):
+                c.configure_local_clip(self.r,self.s,SimpleNamespace(clip_dir=None))
+            probe.assert_not_called()
+
+    def test_clip_cannot_enable_while_any_owned_service_is_live(self):
+        from types import SimpleNamespace
+        self.s['processes']={'media':{'pid':123}}
+        with patch.object(c,'alive',return_value=True),patch.object(c,'probe_local_clip') as probe:
+            with self.assertRaisesRegex(c.GateError,'STOPPED_SERVICES'):
+                c.configure_local_clip(self.r,self.s,SimpleNamespace(clip_dir=self.clip()['directory']))
+            probe.assert_not_called()
+        self.assertNotIn('localClip',c.load(self.r))
+
+    def test_clip_failure_or_changed_model_never_commits(self):
+        from types import SimpleNamespace
+        config=self.clip();args=SimpleNamespace(clip_dir=config['directory'])
+        with patch.object(c,'probe_local_clip',side_effect=c.GateError('CLIP_CPU_PREFLIGHT_FAILED')):
+            with self.assertRaises(c.GateError):c.configure_local_clip(self.r,self.s,args)
+        self.assertNotIn('localClip',c.load(self.r))
+        self.s['localClip']=config;c.save(self.r/'state-private.json',self.s)
+        with patch.object(c,'probe_local_clip',return_value=dict(config,model='different')):
+            with self.assertRaisesRegex(c.GateError,'MODEL_CHANGED'):c.configure_local_clip(self.r,self.s,args)
+        self.assertEqual(config,c.load(self.r)['localClip'])
+
+    def test_clip_resume_checks_path_before_inference(self):
+        from types import SimpleNamespace
+        self.s['localClip']=self.clip()
+        with patch.object(c,'probe_local_clip') as probe:
+            with self.assertRaisesRegex(c.GateError,'DIRECTORY_CHANGED'):
+                c.configure_local_clip(self.r,self.s,SimpleNamespace(clip_dir=str(self.r/'other')))
+            probe.assert_not_called()
+
+    def test_clip_pinned_weights_checked_before_subprocess(self):
+        folder=self.r/'bad-clip';folder.mkdir();(folder/'model_quantized.onnx').write_bytes(b'wrong-model')
+        with patch.object(c.subprocess,'run') as execute:
+            with self.assertRaises(ValueError):c.probe_local_clip(folder)
+            execute.assert_not_called()
+
 
 if __name__=='__main__':unittest.main()

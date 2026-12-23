@@ -91,3 +91,42 @@ stop.request 用于拒绝未经核对的重启；恢复已停止环境前先核�
 ## 未完成范围
 
 B站样本仍被解析上游拒绝；独立检索评测、消融、正式性能与真实用户实验未完成。远端部署、全库历史升级、离线视频资源缓存/增量同步、剩余导出及最终比赛材料仍按核心目标优先推进，语音播客和装饰性扩展后置。
+
+## 可选 CPU 画面语义通道
+
+默认启动行为不变：画面语义关闭。只有显式指定本地模型目录时开启：
+
+```powershell
+python Server/scripts/CoreChain.py serve --run-dir .fragpicker-runtime/core-chain-bf26428 --confirm-billable --clip-dir .tools/clip
+```
+
+仍须先按上节核对停机状态并移除本次停止标记。新参数不会绕过云端联调确认，
+也不会投喂视频或重新排队历史任务。模型目录须包含 MediaWorker/semantic.py 固定
+SHA256 的 model_quantized.onnx 和 tokenizer.json；按 requirements-semantic.txt
+安装依赖，模型文件不提交 Git。启动时先核验文件，再用媒体虚拟环境执行一次实际
+文本向量推理，要求唯一 CPUExecutionProvider、512 维有限单位向量。任何一步失败，
+在服务启动前终止，不把开关为 true 当作模型健康证据；不下载模型、不启用云视觉。
+
+首次启用要求本次已记录的服务全部停止。通过预检后将路径、模型版本和文件摘要
+写入本次私有状态，Java 显式开启 VISUAL_SEMANTIC_ENABLED，媒体进程取得
+MEDIA_CLIP_DIR。恢复该环境必须再次明确传 --clip-dir，且路径和模型保持一致；
+缺参数、变更模型或在线首次启用均被拒绝。不把普通主机环境变量隐式当成启用指令。
+
+旧版本验收环境未安装 tokenizers，实际推理曾返回 503；安装已有固定版本
+0.22.2 后，本地五项语义测试通过，包含无文字图形和图表类型的中文查询排序。
+测试是合成媒体通路验证，不是人工评测集，也不证明通用视觉准确率。
+
+**历史帧不会自动生成图文向量。** 原验收视频在语义关闭时已处理完成，开启服务后
+IMAGES 通道可以正常返回空结果；这只能证明通道可访问，不能证明历史图文索引完整。
+不能删掉旧帧、修改任务状态或重新投喂来伪装升级成功；历史图文向量补齐仍须独立
+实现、用户确认并验证。统一检索无 unavailable 也不等于多模态召回达到比赛指标。
+
+验证命令：
+
+```powershell
+python -m unittest discover -s Server/scripts/tests -p 'test_*.py' -v
+# 在 MediaWorker 目录，使用已安装依赖的媒体虚拟环境：
+$env:MEDIA_CLIP_DIR='D:/Project/FragPicker/.tools/clip'
+$env:RUN_CLIP_TESTS='1'
+& ../.tools/media-env/Scripts/python.exe -m unittest test_semantic -v
+```

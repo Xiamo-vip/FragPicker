@@ -140,6 +140,51 @@ def mysql(r, s, sql):
     return checked([str(Path(s['mysqlBin']) / 'mysql.exe'), '--no-defaults', '--host=127.0.0.1', '--port=' + str(s['mysqlPort']), '--user=root', '--batch', '--skip-column-names'], env, sql.encode())
 
 
+def probe_local_clip(directory):
+    """Verify pinned local assets and actual CPU inference before starting any service."""
+    spec = importlib.util.spec_from_file_location('core_semantic_assets', ROOT / 'MediaWorker/semantic.py')
+    semantic = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(semantic)
+    folder = Path(directory).resolve(strict=True)
+    require(folder.is_dir(), 'CLIP_DIRECTORY_REQUIRED')
+    for name, checksum in [('model_quantized.onnx', semantic.WEIGHTS), ('tokenizer.json', semantic.TOKENIZER)]:
+        semantic.verified(folder, name, checksum)
+    code = ("import math,semantic; e=semantic.model(); "
+            "assert e is not None; "
+            "assert e.session.get_providers()==['CPUExecutionProvider']; "
+            "r=semantic.encode_text('本地画面检索启动检查'); "
+            "assert r.get('status')=='OK' and r.get('model')==semantic.MODEL; "
+            "v=r['vector']; assert len(v)==512 and all(math.isfinite(x) for x in v); "
+            "assert abs(sum(x*x for x in v)-1)<0.001; print('LOCAL_CLIP_READY')")
+    env = dict(os.environ, MEDIA_CLIP_DIR=str(folder))
+    result = subprocess.run([str(ROOT / '.tools/media-env/Scripts/python.exe'), '-c', code],
+                            cwd=ROOT / 'MediaWorker', env=env, stdout=subprocess.PIPE,
+                            stderr=subprocess.PIPE, timeout=180,
+                            creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+    require(result.returncode == 0 and result.stdout.strip() == b'LOCAL_CLIP_READY', 'CLIP_CPU_PREFLIGHT_FAILED')
+    return {'directory': str(folder), 'model': semantic.MODEL,
+            'weightsSha256': semantic.WEIGHTS, 'tokenizerSha256': semantic.TOKENIZER}
+
+
+def configure_local_clip(r, s, args):
+    directory = getattr(args, 'clip_dir', None)
+    stored = s.get('localClip')
+    if directory is None:
+        require(stored is None, 'CLIP_RESUME_REQUIRES_EXPLICIT_DIRECTORY')
+        return None
+    requested = str(Path(directory).resolve())
+    if stored:
+        require(stored.get('directory') == requested, 'CLIP_RESUME_DIRECTORY_CHANGED')
+    else:
+        require(not any(alive(p) for p in s['processes'].values()), 'CLIP_ENABLE_REQUIRES_STOPPED_SERVICES')
+    config = probe_local_clip(requested)
+    require(not stored or stored == config, 'CLIP_RESUME_MODEL_CHANGED')
+    if stored is None:
+        s['localClip'] = config
+        save(r / 'state-private.json', s)
+    return config
+
+
 def account(r, s):
     base = 'http://127.0.0.1:' + str(s['httpPort'])
     credentials = json.loads((r / 'account-private.json').read_text())
@@ -191,6 +236,7 @@ def serve(r, args):
     require(args.confirm_billable, 'EXPLICIT_CLOUD_ADMISSION_REQUIRED')
     require(not args.video_url or args.video_url == s['sourceUrl'], 'RESUME_SOURCE_CHANGED')
     require(not (r / 'stop.request').exists(), 'STOP_MARKER_PRESENT')
+    clip = configure_local_clip(r, s, args)
     secret = dns.configuration(r / 'run.env')
     dbdir = r / 'mysql'
     mysqlbin = Path(s['mysqlBin'])
@@ -215,12 +261,15 @@ def serve(r, args):
         s['dbInitialized'] = True
         save(r / 'state-private.json', s)
     appenv = dict(os.environ, **secret)
+    appenv.pop('MEDIA_CLIP_DIR', None)
     appenv.update({'DB_URL': 'jdbc:mysql://127.0.0.1:' + str(s['mysqlPort']) + '/fragpicker_core?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true&allowPublicKeyRetrieval=true&sslMode=DISABLED', 'DB_USERNAME': 'root', 'SERVER_PORT': str(s['httpPort']),
                    'MEDIA_WORKER_TOKEN': secret['MEDIA_WORKER_TOKEN'], 'VISUAL_CLIENT_ENDPOINT': 'http://127.0.0.1:' + str(s['mediaPort']), 'INDEX_RUNTIME_DIRECTORY': str(r / 'native'), 'MEDIA_TEMP_DIR': str(r / 'media-temp')})
     for k in ['AI_CHAT_ENABLED','PARSEVIDEO_ENABLED','OSS_ENABLED','TINGWU_ENABLED','INGESTION_WORKER_ENABLED','MEDIA_WORKER_ENABLED','TRANSCRIPTION_WORKER_ENABLED','KNOWLEDGE_ENRICHMENT_ENABLED','KNOWLEDGE_INDEX_ENABLED','MEDIA_CLEANUP_ENABLED','VISUAL_CLIENT_ENABLED','VISUAL_WORKER_ENABLED','VISUAL_OCR_ENABLED','VISUAL_INDEX_REFRESH_ENABLED']:
         appenv[k] = 'true'
     for k in ['DIGEST_WORKER_ENABLED','DIGEST_SCHEDULE_ENABLED','VISUAL_SEMANTIC_ENABLED','CLAIMS_EXTRACT_WITH_ENRICHMENT','CLAIMS_COMPARE_WITH_ENRICHMENT','CONCEPTS_EXTRACT_WITH_ENRICHMENT','CLAIMS_MANUAL_COMPARE_ENABLED','REVIEW_GENERATION_ENABLED','FEYNMAN_GENERATION_ENABLED','ACTION_AI_ENABLED']:
         appenv[k] = 'false'
+    if clip:
+        appenv.update(MEDIA_CLIP_DIR=clip['directory'], VISUAL_SEMANTIC_ENABLED='true')
     appenv.update({'VISUAL_FRAME_LIMIT': '12', 'TRANSCRIPTION_QUERY_DELAY': '15s'})
     if not alive(s['processes'].get('media')):
         python = ROOT / '.tools/media-env/Scripts/python.exe'
@@ -345,6 +394,7 @@ def main():
     p.add_argument('--env-file', default=str(ROOT / 'Server/.env'))
     p.add_argument('--video-url')
     p.add_argument('--confirm-billable', action='store_true')
+    p.add_argument('--clip-dir', help='Explicit verified local Chinese CLIP directory; CPU preflight, no download')
     p.add_argument('--mysql-bin', default='C:/Program Files/MySQL/MySQL Server 8.0/bin')
     p.add_argument('--wait-seconds', type=int, default=1800)
     args = p.parse_args()
