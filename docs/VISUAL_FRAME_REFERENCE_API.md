@@ -46,4 +46,4 @@ Authorization: Bearer <当前用户访问令牌>
 
 本机真实实例检查和回滚记录放在被 Git 忽略的 `.fragpicker-runtime/frame-reference-e56f0e9/VERIFICATION.txt`。该目录不是公开仓库的可携带验收证据。
 
-Android 接入是后续独立模块；现有 OCR/相似画面精确帧预览仍沿用原有精确读取，不会因本接口自动放宽为附近帧。完整参赛进度继续以 [需求清单](COMPETITION_PROGRESS.md) 为准。
+Android 的转写、知识要点和个人笔记来源卡已接入此接口，校验请求回显、用途、关系、真实时间和距离；显示实际帧时间与上下文提示，播放仍保持原来源时间。详见 [客户端预览](ANDROID_EVIDENCE_FRAME_PREVIEW.md)。现有 OCR/相似画面预览仍沿用原有精确读取，不会因本接口自动放宽为附近帧。完整参赛进度继续以 [需求清单](COMPETITION_PROGRESS.md) 为准。

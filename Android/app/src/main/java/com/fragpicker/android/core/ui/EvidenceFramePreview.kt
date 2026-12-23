@@ -18,7 +18,7 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import org.json.JSONObject
 
-private val framePreviewSlots = Semaphore(2)
+internal val framePreviewSlots = Semaphore(2)
 
 /** Read only: an exact stored frame, never a cover or a newly submitted visual job. */
 internal suspend fun readEvidenceFrame(id: Long, at: Long,

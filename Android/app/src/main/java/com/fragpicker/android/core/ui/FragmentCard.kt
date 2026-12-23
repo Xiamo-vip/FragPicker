@@ -44,10 +44,12 @@ fun FragmentCard(api: JsonApi, item: JSONObject, onOpen: (Long) -> Unit, tagPref
     val id = item.getLong("fragmentId")
     ElevatedCard(onClick = { onOpen(id) }, modifier = Modifier.fillMaxWidth().testTag("${tagPrefix}_$id"), shape = MaterialTheme.shapes.extraLarge) {
         val match = item.optJSONObject("match")
-        if (match?.optString("sourceKind") in setOf("OCR", "IMAGE_SIMILARITY")) {
-            val at = (match?.opt("startMs") as? Number)?.toLong()?.takeIf { it >= 0 }
-            EvidenceFramePreview(api, id, at, Modifier.fillMaxWidth().height(180.dp))
-        } else SignedCover(api, id, item.optionalString("coverMediaPath") != null, Modifier.fillMaxWidth().height(132.dp))
+        when (match?.optString("sourceKind")) {
+            "OCR", "IMAGE_SIMILARITY" -> EvidenceFramePreview(api, id, match?.frameSourcePoint(),
+                Modifier.fillMaxWidth().height(180.dp))
+            "TRANSCRIPT", "KEY_POINT", "USER_NOTE" -> ContextFramePreview(api, id, match?.frameSourceInterval(), Modifier.fillMaxWidth())
+            else -> SignedCover(api, id, item.optionalString("coverMediaPath") != null, Modifier.fillMaxWidth().height(132.dp))
+        }
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(item.optionalString("displayTitle") ?: item.optionalString("title") ?: "投喂记录", style = MaterialTheme.typography.titleMedium,
                 maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag("${tagPrefix}_title_$id"))

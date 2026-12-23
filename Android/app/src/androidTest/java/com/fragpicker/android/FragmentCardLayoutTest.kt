@@ -69,4 +69,22 @@ class FragmentCardLayoutTest {
         compose.runOnIdle { assertEquals(listOf(com.fragpicker.android.core.ui.VideoDestination(42,61600,null,"相似画面")),opened) }
     }
 
+    private fun verifyContextSourceKeepsOriginalPlayback(kind: String) {
+        val item=JSONObject("""{"fragmentId":42,"title":"来源片段","coverMediaPath":"/cover","videoMediaPath":"/video","match":{"sourceKind":"$kind","startMs":13260,"endMs":22000,"text":"原文依据"}}""")
+        var played:com.fragpicker.android.core.ui.VideoDestination?=null
+        compose.setContent { FragmentsPickerTheme(ThemeMode.DARK) {
+            Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+                FragmentCard(api(),item,{},onPlayMatch={played=it})
+            }
+        } }
+        compose.waitUntil(10000){compose.onAllNodesWithTag("context_frame_error",useUnmergedTree=true).fetchSemanticsNodes().isNotEmpty()}
+        compose.onNodeWithContentDescription("视频封面",useUnmergedTree=true).assertDoesNotExist()
+        compose.onNodeWithTag("play_match_42").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(com.fragpicker.android.core.ui.VideoDestination(42,13260,22000,
+            if(kind=="USER_NOTE") "我的笔记：原文依据" else "原文依据"),played) }
+    }
+    @Test fun transcriptUsesContextPreviewAndNeverMovesPlaybackToIllustration() = verifyContextSourceKeepsOriginalPlayback("TRANSCRIPT")
+    @Test fun timedKnowledgePointAlsoUsesContextWithoutChangingTheSource() = verifyContextSourceKeepsOriginalPlayback("KEY_POINT")
+    @Test fun personalNoteKeepsItsOwnLabelAndOriginalPlaybackWithContext() = verifyContextSourceKeepsOriginalPlayback("USER_NOTE")
+
 }

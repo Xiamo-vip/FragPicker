@@ -1,7 +1,7 @@
 {
   "schema": "fragpicker-competition-progress/v1",
-  "basisCommit": "e56f0e906c37f178da55efc3c33d47a4c206193f",
-  "auditedAt": "2026-12-24T04:46:21+08:00",
+  "basisCommit": "30751963e796ca48824633dd5a715e1b181a51f1",
+  "auditedAt": "2026-12-24T05:23:06+08:00",
   "fullGoalComplete": false,
   "scope": "用户完整12阶段升级计划、跨模块约束、综合验收及参赛交付；核心优先，零碎功能可延期但不能算完成",
   "stateLabels": {
@@ -310,7 +310,7 @@
     },
     "Android/app/src/main/java/com/fragpicker/android/core/ui/FragmentCard.kt": {
       "kind": "file",
-      "sha256": "83dc6fb5a80a37e9cc84ef7565c274055ef32ed27b235925284ab0e7e9380ea6"
+      "sha256": "c6a40eea8cd9a2f87d85b88c021bba67373d1b357a1a6044866c62498da1733d"
     },
     "Android/app/src/androidTest/java/com/fragpicker/android/VideoPlayerTest.kt": {
       "kind": "file",
@@ -442,7 +442,7 @@
     },
     "Android/app/src/main/java/com/fragpicker/android/core/ui/EvidenceFramePreview.kt": {
       "kind": "file",
-      "sha256": "d1e5ceb05830317f3e5103b7de30a782e9074b20a7c09329a2544e596f186ef9"
+      "sha256": "0fae4cca926f2ff1d0d83453d5004037d542fadf879f75b21f455f91ab79ad94"
     },
     "Android/app/src/androidTest/java/com/fragpicker/android/EvidenceFramePreviewTest.kt": {
       "kind": "file",
@@ -450,7 +450,7 @@
     },
     "docs/ANDROID_EVIDENCE_FRAME_PREVIEW.md": {
       "kind": "file",
-      "sha256": "17a1c399c686ae115c9d95975ce17a34f30d71ebd2f940f31f12fbe4d52a00cc"
+      "sha256": "ab928224b3da2499bc7cd2a1e176bcb0498f530daca4d492e9ba054273cfbdf6"
     },
     "Server/src/main/java/com/fragpicker/ingestion/VisualController.java": {
       "kind": "file",
@@ -478,7 +478,23 @@
     },
     "docs/VISUAL_FRAME_REFERENCE_API.md": {
       "kind": "file",
-      "sha256": "0c6f4cb8e614b0172f1fa6281db45049020778b62a344208154f96e4a59cfe81"
+      "sha256": "39dab85d7ddd968eeadaa0a4407f2b465bef696d4261dc1e3ad56e2da19aa5e6"
+    },
+    "Android/app/src/main/java/com/fragpicker/android/core/ui/ContextFramePreview.kt": {
+      "kind": "file",
+      "sha256": "b7a243dd7c98adc7c3b7a3a4a15275c3b8681c34344582d455fbd55f43246c80"
+    },
+    "Android/app/src/androidTest/java/com/fragpicker/android/FragmentCardLayoutTest.kt": {
+      "kind": "file",
+      "sha256": "6d55f73d57badc2ffe27b741b92b776b615f3c659fe6853f82835c65fe641247"
+    },
+    "Android/app/src/androidTest/java/com/fragpicker/android/ContextFramePreviewTest.kt": {
+      "kind": "file",
+      "sha256": "3bb45376461707f8b8b8355daea4b5d54112d92650a0465c2ebe235d119c5809"
+    },
+    "Android/app/src/androidTest/java/com/fragpicker/android/ContextFrameDeviceIntegrationTest.kt": {
+      "kind": "file",
+      "sha256": "6cda4f06f89f030af08d59d399ca6b113f0036f95657251ac3bc13113dba489b"
     }
   },
   "requirements": [
@@ -1233,7 +1249,7 @@
       "id": "02-02",
       "stage": "02",
       "title": "来源卡片对应关键帧预览",
-      "state": "P",
+      "state": "C",
       "priority": "P0",
       "checks": [
         "对应命中关键帧",
@@ -1252,10 +1268,14 @@
         "Server/src/test/java/com/fragpicker/ingestion/VisualFrameLocatorTest.java",
         "Server/src/test/java/com/fragpicker/ingestion/VisualFrameReferenceControllerTest.java",
         "Server/src/test/java/com/fragpicker/ingestion/FragmentMediaIntegrationTest.java",
-        "docs/VISUAL_FRAME_REFERENCE_API.md"
+        "docs/VISUAL_FRAME_REFERENCE_API.md",
+        "Android/app/src/main/java/com/fragpicker/android/core/ui/ContextFramePreview.kt",
+        "Android/app/src/androidTest/java/com/fragpicker/android/FragmentCardLayoutTest.kt",
+        "Android/app/src/androidTest/java/com/fragpicker/android/ContextFramePreviewTest.kt",
+        "Android/app/src/androidTest/java/com/fragpicker/android/ContextFrameDeviceIntegrationTest.kt"
       ],
-      "notes": "OCR/IMAGE来源已显示精确命中私有帧；后端新增只读来源区间关联接口，区间内优先、区间外10秒内选最近帧并显式返回关系/距离，CONTEXT_ONLY不充当转写事实依据。Android转写来源关联尚待接入；完整需求仍部分实现。",
-      "acceptanceNeeded": "接入Android转写来源并展示实际帧时间/附近提示；真实语音来源及无帧/失败设备闭环、更多视频与OCR来源覆盖。",
+      "notes": "已实现：OCR/IMAGE精确帧不放宽；转写/知识要点/笔记读取区间关联，严格核对用途、身份、整数时间、关系和距离，显示实际帧时间与上下文提示，不改变原播放起点。34项设备组件/搜索用例及单条真实转写来源图片→实际点击→视频Surface验证通过；完整跨来源/跨设备覆盖尚待扩展，不标全量验收完成。",
+      "acceptanceNeeded": "扩展真实OCR、知识要点、个人笔记及无帧/离线/删除场景的跨设备用例；无解说Excel/代码录屏等多样视频样本仍待验证。",
       "proofRefs": []
     },
     {
