@@ -37,6 +37,16 @@ management:
         enabled: true
 
 fragpicker:
+  offline-packages:
+    enabled: ${OFFLINE_WORKER_ENABLED:true}
+    poll-delay: ${OFFLINE_POLL_DELAY:5s}
+    lease-duration: ${OFFLINE_LEASE_DURATION:5m}
+    retention: ${OFFLINE_RETENTION:7d}
+    max-videos: ${OFFLINE_MAX_VIDEOS:200}
+    max-resources: ${OFFLINE_MAX_RESOURCES:2048}
+    max-asset-bytes: ${OFFLINE_MAX_ASSET_BYTES:16777216}
+    max-package-bytes: ${OFFLINE_MAX_PACKAGE_BYTES:67108864}
+    max-retained: ${OFFLINE_MAX_RETAINED:5}
   exports:
     enabled: ${EXPORT_WORKER_ENABLED:true}
     poll-delay: ${EXPORT_POLL_DELAY:5s}

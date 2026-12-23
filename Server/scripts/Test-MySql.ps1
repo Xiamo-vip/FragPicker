@@ -55,7 +55,7 @@ if ($AndroidTestClass -in @('com.fragpicker.android.ExportApiDeviceIntegrationTe
     (-not $AndroidAuth -or -not $AndroidKnowledgeFixture -or $Gradle -or $AndroidPreviewFixture -or $AndroidChatLive -or $AndroidDigestLive)) {
     throw 'Export device verification requires AndroidAuth, AndroidKnowledgeFixture, Maven and disabled live providers'
 }
-if ($AndroidTestClass -eq 'com.fragpicker.android.OfflineReviewSyncApiDeviceIntegrationTest' -and
+if ($AndroidTestClass -in @('com.fragpicker.android.OfflineReviewSyncApiDeviceIntegrationTest','com.fragpicker.android.OfflinePackageApiDeviceIntegrationTest') -and
     (-not $AndroidAuth -or -not $AndroidKnowledgeFixture -or $Gradle -or $AndroidPreviewFixture -or $AndroidChatLive -or $AndroidDigestLive)) {
     throw 'Offline review sync device verification requires AndroidAuth, AndroidKnowledgeFixture, Maven and disabled live providers'
 }
@@ -78,7 +78,7 @@ $listener.Stop()
 $savedEnvironment = @{}
 $testServiceFlags = @('AI_CHAT_ENABLED','PARSEVIDEO_ENABLED','OSS_ENABLED','TINGWU_ENABLED','INGESTION_WORKER_ENABLED',
     'MEDIA_WORKER_ENABLED','VISUAL_CLIENT_ENABLED','VISUAL_WORKER_ENABLED','TRANSCRIPTION_WORKER_ENABLED','MEDIA_CLEANUP_ENABLED','KNOWLEDGE_ENRICHMENT_ENABLED',
-    'KNOWLEDGE_INDEX_ENABLED','DIGEST_WORKER_ENABLED','DIGEST_SCHEDULE_ENABLED','CLAIMS_MANUAL_COMPARE_ENABLED','REVIEW_GENERATION_ENABLED','FEYNMAN_GENERATION_ENABLED','ACTION_AI_ENABLED','REPORT_WORKER_ENABLED')
+    'KNOWLEDGE_INDEX_ENABLED','DIGEST_WORKER_ENABLED','DIGEST_SCHEDULE_ENABLED','CLAIMS_MANUAL_COMPARE_ENABLED','REVIEW_GENERATION_ENABLED','FEYNMAN_GENERATION_ENABLED','ACTION_AI_ENABLED','REPORT_WORKER_ENABLED','OFFLINE_WORKER_ENABLED')
 foreach ($name in (@('DB_TEST_URL','DB_TEST_USERNAME','DB_TEST_PASSWORD','MYSQL_PWD','JWT_SIGNING_KEY',
         'DB_URL','DB_USERNAME','DB_PASSWORD','SERVER_PORT','ANDROID_KNOWLEDGE_FIXTURE','ANDROID_GRAPH_FIXTURE','ANDROID_CLAIMS_FIXTURE','ANDROID_COMPARISON_FIXTURE','ANDROID_RETRY_FIXTURE','ANDROID_PREVIEW_FIXTURE','ANDROID_REVIEW_GENERATION_FIXTURE','ANDROID_FEYNMAN_FIXTURE','ANDROID_ACTION_FIXTURE','ANDROID_ACTION_AI_FIXTURE','ANDROID_REPORT_ANALYSIS_FIXTURE') + $testServiceFlags)) {
     $savedEnvironment[$name] = [Environment]::GetEnvironmentVariable($name)
@@ -186,6 +186,10 @@ try {
         if ($AndroidTestClass -in @('com.fragpicker.android.ExportApiDeviceIntegrationTest','com.fragpicker.android.ExportDeviceIntegrationTest')) {
             # Real packaged free worker; no test-only provider or production endpoint is introduced.
             $javaArguments += @('--fragpicker.exports.enabled=true','--fragpicker.exports.poll-delay=1s')
+        }
+        if ($AndroidTestClass -eq 'com.fragpicker.android.OfflinePackageApiDeviceIntegrationTest') {
+            # Exact-class real free package worker; no cloud provider or test write endpoint.
+            $javaArguments += @('--fragpicker.offline-packages.enabled=true','--fragpicker.offline-packages.poll-delay=1s')
         }
         $apiProcess = Start-Process -FilePath $javaExe -ArgumentList ($javaArguments + @(
             '--spring.profiles.active=database', '--server.address=127.0.0.1')) -WindowStyle Hidden -PassThru `

@@ -108,3 +108,7 @@ $env:MAVEN_ARGS='-o -Dtest=OfflineReviewProtocolTest,OfflineReviewSyncIntegratio
 ```
 
 该设备门禁使用打包后的真实后端、SDK、账号鉴权、MySQL 与 FSRS；验证正常在线评分和迟到批次共用同一账本、重建后原请求重放、卡片修改／删除对账、零模型用量。它不是 Room／WorkManager 或飞行模式 UI 验收，不用 API 联调替代完整离线包交付。
+
+## 专题知识快照
+
+参见 [专题离线知识包后端](OFFLINE_PACKAGES.md)。知识包中的调度状态是构建时快照；评分继续复用本协议的唯一事件账本。Room、WorkManager 和飞行模式闭环另行交付。

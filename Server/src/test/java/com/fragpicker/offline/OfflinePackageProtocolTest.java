@@ -1,0 +1,22 @@
+package com.fragpicker.offline;
+
+import com.fasterxml.jackson.databind.*;
+import java.time.*;
+import java.util.*;
+import org.junit.jupiter.api.Test;
+import static org.assertj.core.api.Assertions.*;
+import static com.fragpicker.offline.OfflinePackageProtocol.*;
+
+class OfflinePackageProtocolTest {
+    private final ObjectMapper json=new ObjectMapper();
+    private final String selection="{\"topicId\":3000000001,\"includeImages\":false}";
+    private void bad(String s,Class<?> type){assertThatThrownBy(()->json.readValue(s,type)).isInstanceOf(Exception.class);}
+    @Test void selectionPreservesLongAndExplicitImageChoice()throws Exception{assertThat(json.readValue(selection,Selection.class)).isEqualTo(new Selection(3000000001L,false));}
+    @Test void selectionRejectsUnknownMissingDuplicateCoercedAndInvalidFields(){for(String s:List.of(selection.replace("3000000001","\"3000000001\""),selection.replace("3000000001","1.5"),selection.replace("3000000001","0"),selection.replace("3000000001","9223372036854775808"),selection.replace("false","\"false\""),selection.replace("false","null"),selection.replace("}",",\"userId\":1}"),selection.replace("\"topicId\":3000000001","\"topicId\":1,\"topicId\":2"),"{\"topicId\":1}"))bad(s,Selection.class);}
+    @Test void requestRequiresExactVersionUuidFingerprintAndConfirmation()throws Exception{var r=new Request(VERSION,UUID.randomUUID().toString(),new Selection(1,true),"a".repeat(64),true);String raw=json.writeValueAsString(r);assertThat(json.readValue(raw,Request.class)).isEqualTo(r);for(String s:List.of(raw.replace(VERSION,"future"),raw.replace("\"confirmed\":true","\"confirmed\":\"true\""),raw.replace("\"confirmed\":true","\"confirmed\":false"),raw.replace("a".repeat(64),"x"),raw.replace("}",",\"owner\":1}")))bad(s,Request.class);assertThatThrownBy(()->new Request(VERSION,"1-1-1-1-1",new Selection(1,false),"a".repeat(64),true)).isInstanceOf(RuntimeException.class);}
+    @Test void nestedDuplicateAndTrailingDocumentNeverReachARequest()throws Exception{String raw=json.writeValueAsString(new Request(VERSION,UUID.randomUUID().toString(),new Selection(1,false),"a".repeat(64),true));bad(raw.replace("\"includeImages\":false","\"includeImages\":false,\"includeImages\":true"),Request.class);bad(raw+"{}",Request.class);bad(selection+"{}",Selection.class);bad(selection+" trailing",Selection.class);}
+    @Test void actionRevisionAndTrueAreMandatory(){for(String raw:List.of("{\"expectedRevision\":0,\"confirmed\":true}","{\"expectedRevision\":1.1,\"confirmed\":true}","{\"expectedRevision\":1,\"confirmed\":false}","{\"expectedRevision\":\"1\",\"confirmed\":true}","{\"expectedRevision\":1,\"confirmed\":true,\"userId\":1}"))bad(raw,Revision.class);}
+    @Test void deltaLookupIsUniqueBoundedAndNeverAcceptsPaths()throws Exception{var k=new Known(VERSION,List.of());assertThat(json.readValue(json.writeValueAsString(k),Known.class)).isEqualTo(k);for(String h:List.of("../secret","A".repeat(64),"https://example.com/file","a".repeat(63)))assertThatThrownBy(()->new Known(VERSION,List.of(h))).isInstanceOf(RuntimeException.class);assertThatThrownBy(()->new Known(VERSION,List.of("a".repeat(64),"a".repeat(64)))).isInstanceOf(RuntimeException.class);}
+    @Test void deltaReaderStopsAtItsBoundWithoutConsumingAnUnboundedTail()throws Exception{String item="\""+"a".repeat(64)+"\"";String prefix="{\"version\":\""+VERSION+"\",\"knownResources\":["+String.join(",",Collections.nCopies(4096,item))+",\"";try(var parser=json.createParser(prefix+"z".repeat(100000)+"\"]}")){assertThatThrownBy(()->json.readValue(parser,Known.class)).isInstanceOf(Exception.class);assertThat(parser.currentLocation().getCharOffset()).isLessThan(prefix.length()+100L);}}
+    @Test void settingsRejectUnboundedResourceCountsMemoryAndDurations(){assertThatThrownBy(()->new OfflinePackageSettings(true,Duration.ZERO,Duration.ofMinutes(5),Duration.ofDays(7),200,2048,1024,2048,5)).isInstanceOf(IllegalArgumentException.class);assertThatThrownBy(()->new OfflinePackageSettings(true,Duration.ofSeconds(1),Duration.ofMinutes(5),Duration.ofDays(31),200,2048,1024,2048,5)).isInstanceOf(IllegalArgumentException.class);assertThatThrownBy(()->new OfflinePackageSettings(true,Duration.ofSeconds(1),Duration.ofMinutes(5),Duration.ofDays(7),200,4097,1024,2048,5)).isInstanceOf(IllegalArgumentException.class);assertThatThrownBy(()->new OfflinePackageSettings(true,Duration.ofSeconds(1),Duration.ofMinutes(5),Duration.ofDays(7),200,2048,2048,1024,5)).isInstanceOf(IllegalArgumentException.class);}
+}

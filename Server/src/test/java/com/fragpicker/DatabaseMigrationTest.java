@@ -38,7 +38,7 @@ class DatabaseMigrationTest {
     void migratesEmptyMySqlAndSecondMigrationIsNoOp() {
         assertThat(dataSource.getMaximumPoolSize()).isEqualTo(4);
         assertThat(dataSource.getMinimumIdle()).isZero();
-        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("54");
+        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("55");
         assertThat(flyway.migrate().migrationsExecuted).isZero();
         assertThat(jdbc.queryForObject("SELECT COUNT(DISTINCT index_name) FROM information_schema.statistics WHERE table_schema=DATABASE() AND index_name IN ('ix_review_recap_date','ix_segment_recap_date')",Integer.class)).isEqualTo(2);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM information_schema.tables "
@@ -374,6 +374,33 @@ class DatabaseMigrationTest {
                     }
                 }
             } finally { ddl.execute("DROP DATABASE " + schema); }
+        }
+    }
+
+    @Test void upgradesV54WithoutCreatingOfflineJobsOrLosingExistingData() throws Exception {
+        String schema="fragpicker_offline_upgrade_"+java.util.UUID.randomUUID().toString().replace("-", "");
+        String original=System.getenv("DB_TEST_URL");int q=original.indexOf('?');
+        String address=q<0?original:original.substring(0,q);
+        String url=address.substring(0,address.lastIndexOf('/')+1)+schema+(q<0?"":original.substring(q));
+        String user=System.getenv("DB_TEST_USERNAME"),password=System.getenv("DB_TEST_PASSWORD");
+        try(var admin=java.sql.DriverManager.getConnection(original,user,password);var ddl=admin.createStatement()){
+            ddl.execute("CREATE DATABASE "+schema+" CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci");
+            try{
+                Flyway.configure().dataSource(url,user,password).target("54").load().migrate();
+                try(var db=java.sql.DriverManager.getConnection(url,user,password);var sql=db.createStatement()){
+                    sql.execute("INSERT INTO users(id,username,username_normalized,password_hash) VALUES(1,'offline-old','offline-old','fixture-only')");
+                    sql.execute("INSERT INTO fragments(id,user_id,source_url,source_hash,source_host,business_date,business_zone,status,note,created_at) VALUES(1,1,'https://b23.tv/offline-old',REPEAT('a',64),'b23.tv','2026-10-06','Asia/Shanghai','READY','原始笔记',UTC_TIMESTAMP(3))");
+                }
+                var upgraded=Flyway.configure().dataSource(url,user,password).load();
+                assertThat(upgraded.migrate().migrationsExecuted).isOne();
+                assertThat(upgraded.migrate().migrationsExecuted).isZero();
+                try(var db=java.sql.DriverManager.getConnection(url,user,password);var sql=db.createStatement()){
+                    try(var rows=sql.executeQuery("SELECT note,status,user_id FROM fragments WHERE id=1")){assertThat(rows.next()).isTrue();assertThat(rows.getString(1)).isEqualTo("原始笔记");assertThat(rows.getString(2)).isEqualTo("READY");assertThat(rows.getLong(3)).isEqualTo(1);}
+                    for(String table:java.util.List.of("offline_packages","offline_package_assets","sync_changes","offline_sync_heads"))try(var rows=sql.executeQuery("SELECT COUNT(*) FROM "+table)){assertThat(rows.next()).isTrue();assertThat(rows.getLong(1)).isZero();}
+                    sql.execute("UPDATE fragments SET note='升级后笔记' WHERE id=1");
+                    try(var rows=sql.executeQuery("SELECT COUNT(*) FROM offline_packages")){assertThat(rows.next()).isTrue();assertThat(rows.getLong(1)).isZero();}
+                }
+            }finally{ddl.execute("DROP DATABASE "+schema);}
         }
     }
 
