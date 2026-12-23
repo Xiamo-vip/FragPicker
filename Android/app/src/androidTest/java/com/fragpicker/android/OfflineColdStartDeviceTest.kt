@@ -20,12 +20,12 @@ class OfflineColdStartDeviceTest {
         assumeTrue(phase in setOf("WRITE","READ"))
         val context=InstrumentationRegistry.getInstrumentation().targetContext
         val app=context.applicationContext as FragPickerApplication
-        val profile=UserProfile(771188,"offline_reader","Asia/Shanghai")
+        val profile=UserProfile(771188,"offline_reader","Asia/Shanghai","10000000-0000-4000-8000-000000000001")
         val token="offline_entry_fixture_not_a_server_credential"
         if(phase=="WRITE"){
             runBlocking{app.authRepository.logout()}
             val l=OfflineLibrary(context,profile.id,BuildConfig.API_BASE_URL)
-            OfflineFixtures.bundle(812,812).install(l)
+            OfflineFixtures.bundle(812,812).let{it.copy(receipt=it.receipt.copy(serverInstanceId=profile.serverInstanceId)).install(l)}
             OfflineIdentityStore(context).save(profile);SessionVault(context).save(token)
             assertEquals(profile,OfflineIdentityStore(context).read());assertEquals(1,l.packages().size)
             return
@@ -33,7 +33,7 @@ class OfflineColdStartDeviceTest {
         assertNull(context.getSystemService(ConnectivityManager::class.java).activeNetwork)
         ui.waitUntil(30000){ui.onAllNodes(hasTestTag("login_offline") and isEnabled()).fetchSemanticsNodes().isNotEmpty()}
         ui.onNodeWithTag("login_offline").performScrollTo().performClick()
-        ui.onNodeWithTag("offline_mode_notice").assertTextContains("未登录服务器",substring=true)
+        ui.onNodeWithTag("offline_mode_notice").assertTextContains("本机离线模式",substring=true)
         ui.onNodeWithTag("offline_choose_topic").assertDoesNotExist();ui.onNodeWithTag("home_actions").assertDoesNotExist()
         ui.onNodeWithTag("offline_search").performTextReplacement("中文代码")
         ui.waitUntil(30000){ui.onAllNodes(hasText("画面文字与描述",substring=true)).fetchSemanticsNodes().isNotEmpty()}
@@ -41,7 +41,7 @@ class OfflineColdStartDeviceTest {
         ui.waitUntil(30000){ui.onAllNodesWithTag("offline_frame_image").fetchSemanticsNodes().isNotEmpty()}
         ui.onNodeWithTag("offline_reader_body").assertTextContains("离线画面中的中文代码",substring=true)
         ui.onNodeWithText("联网打开原视频").assertDoesNotExist();ui.onNodeWithTag("offline_reader_close").performClick()
-        ui.activityRule.scenario.recreate();ui.onNodeWithTag("offline_mode_notice").assertTextContains("未登录服务器",substring=true)
+        ui.activityRule.scenario.recreate();ui.onNodeWithTag("offline_mode_notice").assertTextContains("本机离线模式",substring=true)
         assertEquals(token,SessionVault(context).consume())
         val e=runCatching{runBlocking{app.authRepository.authorized(profile.id){error("No bearer permitted")}}}.exceptionOrNull()
         assertTrue(e is AuthApiFailure)

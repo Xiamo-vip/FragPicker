@@ -64,6 +64,7 @@ class MainActivity : ComponentActivity() {
             val entryEpoch by clipboardEntry.collectAsStateWithLifecycle()
             val mode by theme.mode.collectAsStateWithLifecycle()
             val account by login.state.collectAsStateWithLifecycle()
+            androidx.compose.runtime.LaunchedEffect(account.user?.id){account.user?.let{user->kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){runCatching{com.fragpicker.android.feature.offline.OfflineReviewsScheduling.enqueue(applicationContext,user.id,BuildConfig.API_BASE_URL)}}}}
             val registrationState by registration.state.collectAsStateWithLifecycle()
             val incomingShare by shares.pending.collectAsStateWithLifecycle()
             var showRegistration by rememberSaveable { mutableStateOf(false) }

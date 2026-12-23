@@ -83,8 +83,10 @@ class AuthRepository(private val api: AuthApi, private val vault: SessionVault, 
     private suspend fun activate(session: LoginSession): UserProfile {
         val user = api.currentUser(session.accessToken)
         check(user.id == session.user.id) { "Session user mismatch" }
-        withContext(Dispatchers.IO) { vault.save(session.refreshToken); identity?.save(user) }
-        activeSession = LoginSession(session.accessToken, session.refreshToken, user)
-        return user
+        val instance=if(identity==null)null else try{api.serverInstance(session.accessToken)}catch(e:CancellationException){throw e}catch(e:AuthApiFailure){if(e.status in setOf(401,403))throw e;null}catch(_:java.io.IOException){null}
+        val verified=user.copy(serverInstanceId=instance)
+        withContext(Dispatchers.IO) { vault.save(session.refreshToken); identity?.save(verified) }
+        activeSession = LoginSession(session.accessToken, session.refreshToken, verified)
+        return verified
     }
 }

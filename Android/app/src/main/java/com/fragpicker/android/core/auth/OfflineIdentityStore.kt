@@ -20,7 +20,7 @@ class OfflineIdentityStore(context: Context, base: String = BuildConfig.API_BASE
 
     fun save(user: UserProfile) = synchronized(lock) {
         validate(user)
-        val bytes = JSONObject().put("id", user.id).put("username", user.username).put("businessZone", user.businessZone).toString().toByteArray(Charsets.UTF_8)
+        val bytes = JSONObject().put("id", user.id).put("username", user.username).put("businessZone", user.businessZone).put("serverInstanceId",user.serverInstanceId?:JSONObject.NULL).toString().toByteArray(Charsets.UTF_8)
         try {
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
             cipher.init(Cipher.ENCRYPT_MODE, key()); cipher.updateAAD(aad)
@@ -40,10 +40,11 @@ class OfflineIdentityStore(context: Context, base: String = BuildConfig.API_BASE
         try {
             require(bytes.size <= 1024)
             val j = JSONObject(bytes.toString(Charsets.UTF_8))
-            require(j.keys().asSequence().toSet() == setOf("id", "username", "businessZone"))
+            val keys=j.keys().asSequence().toSet();require(keys==setOf("id","username","businessZone") || keys==setOf("id","username","businessZone","serverInstanceId"))
+            require(!j.has("serverInstanceId") || j.isNull("serverInstanceId") || j.get("serverInstanceId") is String)
             require(j.get("id") is Long || j.get("id") is Int)
             require(j.get("username") is String && j.get("businessZone") is String)
-            UserProfile(j.getLong("id"), j.getString("username"), j.getString("businessZone")).also(::validate)
+            UserProfile(j.getLong("id"), j.getString("username"), j.getString("businessZone"),if(j.isNull("serverInstanceId"))null else j.getString("serverInstanceId"),!j.has("serverInstanceId")).also(::validate)
         } finally { bytes.fill(0) }
     }
 
@@ -53,6 +54,7 @@ class OfflineIdentityStore(context: Context, base: String = BuildConfig.API_BASE
 
     private fun validate(user: UserProfile) {
         require(user.id > 0 && user.username.matches(Regex("[A-Za-z0-9_]{3,32}")) && user.businessZone.length <= 100)
+        user.serverInstanceId?.let{require(it.length==36 && java.util.UUID.fromString(it).toString()==it)}
         java.time.ZoneId.of(user.businessZone)
     }
     private fun key(): SecretKey {

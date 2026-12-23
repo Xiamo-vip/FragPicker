@@ -9,6 +9,7 @@ class FragPickerApplication : Application() {
         identity = OfflineIdentityStore(applicationContext),
         canConnect = { getSystemService(android.net.ConnectivityManager::class.java).activeNetwork != null }) {
         val cleanups = listOf<() -> Unit>(
+            { com.fragpicker.android.feature.offline.OfflineReviewsScheduling.clearAll(applicationContext) },
             { com.fragpicker.android.feature.offline.OfflineDownloads.clearAll(applicationContext) },
             { com.fragpicker.android.feature.offline.OfflineLibrary.clearAll(applicationContext) },
             { com.fragpicker.android.feature.claims.ComparisonPendingStore.clearAll(applicationContext) },

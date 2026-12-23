@@ -55,8 +55,8 @@ internal object OfflineJson {
 }
 
 /** Metadata must come from the authenticated READY job, not a user-selected arbitrary archive. */
-internal data class OfflineInstall(val packageId:Long,val topicId:Long,val revision:Long,val manifestSha:String){
-    init{offRequire(packageId>0 && topicId>0 && revision>0 && revision<Long.MAX_VALUE);offSha(manifestSha)}
+internal data class OfflineInstall(val packageId:Long,val topicId:Long,val revision:Long,val manifestSha:String,val serverInstanceId:String?=null){
+    init{offRequire(packageId>0 && topicId>0 && revision>0 && revision<Long.MAX_VALUE);offSha(manifestSha);serverInstanceId?.let(::offInstance)}
 }
 internal data class OfflineResource(val sha:String,val kind:String,val mime:String,val size:Long){override fun toString()="OfflineResource[kind=$kind,size=$size]"}
 internal data class OfflineManifest(val receipt:OfflineInstall,val fingerprint:String,val generatedAt:Instant,val documentSha:String,val includesImages:Boolean,val total:Long,val resources:List<OfflineResource>,val raw:String){
@@ -113,7 +113,7 @@ internal data class OfflineProjection(val title:String,val builtAt:Instant,val r
             }
             offRequire(referenced==manifest.resources.filter{it.kind=="FRAME"}.map{it.sha}.toSet())
             val states=mutableListOf<OfflineCardState>();val seen=hashSetOf<Long>();val stateArray=doc.offArray("reviewStates")
-            for(i in 0 until stateArray.length()){val s=stateArray.getJSONObject(i);val id=s.offLong("cardId",1);offRequire(id in cards && seen.add(id));val availability=s.offText("availability");val revision=s.offMaybeLong("cardRevision");offRequire(availability in setOf("AVAILABLE","UNAVAILABLE") && (availability!="AVAILABLE" || revision==cards[id]));val raw=s.toString();offRequire(raw.length<=65536);states+=OfflineCardState(id,revision,availability,built.toEpochMilli(),raw)}
+            for(i in 0 until stateArray.length()){val s=stateArray.getJSONObject(i);val id=s.offLong("cardId",1);offRequire(id in cards && seen.add(id));val availability=s.offText("availability");val revision=s.offMaybeLong("cardRevision");offRequire(availability in setOf("AVAILABLE","UNAVAILABLE") && (availability!="AVAILABLE" || revision==cards[id]));val raw=s.toString();offRequire(raw.length<=65536);states+=OfflineCardState(id,revision,availability,built.toEpochMilli(),raw,manifest.receipt.serverInstanceId)}
             offRequire(seen==cards.keys)
             return OfflineProjection(title,built,rows,states)
         }

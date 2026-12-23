@@ -12,11 +12,11 @@ class OfflineDownloadScreenTest {
     @get:Rule val ui=createComposeRule()
     private val context=InstrumentationRegistry.getInstrumentation().targetContext
     @Before fun clear(){OfflineDownloads.clearAll(context);OfflineLibrary.clearAll(context)}
-    @After fun clean(){OfflineDownloads.clearAll(context);OfflineLibrary.clearAll(context)}
+    @After fun clean(){com.fragpicker.android.core.auth.OfflineIdentityStore(context).clear();OfflineDownloads.clearAll(context);OfflineLibrary.clearAll(context)}
     private fun scroll(tag:String){ui.waitUntil(30000){runCatching{ui.onNodeWithTag("offline_screen").performScrollToNode(hasTestTag(tag));true}.getOrDefault(false)}}
     @Test fun downloadedKnowledgeCanBeFoundAndItsImageReadWithoutAnOnlineSession(){
-        val local=OfflineLibrary(context,1,"https://download.fixture");OfflineFixtures.bundle().install(local)
-        val api=JsonApi((context.applicationContext as FragPickerApplication).authRepository,1,"https://download.fixture")
+        val local=OfflineLibrary(context,1,"https://download.fixture");OfflineFixtures.bundle().let{it.copy(receipt=it.receipt.copy(serverInstanceId="10000000-0000-4000-8000-000000000001")).install(local)}
+        val identity=com.fragpicker.android.core.auth.OfflineIdentityStore(context);identity.save(com.fragpicker.android.core.auth.UserProfile(1,"offline_reader","Asia/Shanghai","10000000-0000-4000-8000-000000000001"));val api=JsonApi((context.applicationContext as FragPickerApplication).authRepository,1,"https://download.fixture")
         ui.setContent{MaterialTheme{OfflineRoute(api,{},{})}}
         scroll("offline_read_1");ui.onNodeWithTag("offline_read_1").performClick()
         ui.onNodeWithTag("offline_search").performTextReplacement("中文代码")

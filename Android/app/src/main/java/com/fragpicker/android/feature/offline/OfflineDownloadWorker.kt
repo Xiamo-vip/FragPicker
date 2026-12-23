@@ -30,7 +30,7 @@ class OfflineDownloadWorker(context:Context,parameters:WorkerParameters):Corouti
             val user=auth.restore()?:throw AuthApiFailure(401,"SESSION_EXPIRED");offRequire(user.id==owner,"OFFLINE_SESSION_CHANGED")
             val api=JsonApi(auth,owner,base);val local=store;val owned=lease
             val engine=OfflineDownloadEngine(local,OfflineLibrary(applicationContext,owner,base),{m,p,b->api.request(m,p,b)},OfflineHttp(api)::transfer,{block->auth.whileOwned(owner,block)})
-            if(engine.run(owned))Result.success() else if(runAttemptCount<8)Result.retry() else {local.update(owned){it.copy(state="FAILED",error="OFFLINE_PREPARATION_TIMEOUT")};Result.failure()}
+            if(engine.run(owned)){runCatching{OfflineReviewsScheduling.enqueue(applicationContext,owner,base)};Result.success()} else if(runAttemptCount<8)Result.retry() else {local.update(owned){it.copy(state="FAILED",error="OFFLINE_PREPARATION_TIMEOUT")};Result.failure()}
         }catch(e:CancellationException){throw e}
         catch(e:Exception){
             val retry=(e is java.io.IOException || e is AuthApiFailure && (e.status==429 || e.status>=500) || e is OfflineFailure && e.code in setOf("OFFLINE_CURSOR_CHANGED","OFFLINE_SYNC_MORE")) && runAttemptCount<5

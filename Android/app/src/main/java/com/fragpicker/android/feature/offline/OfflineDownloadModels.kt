@@ -13,13 +13,13 @@ internal data class OfflinePreview(val topicId:Long,val title:String,val images:
         return OfflinePreview(topic,title.take(80),images,fp,videos.toInt(),frames.toInt(),cards.toInt(),j.offLong("assetBytes")+j.offLong("documentBytes"))
     }}
 }
-internal data class OfflineRemote(val id:Long,val topic:Long,val state:String,val revision:Long,val fingerprint:String,val sha:String?,val manifestBytes:Long?,val total:Long?,val expires:Instant?){
-    fun receipt()=OfflineInstall(id,topic,revision,sha?:throw OfflineFailure("OFFLINE_NOT_READY"))
+internal data class OfflineRemote(val id:Long,val topic:Long,val state:String,val revision:Long,val fingerprint:String,val sha:String?,val manifestBytes:Long?,val total:Long?,val expires:Instant?,val serverInstanceId:String?=null){
+    fun receipt()=OfflineInstall(id,topic,revision,sha?:throw OfflineFailure("OFFLINE_NOT_READY"),serverInstanceId)
     companion object{fun read(j:JSONObject):OfflineRemote{
         offRequire(j.offText("version")==OFFLINE_VERSION);val state=j.offText("state");offRequire(state in setOf("PENDING","RUNNING","PAUSED","READY","FAILED","CANCELLED","INVALIDATED","EXPIRED"));val fp=j.offText("inputFingerprint");offSha(fp)
         val sha=if(j.isNull("manifestSha256"))null else j.offText("manifestSha256").also(::offSha);val size=j.offMaybeLong("manifestBytes");val total=j.offMaybeLong("totalBytes");val expires=if(j.isNull("expiresAt"))null else Instant.parse(j.offText("expiresAt"))
         if(state=="READY")offRequire(sha!=null && size!=null && size in 1..512*1024 && total!=null && total in 1..64L*1024*1024 && expires!=null)
-        return OfflineRemote(j.offLong("id",1),j.offLong("topicId",1),state,j.offLong("revision",1),fp,sha,size,total,expires)
+        return OfflineRemote(j.offLong("id",1),j.offLong("topicId",1),state,j.offLong("revision",1),fp,sha,size,total,expires,if(j.isNull("serverInstanceId"))null else j.offText("serverInstanceId",36).also(::offInstance))
     }}
 }
 internal data class OfflineDownload(val nonce:String,val generation:String,val requestKey:String,val topic:Long,val title:String,val images:Boolean,val fingerprint:String,val wifi:Boolean,val state:String="QUEUED",val serverId:Long?=null,val bytes:Long=0,val total:Long=0,val error:String?=null){

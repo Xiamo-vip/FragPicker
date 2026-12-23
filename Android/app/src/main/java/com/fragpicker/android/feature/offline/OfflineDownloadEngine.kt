@@ -10,15 +10,20 @@ internal typealias OfflineStream=suspend(String,String,Long,String,Long,(ByteArr
 internal class OfflineDownloadEngine(private val journal:OfflineDownloads,private val library:OfflineLibrary,private val call:OfflineJsonCall,private val stream:OfflineStream,private val guard:suspend(()->Unit)->Unit){
     suspend fun preview(topic:Long,title:String,images:Boolean)=OfflinePreview.read(topic,title,images,call("POST","$OFFLINE_API/preview",JSONObject().put("topicId",topic).put("includeImages",images)))
     private fun remote(j:JSONObject,t:OfflineDownload)=OfflineRemote.read(j).also{offRequire(it.topic==t.topic && it.fingerprint==t.fingerprint && (t.serverId==null || it.id==t.serverId),"OFFLINE_SOURCE_CHANGED")}
-    suspend fun syncSources(){
+    suspend fun syncSources(expectedInstance:String?=null){
+        val binding=library.binding()?.instanceId
+        val expected=expectedInstance?:binding
+        if(expected==null){if(library.packages().isNotEmpty())throw OfflineFailure("OFFLINE_INSTANCE_UNBOUND");return}
+        offInstance(expected);offRequire(binding==null || binding==expected,"OFFLINE_INSTANCE_CHANGED")
+        val identity=call("GET","/api/v1/sync/identity",null);offRequire(identity.offText("version")=="SERVER_IDENTITY_V1" && identity.offText("instanceId",36)==expected,"OFFLINE_INSTANCE_CHANGED")
         var after=journal.cursor();var through:Long?=null
         repeat(100){
             val j=call("GET","/api/v1/sync/offline-packages?after=$after&limit=100"+(through?.let{"&through=$it"}?:""),null)
             offRequire(j.offText("version")==OFFLINE_VERSION);val head=j.offLong("highWatermark");val end=j.offLong("through");val next=j.offLong("nextAfter");offRequire(end<=head && end>=after && next in after..end && (through==null || through==end));val a=j.offArray("items",100);var previous=after
             val revocations=(0 until a.length()).map{i->a.getJSONObject(i).also{row->val seq=row.offLong("sequence",1);offRequire(seq>previous && seq<=next);previous=seq;row.offLong("packageId",1);row.offLong("topicId",1);row.offLong("revision",1);offRequire(row.offText("state") in setOf("PENDING","RUNNING","PAUSED","READY","FAILED","CANCELLED","INVALIDATED","EXPIRED"))}}
             offRequire(next==end || a.length()>0 && next==previous)
-            val expected=after
-            guard{journal.owned{for(row in revocations)if(row.offText("state") in setOf("CANCELLED","INVALIDATED","FAILED"))library.revoke(row.offLong("packageId",1),row.offLong("revision",1));journal.advance(expected,next)}}
+            val expectedCursor=after
+            guard{journal.owned{for(row in revocations)if(row.offText("state") in setOf("CANCELLED","INVALIDATED","FAILED"))library.revokeBound(row.offLong("packageId",1),row.offLong("revision",1),expected);journal.advance(expectedCursor,next)}}
             if(next==end)return
             after=next;through=end
         }
@@ -54,8 +59,8 @@ internal class OfflineDownloadEngine(private val journal:OfflineDownloads,privat
             }
             offRequire(part.length()==r.size && offHash(part.readBytes())==r.sha,"OFFLINE_RESOURCE_CORRUPT");completed+=r.size
         }
-        syncSources();val fresh=remote(call("GET","$OFFLINE_API/$id",null),t)
-        offRequire(fresh.state=="READY" && fresh.revision==meta.revision && fresh.sha==meta.sha && fresh.expires!!.isAfter(Instant.now()),"OFFLINE_SOURCE_CHANGED")
+        syncSources(meta.serverInstanceId);val fresh=remote(call("GET","$OFFLINE_API/$id",null),t)
+        offRequire(fresh.state=="READY" && fresh.revision==meta.revision && fresh.sha==meta.sha && fresh.serverInstanceId==meta.serverInstanceId && fresh.expires!!.isAfter(Instant.now()),"OFFLINE_SOURCE_CHANGED")
         guard{journal.publish(lease){library.install(meta.receipt(),manifestBytes){r->journal.part(lease,r.sha).inputStream()}}}
         return true
     }

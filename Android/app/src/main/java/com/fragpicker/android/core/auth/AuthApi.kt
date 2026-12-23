@@ -8,7 +8,7 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URI
 
-data class UserProfile(val id: Long, val username: String, val businessZone: String)
+data class UserProfile(val id: Long, val username: String, val businessZone: String, val serverInstanceId: String? = null, val legacyOffline: Boolean = false)
 class LoginSession(val accessToken: String, val refreshToken: String, val user: UserProfile) {
     override fun toString() = "LoginSession[tokens=REDACTED]"
 }
@@ -31,6 +31,8 @@ class AuthApi(private val baseUrl: String = BuildConfig.API_BASE_URL) {
         JSONObject().put("refreshToken", refreshToken)))
 
     suspend fun currentUser(accessToken: String): UserProfile = user(request("GET", "/api/v1/users/me", bearer = accessToken))
+
+    suspend fun serverInstance(accessToken:String):String {val j=request("GET","/api/v1/sync/identity",bearer=accessToken);require(j.getString("version")=="SERVER_IDENTITY_V1");return j.getString("instanceId").also{require(it.length==36 && java.util.UUID.fromString(it).toString()==it)}}
 
     suspend fun logout(accessToken: String) { request("POST", "/api/v1/auth/logout", bearer = accessToken) }
 
