@@ -55,6 +55,10 @@ if ($AndroidTestClass -in @('com.fragpicker.android.ExportApiDeviceIntegrationTe
     (-not $AndroidAuth -or -not $AndroidKnowledgeFixture -or $Gradle -or $AndroidPreviewFixture -or $AndroidChatLive -or $AndroidDigestLive)) {
     throw 'Export device verification requires AndroidAuth, AndroidKnowledgeFixture, Maven and disabled live providers'
 }
+if ($AndroidTestClass -eq 'com.fragpicker.android.OfflineReviewSyncApiDeviceIntegrationTest' -and
+    (-not $AndroidAuth -or -not $AndroidKnowledgeFixture -or $Gradle -or $AndroidPreviewFixture -or $AndroidChatLive -or $AndroidDigestLive)) {
+    throw 'Offline review sync device verification requires AndroidAuth, AndroidKnowledgeFixture, Maven and disabled live providers'
+}
 if (-not $MySqlBin) {
     $MySqlBin = Split-Path (Get-Command mysqld.exe -ErrorAction Stop).Source
 }

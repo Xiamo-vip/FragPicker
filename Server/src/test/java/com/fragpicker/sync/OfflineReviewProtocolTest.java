@@ -1,0 +1,26 @@
+package com.fragpicker.sync;
+
+import com.fasterxml.jackson.databind.*;
+import com.fragpicker.review.FsrsEngine;
+import java.time.*;
+import java.util.*;
+import java.util.stream.*;
+import org.junit.jupiter.api.Test;
+import static org.assertj.core.api.Assertions.*;
+import static com.fragpicker.sync.OfflineReviewProtocol.*;
+
+class OfflineReviewProtocolTest {
+    private final ObjectMapper json=new ObjectMapper().findAndRegisterModules().disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
+    private final Entry entry=new Entry("12345678-1234-4234-8234-123456789abc",3000000001L,2,"GOOD",Instant.parse("2024-01-01T00:00:00.123Z"),FsrsEngine.VERSION);
+    private String raw()throws Exception{return json.writeValueAsString(new Batch(VERSION,List.of(entry)));}
+    private void bad(String value,Class<?> type){assertThatThrownBy(()->json.readValue(value,type)).isInstanceOf(Exception.class);}
+    @Test void roundTripsExactLongUuidTimeAndImmutableListsWithoutCoercion()throws Exception{var list=new ArrayList<>(List.of(entry));var b=new Batch(VERSION,list);list.clear();assertThat(b.events()).containsExactly(entry);assertThat(json.readValue(raw(),Batch.class)).isEqualTo(b);assertThatThrownBy(()->b.events().clear()).isInstanceOf(UnsupportedOperationException.class);}
+    @Test void rejectsEmptyDuplicateNullOrOverLimitBatchesAndUnknownProtocol()throws Exception{String r=raw();for(String s:List.of(r.replace(VERSION,"future"),r.replace(json.writeValueAsString(entry),"null"),"{\"version\":\""+VERSION+"\",\"events\":[]}",r.replace(json.writeValueAsString(entry),json.writeValueAsString(entry)+","+json.writeValueAsString(entry))))bad(s,Batch.class);assertThatThrownBy(()->new Batch(VERSION,Collections.nCopies(33,entry))).isInstanceOf(RuntimeException.class);}
+    @Test void rejectsScalarCoercionOverflowMissingTimesInvalidRatingsAndNanosecondLoss()throws Exception{String r=raw();for(String s:List.of(r.replace("3000000001","\"3000000001\""),r.replace("3000000001","1.5"),r.replace("3000000001","9223372036854775808"),r.replace("3000000001","-1"),r.replace("\"cardRevision\":2","\"cardRevision\":true"),r.replace("\"cardRevision\":2","\"cardRevision\":9223372036854775807"),r.replace("GOOD","OK"),r.replace("\"rating\":\"GOOD\"","\"rating\":null"),r.replace("2024-01-01T00:00:00.123Z","2024-01-01T00:00:00.123001Z"),r.replace("2024-01-01T00:00:00.123Z","2024-01-01T00:00:00+00:00")))bad(s,Batch.class);}
+    @Test void exactFieldsAndDuplicateDetectionApplyAtEveryLevel()throws Exception{String r=raw();for(String s:List.of(r.replaceFirst("\\{","{\"owner\":1,"),r.replace("\"rating\":\"GOOD\"","\"rating\":\"GOOD\",\"rating\":\"EASY\""),r.replace("\"rating\":\"GOOD\",",""),r.replace("\"cardId\":3000000001","\"cardId\":3000000001,\"userId\":1"),r.replace("\"version\":\""+VERSION+"\"","\"version\":\""+VERSION+"\",\"version\":\""+VERSION+"\"")))bad(s,Batch.class);}
+    @Test void oversizedArrayStopsBeforeReadingItsUnboundedRemainder()throws Exception{String e=json.writeValueAsString(entry);String prefix="{\"version\":\""+VERSION+"\",\"events\":["+String.join(",",Collections.nCopies(32,e))+",{";String raw=prefix+" ".repeat(100000)+"broken-unread-tail";try(var parser=json.createParser(raw)){assertThatThrownBy(()->json.readValue(parser,Batch.class)).isInstanceOf(Exception.class);assertThat(parser.currentLocation().getCharOffset()).isLessThan(prefix.length()+20L);}}
+    @Test void cardLookupsAreBoundedUniquePositiveExactLongsAndKeepInputOrder()throws Exception{var req=new Cards(VERSION,List.of(3000000001L,1L));assertThat(json.readValue(json.writeValueAsString(req),Cards.class)).isEqualTo(req);for(String ids:List.of("[]","[null]","[1,1]","[0]","[-1]","[1.5]","[\"1\"]","[true]"))bad("{\"version\":\""+VERSION+"\",\"cardIds\":"+ids+"}",Cards.class);assertThatThrownBy(()->new Cards(VERSION,LongStream.rangeClosed(1,65).boxed().toList())).isInstanceOf(RuntimeException.class);}
+    @Test void receiptLookupsRejectAliasedDuplicateUnknownAndUnboundedIds()throws Exception{var req=new Receipts(VERSION,List.of(entry.eventId()));String r=json.writeValueAsString(req);assertThat(json.readValue(r,Receipts.class)).isEqualTo(req);bad(r.replace(entry.eventId(),entry.eventId().toUpperCase(Locale.ROOT)),Receipts.class);bad(r.replace(entry.eventId(),"1-1-1-1-1"),Receipts.class);bad(r.replace("[","[null,"),Receipts.class);bad(r.replace("}",",\"account\":1}"),Receipts.class);assertThatThrownBy(()->new Receipts(VERSION,Collections.nCopies(65,entry.eventId()))).isInstanceOf(RuntimeException.class);}
+    @Test void rootMustBeSingleCompleteObjectAndUnsupportedAlgorithmIsDeferredToPerItemConflict()throws Exception{String r=raw();bad(r+"{}",Batch.class);bad(r+" trailing",Batch.class);bad("["+r+"]",Batch.class);assertThat(json.readValue(r+" \n",Batch.class).events()).containsExactly(entry);assertThat(json.readValue(r.replace(FsrsEngine.VERSION,"FUTURE_V2"),Batch.class).events().getFirst().algorithmVersion()).isEqualTo("FUTURE_V2");}
+    @Test void diagnosticStringsDoNotExposePendingIdentifiersOrGrades(){assertThat(entry.toString()).doesNotContain(entry.eventId(),"GOOD","3000000001");assertThat(new Batch(VERSION,List.of(entry)).toString()).doesNotContain(entry.eventId());assertThat(new Cards(VERSION,List.of(3000000001L)).toString()).doesNotContain("3000000001");}
+}
