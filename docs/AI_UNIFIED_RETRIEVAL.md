@@ -82,6 +82,7 @@ $env:JAVA_HOME='D:/Java/jbr-21.0.8'
 & .tools/media-env/Scripts/python.exe Server/scripts/Test-Rerank.py --directory .tools/reranker --server .fragpicker-runtime/ai-unified-31b6742/modified-work/Server --mysql-bin 'C:/Program Files/MySQL/MySQL Server 8.0/bin'
 ```
 
-本模块不含新版真实云模型/Android 对话链路验收、独立人工消融、P95/并发测试，
-也不含正式服务器部署。完整比赛目标及 CPU 重排需求组继续保持未完成/部分实现，
-不能把此前普通视频样例当作无声 Excel/代码教学验收。
+后续真实云模型/Android 对话链路的单样例验收入口见
+[AI_UNIFIED_LIVE.md](AI_UNIFIED_LIVE.md)。原隔离测试仍不是云模型验收证明。
+独立人工消融、P95/并发及正式服务器部署继续待验；完整比赛目标及 CPU 重排需求组
+保持未完成/部分实现，不能把普通视频样例当作无声 Excel/代码教学验收。

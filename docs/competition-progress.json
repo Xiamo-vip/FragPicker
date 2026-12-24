@@ -1,7 +1,7 @@
 {
   "schema": "fragpicker-competition-progress/v1",
-  "basisCommit": "31b6742ba3b73530cca397d6f93f9e9fa8b2b33c",
-  "auditedAt": "2026-12-24T11:49:52+08:00",
+  "basisCommit": "76eb15f2929b1c677d6051ee85fcd7fd0becb771",
+  "auditedAt": "2026-12-24T12:23:22+08:00",
   "fullGoalComplete": false,
   "scope": "用户完整12阶段升级计划、跨模块约束、综合验收及参赛交付；核心优先，零碎功能可延期但不能算完成",
   "stateLabels": {
@@ -45,12 +45,18 @@
       "sha256": "270fcdcc2cfafe2341aa79556450cd8bddb9fbfb74ee71cb0fdfcc6f4d051d99",
       "scope": "单视频/特定测试环境的历史验收记录；不是全量验收",
       "portable": false
+    },
+    "unified_chat": {
+      "path": ".fragpicker-runtime/ai-chat-live-76eb15f/live-proof/VERIFICATION.txt",
+      "sha256": "3416a65b1fef55395686a17de7be1310ddf7ba4cd12b4412a401edf49629626a",
+      "scope": "显式请求统一工具的单已有视频真实云模型/CPU/Android历史重放、OCR播放、旧JAR兼容；不是全量效果、无声教学或部署验收",
+      "portable": false
     }
   },
   "evidence": {
     "Server/scripts/CoreChain.py": {
       "kind": "file",
-      "sha256": "b3f95291bc34440ced1395b54916c3bfbd1c197118b0d2f674690d4d0ae8a12b"
+      "sha256": "7cca21f1f49475649ebd7667f358f54036cf1b931c7ad6aaef7eb18c4b8cf547"
     },
     "docs/CORE_CHAIN_ACCEPTANCE.md": {
       "kind": "file",
@@ -262,7 +268,7 @@
     },
     "Server/src/main/java/com/fragpicker/knowledge/tool/HistorySearchTool.java": {
       "kind": "file",
-      "sha256": "d85219d261b6be18d336ba60c00049aee943c34130e47845b2f665f7dbb5b2c2"
+      "sha256": "f443f5e2e83b9f21d1420f14df1c1d7e7422ab40480bcd6d00a89bc217d33d12"
     },
     "Server/src/main/java/com/fragpicker/chat/turn/ChatTurnEngine.java": {
       "kind": "file",
@@ -278,7 +284,7 @@
     },
     "Android/app/src/androidTest/java/com/fragpicker/android/VisualChatDeviceIntegrationTest.kt": {
       "kind": "file",
-      "sha256": "74dd25cb48c0b3953ed7613e5e693125bbea8b082154d2e00cdaf6ca5f88c06a"
+      "sha256": "43e44d022be930dc30de714f7fa9c2aa543c7587c219a5e459edaa3712e11d79"
     },
     "Server/src/main/java/com/fragpicker/review/DailyRecapService.java": {
       "kind": "file",
@@ -538,7 +544,7 @@
     },
     "Evaluation/test_progress_audit.py": {
       "kind": "file",
-      "sha256": "9bd2a1aa7429f288151bcd3cd098a360374dc9496eddc2d4950ceedcdfd58dc9"
+      "sha256": "a81cfb6c0293ea2ca7e03ab9b6c89fe6c14629e191b15dbe09047fdefe232380"
     },
     "Android/app/src/main/java/com/fragpicker/android/feature/search/SearchSourceFilters.kt": {
       "kind": "file",
@@ -650,7 +656,7 @@
     },
     "Server/scripts/tests/test_core_runtime.py": {
       "kind": "file",
-      "sha256": "c29eb1256990572e83a2d820394a698a685af4795d20f8fd419315bbb6221117"
+      "sha256": "3b4c85e0c7913a59683b501eb94fdb855d2e80d1baaa074a7e44352158762543"
     },
     "Android/app/src/androidTest/java/com/fragpicker/android/RerankLiveDeviceIntegrationTest.kt": {
       "kind": "file",
@@ -710,7 +716,7 @@
     },
     "Server/src/test/java/com/fragpicker/knowledge/tool/UnifiedKnowledgeToolTest.java": {
       "kind": "file",
-      "sha256": "014bfba0cd47957f83dfcc8746759aa2ddebfad2388fba0905c17c34a2011342"
+      "sha256": "1ed6e13d1b658ccfa9471abd2a47460c60e3d3629646e4cf80f3280f988b1211"
     },
     "Server/src/test/java/com/fragpicker/knowledge/tool/UnifiedKnowledgeToolIntegrationTest.java": {
       "kind": "file",
@@ -722,7 +728,15 @@
     },
     "docs/AI_UNIFIED_RETRIEVAL.md": {
       "kind": "file",
-      "sha256": "01aec3169eb8dcee8e5d54fefd4ee552cc76ba44a9980a568907e88d0d52b128"
+      "sha256": "e93125f376e84b46e80b89fb1dbc693e6b6a21a70af1ea29229bc3dd340598d6"
+    },
+    "Server/scripts/UnifiedChatLive.py": {
+      "kind": "file",
+      "sha256": "e64668a7d4c66eb2178ee6ab3df7bcdbcc321ffba9626d44a04e0f0c7eb912cd"
+    },
+    "docs/AI_UNIFIED_LIVE.md": {
+      "kind": "file",
+      "sha256": "9fe962b75ba828762202e151c2bad8b9f7fa938e793e79120a0994fdb412eb54"
     }
   },
   "requirements": [
@@ -992,7 +1006,7 @@
       "id": "00-09",
       "stage": "00",
       "title": "AI工具 findKnowledgeSegments",
-      "state": "C",
+      "state": "V",
       "priority": "P0",
       "checks": [
         "findKnowledgeSegments",
@@ -1012,11 +1026,18 @@
         "Server/src/test/java/com/fragpicker/knowledge/tool/HistorySearchToolTest.java",
         "Server/scripts/Test-Rerank.py",
         "docs/AI_UNIFIED_RETRIEVAL.md",
-        "docs/UNIFIED_RERANK.md"
+        "docs/UNIFIED_RERANK.md",
+        "Server/scripts/CoreChain.py",
+        "Server/scripts/tests/test_core_runtime.py",
+        "Server/scripts/UnifiedChatLive.py",
+        "docs/AI_UNIFIED_LIVE.md",
+        "Evaluation/test_progress_audit.py"
       ],
-      "notes": "findKnowledgeSegments默认接统一融合与CPU重排；显式HYBRID保留原基线。服务端绑定当前用户，最多五条原始依据，混合来源引用键消歧，保留时间与来源类型；回答前以新只读事务复核全部统一依据。隔离MySQL/真实CPU与受控聊天协议测试不代表新版本真实云模型/Android对话链路或独立检索质量验收。",
-      "acceptanceNeeded": "新版真实云模型与Android对话链路；多平台/教学资料及独立人工质量和性能验收。",
-      "proofRefs": []
+      "notes": "限定单已有视频已验证：显式请求新工具，真实云模型两轮/工具一次，CPU APPLIED5来源，持久化2张原序号OCR与3张图片别名；图片支持状态保持不足。修正测试误判后只重放历史，OCR3667ms定位、时钟推进和PixelCopy通过，无新增模型用量；旧JAR读新来源和RRF兼容。用户身份由服务端绑定，读工具不执行模型指定的数据变更。",
+      "acceptanceNeeded": "其他自然提问、无答案、多样本/平台/教学与独立效果/性能仍待验收；本条V仅限具名只读工具与单样例链路。",
+      "proofRefs": [
+        "unified_chat"
+      ]
     },
     {
       "id": "00-10",
@@ -2016,10 +2037,14 @@
         "Server/src/test/java/com/fragpicker/knowledge/tool/UnifiedKnowledgeToolTest.java",
         "Server/src/test/java/com/fragpicker/knowledge/tool/UnifiedKnowledgeToolIntegrationTest.java",
         "Server/src/test/java/com/fragpicker/knowledge/tool/HistorySearchToolTest.java",
-        "docs/AI_UNIFIED_RETRIEVAL.md"
+        "docs/AI_UNIFIED_RETRIEVAL.md",
+        "Server/scripts/UnifiedChatLive.py",
+        "Android/app/src/androidTest/java/com/fragpicker/android/VisualChatDeviceIntegrationTest.kt",
+        "docs/AI_UNIFIED_LIVE.md",
+        "Evaluation/test_progress_audit.py"
       ],
-      "notes": "固定摘要INT8 CPU重排已接Java片段/统一融合及Android两个独立入口。现有单视频真实综合链路已通过：原RRF含HYBRID与IMAGES，新模式APPLIED16，前三点为HYBRID；MainActivity点击13260ms，首次13260、推进14012、PixelCopy16972ms。旧JAR回迁RRF逐项相同，指定资料/付费计数与12条CLIP向量摘要一致；正常HTTPS APK恢复，所有测试服务停机。该库有12个有效OCR帧、0笔记；不等于四类资料/教学样例、多样本质量或正式HTTPS部署通过。 本轮AI工具默认接入统一融合重排，保留HYBRID，实际CPU/MySQL核对原文时间、四来源标签、当前用户及生成期间来源删除；聊天模型/BGE/CLIP为明确标识的测试替身。",
-      "acceptanceNeeded": "新版真实云模型/Android对话链路；多样本/多平台/无声教学及真实异常链路；独立人工数据集开关消融、资源/并发/P95及正式部署。",
+      "notes": "固定摘要INT8 CPU重排已接Java片段/统一融合及Android两个独立入口。现有单视频真实综合链路已通过：原RRF含HYBRID与IMAGES，新模式APPLIED16，前三点为HYBRID；MainActivity点击13260ms，首次13260、推进14012、PixelCopy16972ms。旧JAR回迁RRF逐项相同，指定资料/付费计数与12条CLIP向量摘要一致；正常HTTPS APK恢复，所有测试服务停机。该库有12个有效OCR帧、0笔记；不等于四类资料/教学样例、多样本质量或正式HTTPS部署通过。 本轮AI工具默认接入统一融合重排，保留HYBRID，实际CPU/MySQL核对原文时间、四来源标签、当前用户及生成期间来源删除；聊天模型/BGE/CLIP为明确标识的测试替身。 后续真实云模型已显式调用统一工具（APPLIED，5来源）；一条云对话持久化并在关闭云模型后由Android历史重放，OCR3667ms定位/解码通过，旧JAR快照兼容。",
+      "acceptanceNeeded": "自然提问/无答案、多样本/多平台/无声教学及异常链路；独立人工数据集消融、资源/并发/P95及正式部署。",
       "proofRefs": []
     },
     {

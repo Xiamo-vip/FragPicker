@@ -128,4 +128,13 @@ class UnifiedKnowledgeToolTest {
         var row=query().path("items").get(0);assertThat(row.path("snippet").asText()).isEqualTo("😀".repeat(480));
         assertThat(row.path("snippetTruncated").asBoolean()).isTrue();assertThat(tool.cards().getFirst().match().text()).isEqualTo(full);
     }
+    @Test void operationalTraceContainsOnlyFixedRetrievalMetadata() throws Exception {
+        var logger=(ch.qos.logback.classic.Logger)org.slf4j.LoggerFactory.getLogger(HistorySearchTool.class);
+        var capture=new ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent>();
+        capture.start();logger.addAppender(capture);
+        try {query();assertThat(capture.list).hasSize(1);
+            assertThat(capture.list.getFirst().getFormattedMessage()).isEqualTo("knowledge_tool_read mode=UNIFIED_RERANK ranking=APPLIED policy=TEXT_SLOTS_VISUAL_ANCHORED sources=1 partial=false");
+            assertThat(capture.list.getFirst().getFormattedMessage()).doesNotContain("关闭资源原文","资源标题","作者","42","userId");
+        }finally{logger.detachAppender(capture);capture.stop();}
+    }
 }

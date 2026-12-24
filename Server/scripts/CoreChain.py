@@ -231,8 +231,17 @@ def initialize(r, args):
     return s
 
 
+def existing_chat_admission(args):
+    allowed = getattr(args, 'allow_existing_chat', False)
+    if allowed:
+        require(getattr(args, 'read_only', False) and args.confirm_billable and bool(getattr(args, 'rerank_dir', None)),
+                'EXISTING_CHAT_REQUIRES_READ_ONLY_BILLABLE_AND_RERANK')
+    return allowed
+
+
 def serve(r, args):
     require(os.name == 'nt', 'WINDOWS_CORE_RUNNER_REQUIRED')
+    existing_chat = existing_chat_admission(args)
     s = load(r) if (r / 'state-private.json').exists() else initialize(r, args)
     require(args.confirm_billable, 'EXPLICIT_CLOUD_ADMISSION_REQUIRED')
     require(not args.video_url or args.video_url == s['sourceUrl'], 'RESUME_SOURCE_CHANGED')
@@ -300,6 +309,9 @@ def serve(r, args):
                   'VISUAL_EMBEDDING_WORKER_ENABLED','DISCOVERY_WORKER_ENABLED','OFFLINE_WORKER_ENABLED',
                   'EXPORT_WORKER_ENABLED','REPORT_WORKER_ENABLED']:
             appenv[k] = 'false'
+    if existing_chat:
+        # An explicit exception for one manually initiated chat acceptance; workers above remain off.
+        appenv.update(AI_CHAT_ENABLED='true', CHAT_MAX_CONCURRENT='1', AI_CHAT_MAX_OUTPUT_TOKENS='1024')
     appenv.update({'VISUAL_FRAME_LIMIT': '12', 'TRANSCRIPTION_QUERY_DELAY': '15s'})
     if not alive(s['processes'].get('media')):
         python = ROOT / '.tools/media-env/Scripts/python.exe'
@@ -428,6 +440,7 @@ def main():
     p.add_argument('--clip-dir', help='Explicit verified local Chinese CLIP directory; CPU preflight, no download')
     p.add_argument('--rerank-dir', help='Explicit pinned local CPU reranker; no model download')
     p.add_argument('--read-only', action='store_true', help='Existing corpus only; disable cloud AI, parser and ingestion/enrichment workers')
+    p.add_argument('--allow-existing-chat', action='store_true', help='Explicit paid-chat exception with --read-only, --confirm-billable and --rerank-dir; does not enable ingestion')
     p.add_argument('--runtime-jar', help='Explicit tested JAR for a stopped-fixture pin transition')
     p.add_argument('--expected-current-sha')
     p.add_argument('--expected-sha')

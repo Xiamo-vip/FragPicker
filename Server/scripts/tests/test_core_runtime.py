@@ -17,6 +17,36 @@ import CoreRuntime as rt
 
 
 class CoreRuntimeTest(unittest.TestCase):
+    def test_existing_chat_requires_all_explicit_admission_flags(self):
+        for readonly,billable,rerank in [(False,True,'model'),(True,False,'model'),(True,True,None)]:
+            with self.assertRaisesRegex(c.GateError,'EXISTING_CHAT_REQUIRES'):
+                c.existing_chat_admission(SimpleNamespace(allow_existing_chat=True,read_only=readonly,confirm_billable=billable,rerank_dir=rerank))
+        self.assertTrue(c.existing_chat_admission(SimpleNamespace(allow_existing_chat=True,read_only=True,confirm_billable=True,rerank_dir='model')))
+        self.assertFalse(c.existing_chat_admission(SimpleNamespace()))
+    def test_unified_chat_trace_requires_real_applied_policy_not_selected_mode(self):
+        import UnifiedChatLive as chat
+        valid='knowledge_tool_read mode=UNIFIED_RERANK ranking=APPLIED policy=TEXT_SLOTS_VISUAL_ANCHORED sources=3 partial=false'
+        self.assertEqual(3,chat.validate_trace(valid)[0]['sources'])
+        for invalid in ['',valid.replace('APPLIED','FALLBACK'),valid.replace('sources=3','sources=0'),valid.replace('VISUAL_ANCHORED','OTHER')]:
+            with self.assertRaises(c.GateError):chat.validate_trace(invalid)
+
+    def test_unified_chat_counters_require_exact_paid_rounds_and_unchanged_corpus(self):
+        import UnifiedChatLive as chat
+        before=chat.counters(b'FRAGMENTS\t1\nCHAT_TURNS\t1\nUSAGE\t3\n')
+        after=chat.counters(b'FRAGMENTS\t1\nCHAT_TURNS\t2\nUSAGE\t5\n')
+        chat.validate_delta(before,after,1,2);chat.validate_delta(after,after,0,0)
+        for bad in [dict(after,FRAGMENTS=['2']),dict(after,USAGE=['6'])]:
+            with self.assertRaises(c.GateError):chat.validate_delta(before,bad,1,2)
+        with self.assertRaises(c.GateError):chat.counters(b'USAGE\t1\nUSAGE\t2\n')
+
+    def test_unified_chat_playback_requires_timed_real_surface_and_alias_type(self):
+        import UnifiedChatLive as chat
+        proof={'video':42,'status':'VERIFIED_VISIBLE_FRAME','targetMs':1000,'initialMs':1000,'advancedMs':1800,
+               'framePositionMs':1900,'visiblePixelRatio':.5,'sourceKind':'IMAGE_SIMILARITY','citationKey':2000000000}
+        chat.validate_playback(proof,42)
+        chat.validate_playback(dict(proof,sourceKind='OCR',citationKey=0),42)  # Indexed OCR can be HYBRID/native.
+        for bad in [dict(proof,citationKey=1000),dict(proof,framePositionMs=9000),dict(proof,visiblePixelRatio=0),dict(proof,advancedMs=True)]:
+            with self.assertRaises(c.GateError):chat.validate_playback(bad,42)
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(dir=c.ROOT / '.fragpicker-runtime', prefix='runtime-unit-')
         self.r = Path(self.temp.name)
@@ -152,6 +182,27 @@ class CoreRuntimeTest(unittest.TestCase):
                     'EXPORT_WORKER_ENABLED','REPORT_WORKER_ENABLED']:
             self.assertEqual('false', captured[key], key)
         self.assertEqual('true', captured['OSS_ENABLED'])
+
+    def test_explicit_chat_exception_does_not_enable_background_paid_work(self):
+        self.s['mysqlBin']='C:/fixture/mysql';c.save(self.r/'state-private.json',self.s)
+        model=self.r/'model';model.mkdir();captured={}
+        def spawn(folder,name,command,env,marker,cwd=None):
+            if name=='media':captured.update(env);raise RuntimeError('stop-at-media')
+            return {'pid':1}
+        args=SimpleNamespace(confirm_billable=True,video_url=None,read_only=True,allow_existing_chat=True,clip_dir=None,rerank_dir=str(model))
+        with patch.object(rt,'stopped'),patch.object(c,'configure_local_clip',return_value=None), \
+             patch.object(c.dns,'configuration',return_value={'DB_PASSWORD':'fixture','MEDIA_WORKER_TOKEN':'fixture'}), \
+             patch.object(c,'alive',return_value=False),patch.object(c,'spawn',side_effect=spawn), \
+             patch.object(c.subprocess,'run',return_value=SimpleNamespace(returncode=0,stdout=b'LOCAL_RERANK_READY')), \
+             patch.object(c.socket,'socket') as sock:
+            sock.return_value.__enter__.return_value.connect_ex.return_value=0
+            with self.assertRaisesRegex(RuntimeError,'stop-at-media'):c.serve(self.r,args)
+        self.assertEqual('true',captured['AI_CHAT_ENABLED']);self.assertEqual('1',captured['CHAT_MAX_CONCURRENT'])
+        self.assertEqual('1024',captured['AI_CHAT_MAX_OUTPUT_TOKENS']);self.assertEqual('true',captured['SEARCH_RERANK_ENABLED'])
+        for key in ['PARSEVIDEO_ENABLED','TINGWU_ENABLED','INGESTION_WORKER_ENABLED','MEDIA_WORKER_ENABLED',
+                    'TRANSCRIPTION_WORKER_ENABLED','KNOWLEDGE_ENRICHMENT_ENABLED','KNOWLEDGE_INDEX_ENABLED',
+                    'VISUAL_WORKER_ENABLED','REPORT_WORKER_ENABLED','EXPORT_WORKER_ENABLED','OFFLINE_WORKER_ENABLED']:
+            self.assertEqual('false',captured[key],key)
 
 
 if __name__ == '__main__': unittest.main()

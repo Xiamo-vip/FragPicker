@@ -19,7 +19,16 @@ import java.util.UUID
 /** One explicitly paid real question, then read-only replay of its persisted result. Never submits a video. */
 class VisualChatDeviceIntegrationTest {
     @get:Rule val ui=createAndroidComposeRule<MainActivity>()
-    @After fun cleanup()=cleanupRealSession()
+    @After fun cleanup() {
+        val args=InstrumentationRegistry.getArguments()
+        if(args.getString("realBackend")!="true" || args.getString("class")!=javaClass.name)return
+        val app=InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as FragPickerApplication
+        runBlocking {
+            val user=app.authRepository.restore()
+            val floor=args.getString("coreOwnerFloor")?.toLongOrNull()
+            if(user!=null && floor!=null && user.id>=floor && user.username==args.getString("coreUsername") && user.serverInstanceId==args.getString("coreInstance"))app.authRepository.logout()
+        }
+    }
     fun wait(tag:String){ui.waitUntil(60000){ui.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()}}
     @Test fun realVisualChatPersistsCandidateAndReplaysActualPrivateOssFrame() {
         val args=InstrumentationRegistry.getArguments()
@@ -28,6 +37,8 @@ class VisualChatDeviceIntegrationTest {
         require(BuildConfig.API_BASE_URL.trimEnd('/')=="http://10.0.2.2:$port")
         val run=requireNotNull(args.getString("visualRun"));require(UUID.fromString(run).toString()==run)
         val mode=requireNotNull(args.getString("visualPhase"));require(mode in setOf("CREATE","REPLAY"))
+        val unified=args.getString("unifiedKnowledge")=="true"
+        val prefix=if(unified)"unified-chat" else "visual-chat"
         val video=requireNotNull(args.getString("coreFragment")).toLong();val username=requireNotNull(args.getString("coreUsername"))
         ui.waitUntil(60000){ui.onAllNodesWithTag("nav_HOME").fetchSemanticsNodes().isNotEmpty() || ui.onAllNodes(hasTestTag("login_username") and isEnabled()).fetchSemanticsNodes().isNotEmpty()}
         if(ui.onAllNodesWithTag("nav_HOME").fetchSemanticsNodes().isEmpty()){
@@ -39,8 +50,8 @@ class VisualChatDeviceIntegrationTest {
         val api=JsonApi(app.authRepository,user.id);fun get(path:String)=runBlocking{api.request("GET",path)}
         val content=get("/api/v1/fragments/$video/content");assertEquals("READY",content.getString("status"))
         val duration=content.getJSONObject("knowledge").getLong("durationMs")
-        val question="请找我收藏视频里一名戴白色发带的长发女性和一名黑色上衣男性上下分屏的画面，仅根据画面检索结果给出候选时间点，不要用语音转写猜测。"
-        val file=File(app.filesDir,"visual-chat-$run.json")
+        val question=if(unified)"请调用 findKnowledgeSegments，retrievalMode 使用 UNIFIED_RERANK，查找我收藏视频中的面部练习相关片段。只列出工具返回的候选播放时间与citation，区分语音依据和相似画面候选，不复述语音或歌词，不评价健康效果。" else "请找我收藏视频里一名戴白色发带的长发女性和一名黑色上衣男性上下分屏的画面，仅根据画面检索结果给出候选时间点，不要用语音转写猜测。"
+        val file=File(app.filesDir,"$prefix-$run.json")
         var receipt:JSONObject
         ui.onNodeWithTag("nav_CHAT").performClick();wait("chat_send")
         if(mode=="CREATE") {
@@ -72,11 +83,23 @@ class VisualChatDeviceIntegrationTest {
         val turn=requireNotNull(saved);receipt.put("sessionId",selectedSession).put("turnId",turn.getLong("turnId"));file.writeText(receipt.toString(),Charsets.UTF_8)
         assertEquals("COMPLETED",turn.getString("state"));assertTrue(turn.getInt("toolCalls") in 1..3);assertTrue(turn.getInt("modelRounds") in 2..4)
         val cards=turn.getJSONArray("cards");assertTrue(cards.length()>0)
-        val chosen=(0 until cards.length()).map{cards.getJSONObject(it)}.first{it.getLong("fragmentId")==video && it.getJSONObject("match").getString("sourceKind")=="IMAGE_SIMILARITY"}
-        val expected=chosen.getJSONObject("match").getLong("startMs");assertTrue(expected in 5000..duration-15000);assertTrue(chosen.getJSONObject("match").isNull("endMs"))
-        assertTrue(turn.getString("answer").contains("[资料$video#${chosen.getJSONObject("match").getInt("chunkOrdinal")}]"))
+        val candidates=(0 until cards.length()).map{cards.getJSONObject(it)}.filter{it.getLong("fragmentId")==video}
+        val chosen=if(unified)candidates.first{it.getJSONObject("match").getString("sourceKind") in setOf("TRANSCRIPT","IMAGE_SIMILARITY","OCR")} else candidates.first{it.getJSONObject("match").getString("sourceKind")=="IMAGE_SIMILARITY"}
+        val sourceKind=chosen.getJSONObject("match").getString("sourceKind")
+        val indirect=sourceKind=="IMAGE_SIMILARITY"
+        // HYBRID can itself contain indexed OCR with a legitimate native chunk ordinal.
+        // Only image similarity is unambiguously in the non-native citation namespace here.
+        if(unified && indirect)assertTrue(chosen.getJSONObject("match").getInt("chunkOrdinal") in 1999999980..2000000000)
+        val expected=chosen.getJSONObject("match").getLong("startMs");assertTrue(expected in (if(unified)0L else 5000L)..duration-15000)
+        if(indirect)assertTrue(chosen.getJSONObject("match").isNull("endMs"))
+        val selectedMarker="[资料$video#${chosen.getJSONObject("match").getInt("chunkOrdinal")}]"
+        assertTrue(turn.getString("answer").contains(selectedMarker))
         val checks=turn.getJSONObject("evidenceReview").getJSONArray("checks")
-        for(i in 0 until checks.length())assertNotEquals("SUPPORTED",checks.getJSONObject(i).getString("status"))
+        if(!unified)for(i in 0 until checks.length())assertNotEquals("SUPPORTED",checks.getJSONObject(i).getString("status"))
+        else if(indirect) {
+            val related=(0 until checks.length()).map{checks.getJSONObject(it)}.filter{it.optString("marker")==selectedMarker}
+            assertTrue(related.isNotEmpty());related.forEach{assertNotEquals("SUPPORTED",it.getString("status"))}
+        }
         if(mode=="REPLAY") {
             if(ui.onAllNodesWithTag("chat_confirm").fetchSemanticsNodes().isNotEmpty())ui.onNodeWithTag("chat_confirm").performClick()
             ui.waitUntil(60000){ui.onAllNodes(hasTestTag("chat_send") and isEnabled()).fetchSemanticsNodes().isNotEmpty()}
@@ -85,16 +108,18 @@ class VisualChatDeviceIntegrationTest {
         ui.waitUntil(60000){ui.onAllNodes(hasTestTag("chat_send") and isEnabled()).fetchSemanticsNodes().isNotEmpty()}
         val button=hasTestTag("play_match_$video") and hasText("播放片段 · ${com.fragpicker.android.core.network.timestamp(expected)}",substring=true)
         ui.onNodeWithTag("chat_messages").performScrollToNode(button)
-        ui.onAllNodesWithTag("fragment_visual_$video",useUnmergedTree=true).onFirst().assertTextContains("相似画面候选",substring=true)
+        if(indirect)ui.onAllNodesWithTag("fragment_visual_$video",useUnmergedTree=true).onFirst().assertTextContains("相似画面候选",substring=true)
         val instrumentation=InstrumentationRegistry.getInstrumentation()
         fun screenshot(name:String){val bitmap=requireNotNull(instrumentation.uiAutomation.takeScreenshot());File(app.filesDir,name).outputStream().use{bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it)};bitmap.recycle()}
-        val frameTag="evidence_frame_$expected"
-        ui.waitUntil(60000){ui.onAllNodesWithTag(frameTag,useUnmergedTree=true).fetchSemanticsNodes().isNotEmpty()}
-        ui.onAllNodesWithTag(frameTag,useUnmergedTree=true).onFirst().performScrollTo().assertIsDisplayed()
+        if(indirect || sourceKind=="OCR") {
+            val frameTag="evidence_frame_$expected"
+            ui.waitUntil(60000){ui.onAllNodesWithTag(frameTag,useUnmergedTree=true).fetchSemanticsNodes().isNotEmpty()}
+            ui.onAllNodesWithTag(frameTag,useUnmergedTree=true).onFirst().performScrollTo().assertIsDisplayed()
+        }
         ui.waitUntil(10000) {
             if(instrumentation.uiAutomation.rootInActiveWindow?.packageName?.toString()!=app.packageName)false
             else {
-                screenshot("visual-chat-candidates.png")
+                screenshot("$prefix-candidates.png")
                 instrumentation.uiAutomation.rootInActiveWindow?.packageName?.toString()==app.packageName
             }
         }
@@ -140,17 +165,17 @@ class VisualChatDeviceIntegrationTest {
                 val accepted=bitmap!=null && foreground() && position!=null && position.third && position.second.toLong() in expected..expected+5000
                 if(accepted){
                     renderedRatio=ratio;framePosition=position!!.second
-                    File(app.filesDir,"visual-chat-playback.png").outputStream().use{bitmap!!.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it)}
-                    File(app.filesDir,"visual-chat-surface.png").outputStream().use{frame.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it)}
+                    File(app.filesDir,"$prefix-playback.png").outputStream().use{bitmap!!.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it)}
+                    File(app.filesDir,"$prefix-surface.png").outputStream().use{frame.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it)}
                 }
                 bitmap?.recycle();frame.recycle();accepted
             }
         }
         assertTrue(renderedRatio in 0.03..0.90);assertTrue(framePosition.toLong() in expected..expected+5000)
         ui.onNodeWithTag("video_error").assertDoesNotExist();ui.onNodeWithTag("video_seek_preroll").assertDoesNotExist();ui.onNodeWithTag("video_toggle").performClick()
-        receipt.put("targetMs",expected).put("initialMs",first.second).put("advancedMs",last.second).put("framePositionMs",framePosition).put("visiblePixelRatio",renderedRatio).put("status","VERIFIED_VISIBLE_FRAME");file.writeText(receipt.toString(),Charsets.UTF_8)
-        File(app.filesDir,"visual-chat-result.json").writeText(turn.toString(),Charsets.UTF_8)
-        val marker="REAL_VISUAL_CHAT_PLAYBACK_OK mode=$mode toolCalls=${turn.getInt("toolCalls")} rounds=${turn.getInt("modelRounds")} cards=${cards.length()} target=$expected initial=${first.second} advanced=${last.second} rendered=true framePosition=$framePosition visibleRatio=$renderedRatio"
+        receipt.put("targetMs",expected).put("sourceKind",sourceKind).put("citationKey",chosen.getJSONObject("match").getInt("chunkOrdinal")).put("initialMs",first.second).put("advancedMs",last.second).put("framePositionMs",framePosition).put("visiblePixelRatio",renderedRatio).put("status","VERIFIED_VISIBLE_FRAME");file.writeText(receipt.toString(),Charsets.UTF_8)
+        File(app.filesDir,"$prefix-result.json").writeText(turn.toString(),Charsets.UTF_8)
+        val marker="${if(unified)"REAL_UNIFIED_CHAT_PLAYBACK_OK" else "REAL_VISUAL_CHAT_PLAYBACK_OK"} mode=$mode toolCalls=${turn.getInt("toolCalls")} rounds=${turn.getInt("modelRounds")} cards=${cards.length()} target=$expected initial=${first.second} advanced=${last.second} rendered=true framePosition=$framePosition visibleRatio=$renderedRatio"
         println(marker);instrumentation.sendStatus(0,android.os.Bundle().apply{putString("visualChatEvidence",marker)})
     }
 }

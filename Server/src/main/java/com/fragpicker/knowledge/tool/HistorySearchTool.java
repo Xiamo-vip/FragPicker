@@ -12,6 +12,7 @@ import java.util.*;
 
 /** Read-only tool; the model cannot select a user, table, SQL, URL, or media object. */
 public class HistorySearchTool {
+    private static final org.slf4j.Logger LOG=org.slf4j.LoggerFactory.getLogger(HistorySearchTool.class);
     public static final String VISUAL_NAME = "searchVisualEvidence";
     private final ImageSearchService images;
     public static final String REPORT_NAME="getPeriodicReport";
@@ -238,6 +239,9 @@ public class HistorySearchTool {
             if(result.getBytes(java.nio.charset.StandardCharsets.UTF_8).length>16384)return error("TOOL_RESULT_TOO_LARGE");
             if(reading.proof()==null)return error("TOOL_UNAVAILABLE");
             citations.putAll(pending);knowledgeKeys.clear();knowledgeKeys.putAll(keys);knowledgeProofs.add(reading.proof());
+            // Operational metadata only: never log queries, source text, IDs, tokens or provider reasoning.
+            LOG.info("knowledge_tool_read mode=UNIFIED_RERANK ranking={} policy={} sources={} partial={}",
+                    reading.ranking().state(),reading.policy(),sources.size(),!reading.unavailable().isEmpty());
             return result;
         }catch(ApiException known){return error(known.code());}
         catch(IllegalArgumentException | java.time.DateTimeException invalid){return error("INVALID_TOOL_ARGUMENTS");}
