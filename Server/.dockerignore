@@ -1,0 +1,12 @@
+**
+!pom.xml
+!src/
+!src/**
+# Test fixtures and historical build products are not runtime resources.
+src/test
+**/.env*
+**/*.pem
+**/*.jks
+**/*.keystore
+**/application-local.yml
+**/application-local.yaml

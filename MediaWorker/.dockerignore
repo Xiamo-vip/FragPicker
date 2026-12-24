@@ -1,0 +1,10 @@
+**
+!requirements.txt
+!requirements-ocr.txt
+!requirements-semantic.txt
+!main.py
+!frames.py
+!ocr.py
+!semantic.py
+!rerank.py
+!caption.py

@@ -1,7 +1,7 @@
 {
   "schema": "fragpicker-competition-progress/v1",
-  "basisCommit": "716a6b8c8ee62612daf0fbfe65f2d83947194ec0",
-  "auditedAt": "2026-12-24T13:04:16+08:00",
+  "basisCommit": "c202840e574803739121e44750fdcda488a44a04",
+  "auditedAt": "2026-12-24T13:24:47+08:00",
   "fullGoalComplete": false,
   "scope": "用户完整12阶段升级计划、跨模块约束、综合验收及参赛交付；核心优先，零碎功能可延期但不能算完成",
   "stateLabels": {
@@ -550,7 +550,7 @@
     },
     "Evaluation/test_progress_audit.py": {
       "kind": "file",
-      "sha256": "24b7c82f2f976a79fd0f859b371ca63a79527daab0d77157cbcccb1360a17b36"
+      "sha256": "c450b5f49be5361581cf66edbced9f4f7e5121375e08b4b16509908d2648b26e"
     },
     "Android/app/src/main/java/com/fragpicker/android/feature/search/SearchSourceFilters.kt": {
       "kind": "file",
@@ -759,6 +759,58 @@
     "Server/src/test/java/com/fragpicker/sync/SyncIdentityIntegrationTest.java": {
       "kind": "file",
       "sha256": "71f2d0a7d354191fa9f6ab8542abecca37ef67beb4025b047374913c662fe72a"
+    },
+    "Deploy/compose.yaml": {
+      "kind": "file",
+      "sha256": "0c83f39d3feea5fbb67cdab71907ddf817f5ffb7715febb545544b7de34590ff"
+    },
+    "Deploy/compose.fresh.yaml": {
+      "kind": "file",
+      "sha256": "f4e3b38ec629bdfb41fcc2e1bed7c73d7cc8e1c53f482b13fad6ef9cbf60a630"
+    },
+    "Deploy/.env.example": {
+      "kind": "file",
+      "sha256": "0bfa65dd7550ba343aee2d06e333a6e5e3a6131f9e8863693a7fef043e74c08c"
+    },
+    "Deploy/application.env.example": {
+      "kind": "file",
+      "sha256": "b98df39c4c8f18068358d69231763c8a59cf985965e2568c2bf2fc67116ee048"
+    },
+    "Deploy/New-Deployment.ps1": {
+      "kind": "file",
+      "sha256": "ce89eaa02f8f655734c07a3cc5dbaeeab99a3c1d0034766aac0a99667a84a2a7"
+    },
+    "Deploy/Deployment.ps1": {
+      "kind": "file",
+      "sha256": "0c26851ddb0e76d1253a23539200812e5cb02e691b1ffc065ab97ba72d03930b"
+    },
+    "Deploy/test_deployment.py": {
+      "kind": "file",
+      "sha256": "ded59119fc61f836ede615f056afe4b047eb44cc860ac538f3bbdce5b6509d74"
+    },
+    "Deploy/README.md": {
+      "kind": "file",
+      "sha256": "21e991a68c8990df458c702cfd63ef0e70314bb00ae66a55342af60bcbff7673"
+    },
+    "Server/Dockerfile": {
+      "kind": "file",
+      "sha256": "2bd9dfbd8ad6cf4c1508d744a58ec3ae8b6abdc897b0d694dd1ef43c3765704d"
+    },
+    "Server/.dockerignore": {
+      "kind": "file",
+      "sha256": "d21caab1a74b5ddd3e7ef4152e90540a63b6883ab8c8b69ee30edcbbea6287f1"
+    },
+    "MediaWorker/Dockerfile": {
+      "kind": "file",
+      "sha256": "51cbd2ea5ae0d8adcdc9c63a60266e400145909e6611fba7aa93570adfd293f9"
+    },
+    "MediaWorker/.dockerignore": {
+      "kind": "file",
+      "sha256": "031d91507c47b3e54a50603e3c92933c1c6820da0027f31b4f181f827c96e411"
+    },
+    "Deploy/.gitignore": {
+      "kind": "file",
+      "sha256": "61a8b3cbb7025b47059ae61f01c73641a292089590b616d63fa97b268ee61ea9"
     }
   },
   "requirements": [
@@ -1386,7 +1438,7 @@
       "id": "01-04",
       "stage": "01",
       "title": "Docker Compose整体部署",
-      "state": "M",
+      "state": "P",
       "priority": "P1",
       "checks": [
         "Java",
@@ -1396,13 +1448,22 @@
         "普通CPU一键启动"
       ],
       "evidence": [
-        "Server/pom.xml",
-        "Server/src/main/resources/application.yml",
-        "Server/src/main/resources/db/migration",
-        "Server/scripts/Start-Server.ps1"
+        "Deploy/compose.yaml",
+        "Deploy/compose.fresh.yaml",
+        "Deploy/.env.example",
+        "Deploy/application.env.example",
+        "Deploy/New-Deployment.ps1",
+        "Deploy/Deployment.ps1",
+        "Deploy/test_deployment.py",
+        "Deploy/README.md",
+        "Server/Dockerfile",
+        "Server/.dockerignore",
+        "MediaWorker/Dockerfile",
+        "MediaWorker/.dockerignore",
+        "Deploy/.gitignore"
       ],
-      "notes": "未找到本项目整体Compose/Dockerfile；README中的解析服务Docker不能代替整体部署。",
-      "acceptanceNeeded": "新增部署文件，在干净CPU环境实际启动。",
+      "notes": "已新增 Java21/MySQL/CPU媒体 Dockerfile、分离的新库/已有库 Compose、配置模板与 Windows 启停入口。官方 Compose 2.39.4 实际解析和13项假凭据测试通过；本机未发现 Docker 引擎，未构建/启动容器，不代表部署完成。",
+      "acceptanceNeeded": "干净 CPU 主机实际构建/启动、Linux依赖与本地模型推理、重启持久化、历史库副本升级、整链使用与备份恢复演练。",
       "proofRefs": []
     },
     {
@@ -1424,9 +1485,12 @@
         "Server/scripts/Start-Server.ps1",
         "Server/scripts/CoreChain.py",
         "docs/CORE_CHAIN_ACCEPTANCE.md",
-        "Android/app/src/androidTest/java/com/fragpicker/android/CoreCloudDeviceIntegrationTest.kt"
+        "Android/app/src/androidTest/java/com/fragpicker/android/CoreCloudDeviceIntegrationTest.kt",
+        "Deploy/New-Deployment.ps1",
+        "Deploy/Deployment.ps1",
+        "Deploy/README.md"
       ],
-      "notes": "有Start-Server及专用隔离验收启动器；普通生产完整启动/停止需要整体验收。",
+      "notes": "保留原 Start-Server 与隔离验收脚本；新增 Windows Compose 初始化/配置/启停入口。已验证真实 PowerShell 与 Compose config、防覆盖、防误连；尚无 Docker 引擎实际启动/停止验收。",
       "acceptanceNeeded": "干净Windows按文档启动全栈。",
       "proofRefs": []
     },
