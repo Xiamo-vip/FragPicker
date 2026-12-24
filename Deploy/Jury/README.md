@@ -4,11 +4,22 @@
 
 准备一台未登录的 Android 8.0 或更高版本设备，装好 APK，断开网络。已有账号请换设备演示，退出登录会清理该账号的离线资料。
 
-**大屏演示：**完整解压参赛包，在 Windows 电脑双击 `Deploy\Jury\Start.cmd`。需 Python 3.11+、JDK 21（JAVA_HOME）、MySQL 8（bin 目录在 PATH）。首次启动会在临时目录初始化新数据库、执行迁移并运行本地模型，请提前预热。浏览器打开后，点右侧 **00:16**，再点星图的「金额」，点第一条结果。切勿直接双击 index.html，它需要实际服务。演示后回到启动终端按回车正常关闭并清理临时库。单次展示应在两小时内完成。没有这些依赖就直接用手机 APK。
+## 电脑怎么打开？
+
+准备 Windows、Python 3.11+、JDK 21 和 MySQL 8。设置 `JAVA_HOME`，确保能在终端找到 `mysqld`、`mysql` 和 `mysqladmin`。
+
+| 你手里的文件 | 打开方法 |
+| --- | --- |
+| 从 GitHub 下载的源码 | 按[电脑演示](../../README.md#电脑演示)先构建 JAR，再运行 `python Deploy/Jury/launch.py --jar Server/target/fragpicker-server-0.1.0-SNAPSHOT.jar` |
+| 已打包的参赛资料，`Deploy/Jury` 里有 `server.jar` 和 `float.mp4` | 完整解压后双击 `Deploy\Jury\Start.cmd` |
+
+浏览器打开后，点右侧 **00:16**，再点星图的 **金额**，点第一条结果。若浏览器没有自动打开，复制终端中 `OPEN` 后面的完整地址。单独双击 `index.html` 不会启动检索服务。
+
+演示过程中请保留终端窗口。单次展示应在两小时内完成，结束时在终端按回车，等到 `STOPPED cleanly` 再关闭。临时数据库随之清除。
 
 启动器不会读取 Server/.env。它只连接本次新建的回环服务，自动随机创建演示账号，用注册、登录、拾取接口创建一条本地记录。素材和四段原文是预置内容，非现场平台解析。脚本写入课程标注而不是预制向量或排名：正式 Java 索引任务计算向量、投影概念共现关系；每次查询调用 `/api/v1/search/segments?mode=HYBRID`，根据返回的原文序号从扩展上下文定位 8 秒锚点。概念的画布位置固定，节点和边来自 API。未使用 OSS，视频由本地服务按字节范围读取。
 
-复验：在包内运行 `Deploy\Jury\Start.cmd --check`，检查三个首位命中、图数据和媒体范围请求；在源码仓库可运行 `python Deploy/Jury/launch.py --jar Server/target/fragpicker-server-0.1.0-SNAPSHOT.jar --check`（先重新构建含 V60 的服务端）。这不是独立检索评测。
+复验：在包内运行 `Deploy\Jury\Start.cmd --check`，检查三个首位命中、图数据和媒体范围请求；在源码仓库可运行 `python Deploy/Jury/launch.py --jar Server/target/fragpicker-server-0.1.0-SNAPSHOT.jar --check`（先按上面的源码步骤构建后端）。这不是独立检索评测。
 
 ## 三分钟操作脚本
 
@@ -24,6 +35,6 @@
 
 **手机断网也能用 AI 吗？** 这条路径用 Room FTS 检索四段手工标注的原文，Android 原生播放器解码随包视频。没有在线转写或生成回答。四颗星只记录本机每题最近一次对错，不代表掌握度。见 [微课说明](../../docs/ANDROID_STARTER_LESSON.md)。
 
-**语义检索在哪里看？** 单独打开电脑上的 `127.0.0.1` 入口，用原创 Python 课核对混合检索命中的原文、时间和知识星图。桌面验证使用本机 MySQL、Java 21 和本地 BGE 模型，以现场返回为准。手机不连接这个入口；现有 HTTPS 地址返回停站 HTML，并非可用的 API 响应。
+**语义检索在哪里看？** 单独打开电脑上的 `127.0.0.1` 入口，用原创 Python 课核对混合检索命中的原文、时间和知识星图。桌面验证使用本机 MySQL、Java 21 和本地 BGE 模型，以现场返回为准。手机不连接这个入口；要使用自己的视频，请[单独部署在线后端](../../docs/QUICK_START.md)。
 
 **真实视频跑过吗？** [历史验收记录](../../docs/CORE_CHAIN_ACCEPTANCE.md)中，同一条视频有 24 条转写、12 张关键帧。定位到 208.28 秒后，播放器时钟从 208.290 秒走到 209.007 秒。这是单条视频的历史证据，不代表当前云端可用或全库命中率。

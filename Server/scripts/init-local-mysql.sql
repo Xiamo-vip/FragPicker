@@ -6,5 +6,6 @@ CREATE DATABASE IF NOT EXISTS fragpicker
 -- Replace the password placeholder locally before executing these lines.
 -- Never commit a file containing your actual password.
 -- CREATE USER 'fragpicker'@'localhost' IDENTIFIED BY '<set-your-local-password>';
--- GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, INDEX, REFERENCES
+-- GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, INDEX, REFERENCES,
+--       TRIGGER, CREATE ROUTINE, EXECUTE
 --     ON fragpicker.* TO 'fragpicker'@'localhost';

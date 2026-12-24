@@ -1,252 +1,163 @@
-# 拾片 · FragmentsPicker（FragPicker）
+# 拾片 · FragmentsPicker
 
-**拾起碎片，点亮知识星河。**
+**记得一个词，找回视频里的那几秒。**
 
-> **完整参赛升级进度**：[逐项进度与缺口审计](docs/COMPETITION_PROGRESS.md)。当前仍有明确缺功能和真实验收待补；下方首版使用说明不是完整参赛范围，也不是全计划完成声明。审计区分源码线索、局部实测和最终验收，不按代码量估算完成率。
+拾片把收藏的视频做成能搜索、能回放、能复习的笔记。比如，你只记得一节课里提过「金额」。在内置课里点 **金额**，再点 **00:24**，就能从第 24 秒开始看。看完还能答一道题。
 
-从分享一个短视频开始，把零散收藏整理成可回顾、可检索的个人知识库。你可以按日期回看，也可以用自己的话提问，沿着来源卡片回到原视频。
+[先看这节 32 秒的课](Android/app/src/main/assets/lesson/float.mp4) · [看电脑演示截图](docs/images/quick-start/desktop.png) · [三分钟演示脚本](Deploy/Jury/README.md)
 
-- **视频投喂**：粘贴或分享视频链接，自动保存视频、封面、作者，并生成标题、摘要和要点。
-- **AI 对话**：通过自然语言查找历史内容，回答附相关视频卡片，支持 Markdown 展示。
-- **每日回顾**：首页查看今日记录，日历回顾历史；北京时间每天 22:00 总结，次日补齐迟完成内容。
-- **Android 界面**：Material 风格、液态玻璃导航，支持浅色与暗色主题。
+## 先选一条路
 
-| 目录 | 技术栈 |
-| --- | --- |
-| `Server` | Java 21、Spring Boot、MyBatis-Plus、LangChain4j、MySQL |
-| `Android` | Kotlin、Jetpack Compose、Material 3 |
+| 你现在想做什么？ | 从这里开始 | 需要准备 |
+| --- | --- | --- |
+| 手机上已经装好拾片，想试一下 | [跟着图片点](#手机体验) | 一台未登录的安卓设备，断网也行 |
+| 只有 GitHub 源码，想装到手机上 | [安装安卓版](#安装安卓版) | 电脑、Android Studio、安卓手机或模拟器 |
+| 想在电脑上看搜索和知识星图 | [电脑演示](#电脑演示) | Windows、Java、Python、MySQL |
+| 想收藏自己的视频、向 AI 提问 | [搭建自己的服务](docs/QUICK_START.md) | 服务器或开发电脑、解析服务和云服务账号 |
 
-聊天使用可配置的 OpenAI 兼容供应商，示例采用 DeepSeek；语义检索使用本地中文 embedding，无需云端向量模型密钥。
+**只想试一试？** 手机或电脑，挑一个就好。手机微课和电脑演示各自运行，都不需要填写云服务密钥。
 
-## 开始之前
+## 手机体验
 
-以下步骤以 **Windows + PowerShell 7** 为例，按“解析服务 → 数据库 → 后端 → APP”的顺序操作。
+1. **进来。** 从手机桌面打开拾片。在登录页点 **免登录体验 · 无需联网**。
+2. **找一找。** 点搜索框下的 **isclose**。不用打字，会看到「命中 1 个片段」。
+3. **看一看。** 点 **00:16 在误差范围内比较**，再点 **播放片段**。看看进度条，视频从第 16 秒开始。
+4. **试一试。** 点 **试试我记住了吗？** 选一个答案。答错了可以回看，答对了会看到「答对了！」。
 
-| 用途 | 准备内容 |
-| --- | --- |
-| 运行后端 | JDK 21、MySQL 8 |
-| 部署解析服务 | Docker Desktop，使用 Linux 容器；[安装说明](https://docs.docker.com/desktop/setup/install/windows-install/) |
-| 构建 Android | Android Studio、SDK 36、Build Tools 35.0.0、platform-tools；设备最低 API 26 |
-| 完整视频流程 | 私有 OSS Bucket、通义听悟应用、聊天供应商 API Key |
+| ① 免登录进入 | ② 找到第 16 秒 | ③ 播放这 8 秒 | ④ 核对答案 |
+| :---: | :---: | :---: | :---: |
+| ![登录页下方的免登录体验入口](docs/images/quick-start/start.png) | ![搜索 isclose，命中第 16 秒的原文](docs/images/quick-start/search.png) | ![视频已定位到第 16 秒，可播放本段](docs/images/quick-start/play.png) | ![答对后查看解释和回放入口](docs/images/quick-start/answer.png) |
 
-```powershell
-git clone https://github.com/Xiamo-vip/FragPicker.git
-cd FragPicker
-```
+试完可以回到列表，换点 **二进制** 或 **金额**。这节[离线微课](docs/ANDROID_STARTER_LESSON.md)有 4 段，原文由作者标注，答题结果只保存在这台设备上。
 
-后续命令均从仓库根目录执行。项目自带 Maven / Gradle Wrapper，首次构建需要联网下载依赖。
+> **没看到体验按钮？** 如果是从分享链接进来的，先保存需要的内容。确认可以放弃分享草稿后，在最近任务里划掉拾片，再从桌面打开。已登录的用户请换设备或新模拟器体验，退出登录会清理账号的离线资料。
 
-## 1 搭建 parse-video-py
+## 安装安卓版
 
-[parse-video-py](https://github.com/baige778/parse-video-py) 是独立的视频解析服务。**APP 只连接 FragPicker 后端，由后端调用解析服务**，不将解析服务地址填进 APP。
+**先认清文件。** `.apk` 是安卓安装包；GitHub 绿色 **Code → Download ZIP** 下载的是源码，解压后还要构建。已有可信的 APK，就在 Android 8.0 或更新的设备上打开它，按系统提示安装，然后回到[手机体验](#手机体验)。
 
-### 启动服务
+**只有源码？** 可以先用电脑里的「虚拟手机」，不用接真机。
 
-先安装并启动 Docker Desktop，再执行：
+1. 在仓库首页点 **Code → Download ZIP**，下载后右键选 **全部解压**。打开解压后的文件夹，找到并排的 `Android` 和 `Server`。
+2. 安装并打开 [Android Studio](https://developer.android.com/studio)。选 **Open**，只打开 **Android** 文件夹。第一次请联网，等项目同步结束。
+3. 选 **Tools → Device Manager**。点 **＋** 创建一台虚拟手机，选 **Pixel** 系列和 Android 8.0 以上的系统，按提示下载并启动。已有虚拟手机就直接用它。
+4. 在顶部选 **app** 和刚才的设备，点绿色 **▶ Run**。看到拾片登录页，就可以[跟着图片点](#手机体验)了。
 
-```powershell
-docker version
-docker pull ghcr.io/baige778/parse-video-py:latest
-docker run -d --name fragpicker-parsevideo --restart unless-stopped `
-  -p 127.0.0.1:8001:8000 `
-  -v fragpicker-parsevideo-data:/data `
-  ghcr.io/baige778/parse-video-py:latest
-docker logs --tail 50 fragpicker-parsevideo
-```
+<details>
+<summary>需要安装包，或 Android Studio 提示缺少 SDK？</summary>
 
-浏览器打开 `http://127.0.0.1:8001/`，确认解析页面可访问。
+在 **SDK Manager** 安装 Android SDK Platform 36、Build-Tools 35.0.0 和 Platform-Tools。命令行构建使用 JDK 21，通过 `ANDROID_HOME` 或 `Android/local.properties` 指定 SDK 目录。
 
-- 本例把**宿主机 8001** 映射到**容器 8000**，仅向本机开放。
-- 命名卷保存 `/data` 中的运行数据，重建容器时继续使用同一卷。
-- 已有同名容器时，先用 `docker ps -a` 检查状态；已停止的容器可用 `docker start fragpicker-parsevideo` 启动，不重复执行 `docker run`。
-- 稳定部署可固定镜像版本或 digest；源码部署见[上游本地运行说明](https://github.com/baige778/parse-video-py#本地运行)。
-
-### 验证解析接口
-
-使用一条当前可正常访问的视频分享链接测试，无需先配置数据库或云服务：
+在能看到 `Android` 和 `Server` 的文件夹里打开 PowerShell，执行：
 
 ```powershell
-$shareUrl = Read-Host '粘贴视频分享链接'
-$encodedUrl = [Uri]::EscapeDataString($shareUrl)
-$result = Invoke-RestMethod "http://127.0.0.1:8001/video/share/url/parse?url=$encodedUrl" -TimeoutSec 120
-$result | ConvertTo-Json -Depth 6
-$isInteger = $result.code -is [int] -or $result.code -is [long]
-if (-not $isInteger -or $result.code -ne 200 -or [string]::IsNullOrWhiteSpace($result.data.video_url)) {
-    throw '解析未成功，请检查上方响应中的 code 和 msg。'
-}
+.\Android\gradlew.bat -p Android :app:assembleDebug
 ```
 
-成功响应应包含**整数 `code: 200`** 和非空的 `data.video_url`，封面、作者等元数据可为空。以下仅为字段示意，资源地址以实际返回为准：
+看到 `BUILD SUCCESSFUL` 后，把 `Android/app/build/outputs/apk/debug/app-debug.apk` 复制到手机上安装。这是调试包；发布签名、后端地址与设备测试见 [Android 指南](Android/README.md)。
 
-```json
-{
-  "code": 200,
-  "msg": "解析成功",
-  "data": {
-    "video_url": "https://media.example.com/video.mp4",
-    "cover_url": "https://media.example.com/cover.jpg",
-    "title": "视频标题",
-    "author": { "name": "作者名称" }
-  }
-}
-```
+</details>
 
-页面能打开或 HTTP 返回 200，不代表视频解析成功；应检查上述业务字段。FragPicker 当前接收视频，不接收纯图集。接口封装依据[上游 Web 路由源码](https://github.com/baige778/parse-video-py/blob/main/src/parse_video_py/web.py)，不要将库函数的平铺返回示例当作 HTTP 接口格式。
+## 电脑演示
 
-## 2 初始化 MySQL
+这里可以用鼠标点知识星图、搜原文、播放片段。电脑会创建临时数据库，**不用填原来数据库的密码，也不用先装手机应用**。
 
-启动本机 MySQL，用管理员账号执行初始化，再进入 MySQL 终端：
+**第一步：打开命令窗口。** 点仓库首页的 **Code → Download ZIP**，下载后解压。进入同时有 `Android`、`Server`、`Deploy` 的文件夹。在文件夹顶部地址栏输入 `pwsh`，按回车。若提示找不到该程序，先展开下面的安装说明。
+
+<details>
+<summary>第一次用？点这里检查电脑需要装什么</summary>
+
+安装 [PowerShell 7](https://learn.microsoft.com/zh-cn/powershell/scripting/install/install-powershell-on-windows)、[JDK 21](https://adoptium.net/temurin/releases/?version=21)、[Python 3.11 或更新版本](https://www.python.org/downloads/windows/) 和 [MySQL Community Server 8](https://dev.mysql.com/downloads/mysql/)。安装 MySQL 时请选 **Server**，只有 Workbench 不够。
+
+把 `JAVA_HOME` 指向 JDK 21 的安装目录，把 JDK 和 MySQL 安装目录下的 `bin` 加到系统的 `Path`。重新打开 PowerShell，逐行检查：
 
 ```powershell
-mysql -u root -p --execute="source Server/scripts/init-local-mysql.sql"
-mysql -u root -p
+java -version
+python --version
+Get-Command mysqld, mysql, mysqladmin
 ```
 
-创建应用账号，替换示例密码：
+应看到 Java 21、Python 3.11 或更新版本，以及三个 MySQL 程序的位置。仓库带有 Maven 启动脚本，不必另装 Maven。
 
-```sql
-CREATE USER 'fragpicker'@'localhost' IDENTIFIED BY '<your-password>';
-GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, INDEX, REFERENCES
-  ON fragpicker.* TO 'fragpicker'@'localhost';
-```
+</details>
 
-已有账号可沿用自己的配置。后端启动时由 Flyway 自动建表和迁移，运行账号不使用 root。
-
-## 3 配置并启动 FragPicker 后端
-
-### 填写环境变量
-
-首次配置时复制模板；已有 `.env` 时直接编辑，保留本机配置：
+**第二步：生成后端程序。** 复制下面这行，按回车。 第一次要联网下载依赖。等到 `BUILD SUCCESS` 再继续。
 
 ```powershell
-Copy-Item Server/.env.example Server/.env
-```
-
-编辑 `Server/.env`，补齐留空凭据，并按自己的服务修改地址与 Bucket。以下是核心配置，其他流程开关保留模板中的 `true`：
-
-```dotenv
-SERVER_PORT=18080
-DB_URL=jdbc:mysql://localhost:3306/fragpicker?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true
-DB_USERNAME=fragpicker
-DB_PASSWORD=
-JWT_SIGNING_KEY=
-
-PARSEVIDEO_ENABLED=true
-INGESTION_WORKER_ENABLED=true
-PARSEVIDEO_BASE_URL=http://127.0.0.1:8001/
-PARSEVIDEO_USERNAME=
-PARSEVIDEO_PASSWORD=
-
-AI_CHAT_BASE_URL=https://api.deepseek.com
-AI_CHAT_MODEL=deepseek-flash
-AI_CHAT_API_KEY=
-
-OSS_ENDPOINT=oss-cn-shenzhen.aliyuncs.com
-OSS_BUCKET=your-private-bucket
-ALIBABA_CLOUD_ACCESS_KEY_ID=
-ALIBABA_CLOUD_ACCESS_KEY_SECRET=
-TINGWU_APP_KEY=
-```
-
-`JWT_SIGNING_KEY` 使用至少 32 个随机字节的 Base64 值。生成一次，填入配置并保持稳定：
-
-```powershell
-[Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
-```
-
-### 解析服务如何对接
-
-- 本机部署按上面的 `PARSEVIDEO_BASE_URL=http://127.0.0.1:8001/` 配置，**只填根地址**，不拼接 `/video/share/url/parse` 或 `?url=...`。
-- 后端自动调用 `GET /video/share/url/parse?url=...`，处理分享链接编码；得到视频地址后，继续执行媒体保存、转写、摘要与索引。
-- 解析服务在其他主机时，填写后端可访问的服务根地址，远程部署使用 HTTPS 与认证。本机的回环端口映射不直接供其他主机访问。
-- 若后端也在容器内，`127.0.0.1` 指向后端容器自身；两容器加入同一自定义网络后，可按本例容器名配置 `http://fragpicker-parsevideo:8000/`。
-
-若解析服务启用了 Basic Auth，两端使用不同的变量名，值需一致：
-
-| 解析服务容器中的变量 | FragPicker 的 `Server/.env` 变量 |
-| --- | --- |
-| `PARSE_VIDEO_USERNAME` | `PARSEVIDEO_USERNAME` |
-| `PARSE_VIDEO_PASSWORD` | `PARSEVIDEO_PASSWORD` |
-
-本教程默认本机无认证。若需认证，将上游两项变量与自己的值写入本机 `.env.parsevideo`，在创建容器的 `docker run` 命令中加入 `--env-file .env.parsevideo`，再填写后端对应变量。已有容器需重新创建才能加载新环境，继续使用原数据卷。后端账号和密码须成对配置；认证连接仅接受 HTTPS 或本机回环 HTTP。
-
-其他配置注意事项：
-
-- `.env` 已被 Git 忽略；真实密钥保存在本机或秘密管理系统中。
-- 启动脚本加载 `.env`，已有非空进程环境变量优先；IDE 或直接运行 JAR 时自行注入环境变量。修改后重启服务。
-- `.env` 使用字面值，不支持变量替换或行内注释，不重复追加同名项；解析容器的 `PARSE_VIDEO_*` 变量不要写进后端 `.env`。
-- OSS Endpoint 须与 Bucket 地域匹配；STS 身份额外配置 `ALIBABA_CLOUD_SECURITY_TOKEN`。
-- 本地模型缓存目录须可写，可用 `INDEX_RUNTIME_DIRECTORY` 指定；Linux 部署还需兼容原生库（glibc ≥ 2.34）。
-
-### 构建并启动
-
-先准备好数据库、解析服务与完整流程所需的云配置，将 `JAVA_HOME` 指向本机 JDK 21：
-
-```powershell
-$env:JAVA_HOME = 'C:/Java/jdk-21' # 替换为实际路径
-$env:PATH = "$env:JAVA_HOME/bin;$env:PATH"
 .\Server\mvnw.cmd -f Server/pom.xml -B -ntp verify
-.\Server\scripts\Start-Server.ps1 -Check
-.\Server\scripts\Start-Server.ps1
 ```
 
-启动器使用 `database` profile，默认读取 `Server/target/fragpicker-server-0.1.0-SNAPSHOT.jar`。另一终端检查：
+**第三步：打开演示。** 复制这一行，按回车。 等浏览器自己打开。没弹出窗口，就复制 `OPEN` 后面的整个地址到浏览器。
 
 ```powershell
-Invoke-RestMethod http://127.0.0.1:18080/actuator/health
+python Deploy/Jury/launch.py --jar Server/target/fragpicker-server-0.1.0-SNAPSHOT.jar
 ```
 
-`status: UP` 表示服务就绪；`-Check` 只校验配置格式和依赖，不检查真实连接。解析成功也不等于上传、转写和索引均已完成，仍需按下一节联调。
+![电脑演示：左侧播放课程，右侧搜索原文，下方点击知识星图切换片段](docs/images/quick-start/desktop.png)
 
-IDEA 导入 `Server/pom.xml`，或选择 `Server/build.gradle` + Gradle Wrapper / JDK 21；同一后端二选一。项目目录是 `Server`，不是 Gradle 的 `bin` 目录。
+点右边的 **00:16** 看这一段的字幕和代码，再点星图上的 **金额**。第一条结果应该变成 **00:24**。点它，视频就会跳到新位置。
 
-## 4 运行 Android 并联调
+**怎样关掉演示？** 回到命令窗口按回车。看到 `STOPPED cleanly` 就关好了，演示数据也会清除。不要直接打开 `index.html`；双击 `Start.cmd` 的方法只适用于带 `server.jar` 的完整演示包，详见[两种启动方式](Deploy/Jury/README.md)。
 
-Android Studio 打开 `Android` 目录，配置 JDK 21 和 SDK。也可通过本机 `Android/local.properties` 设置 `sdk.dir`，或在终端指定 SDK：
+## 换成自己的视频
+
+先按[部署教程](docs/QUICK_START.md)连好自己的后端。打开应用，创建账号并登录，再试这三步：
+
+1. **收藏**：在视频应用点「分享」并选「拾片」，或到 **投喂** 粘贴链接。点 **收进知识空间**。
+2. **找回**：等视频显示整理完成，再到首页搜索知识库，按片段查看原文，点对应时间播放。
+3. **复习**：保存重点片段，给它做一张问答卡。也可以到 **对话** 提问，从来源卡片回看原视频。
+
+想找昨天看过的内容？打开 **回顾**，在日历上选一天。每日总结按北京时间 22:00 安排，次日补齐迟完成的内容。
+
+「已接收」只表示任务排上队了。视频保存、转写和索引完成后，才适合验证自己的搜索结果。
+
+## 卡住了怎么办？
+
+| 你看到的情况 | 先做这件事 |
+| --- | --- |
+| 下载后找不到安装包 | 看文件名。`.zip` 里是源码；照[安装安卓版](#安装安卓版)生成 `.apk`，不要把 ZIP 改名。 |
+| 电脑提示找不到 `mvnw.cmd` 或 `launch.py` | 在当前文件夹找一找 `Android`、`Server` 和 `Deploy`。没同时看到这三个文件夹，就换到解压后的项目目录。 |
+| 只看到 `Preparing isolated local MySQL` | 第一次会初始化数据库和模型。先等 `OPEN`；若窗口报错，按[电脑演示](#电脑演示)检查 Java、Python 和 MySQL。 |
+| 演示能用，账号却登录失败 | 演示和账号服务是分开的。请检查[后端是否启动](docs/QUICK_START.md)，别把 `OPEN` 的临时地址填到手机里。 |
+
+## 如何核对结果
+
+| 测的是什么 | 成功的标志 | 用到的数据 |
+| --- | --- | --- |
+| 手机免登录微课 | 搜 `isclose` 能定位、播放并完成练习 | 随包视频和 4 段标注，本机全文检索 |
+| 电脑本地演示 | 「二进制」「isclose」「金额」分别优先命中第 8、16、24 秒 | 临时 MySQL、Java 后端、本地 BGE 模型和混合检索 |
+| 自己的视频 | 同一条视频整理完成，能查到原文并回看 | 自己部署的解析、存储、转写和聊天服务 |
+
+<details>
+<summary>开发者：复现检查、查看实现和验收记录</summary>
+
+**复验基线：[`0770c2f`](https://github.com/Xiamo-vip/FragPicker/commit/0770c2f8ed81d47e907d1b839aeff7d5230c1dfd)**。Windows，JDK 21，MySQL 8.0.30，Android API 36 模拟器，构建工具已有依赖缓存。
+
+| 检查 | 本次结果 |
+| --- | --- |
+| Android Debug 构建与 Lint | 已生成 APK；0 个错误、82 个警告、1 条提示 |
+| 手机微课 | 2 项设备测试通过，包含真实解码、定位、播放和答题 |
+| Java 后端与独立 MySQL | 1,456 项通过，41 项按环境条件跳过，0 失败、0 错误 |
+| 本地演示 | 4 段原文、8 个概念、7 条关系；浏览器已验证从星图切换到第 24 秒 |
+
+上述数据只对应这次代码复验。没有重跑云端付费接口，也没有把跳过的用例计入通过数。
+
+在能看到 `Android` 和 `Server` 的目录执行。下面每行都是独立检查；最后一行需要先构建好后端 JAR。
 
 ```powershell
-$env:ANDROID_HOME = 'C:/Android/Sdk' # 替换为实际路径
-.\Android\gradlew.bat -p Android '-PAPI_BASE_URL=http://10.0.2.2:18080' :app:assembleDebug :app:lintDebug
-adb devices
-adb install -r Android/app/build/outputs/apk/debug/app-debug.apk
+.\Android\gradlew.bat -p Android :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug
+.\Server\scripts\Test-StartupConfiguration.ps1
+.\Server\scripts\Test-MySql.ps1
+python Deploy/Jury/launch.py --jar Server/target/fragpicker-server-0.1.0-SNAPSHOT.jar --check
 ```
 
-| 场景 | APP 的 `API_BASE_URL` |
-| --- | --- |
-| Android 模拟器 | `http://10.0.2.2:18080`，访问开发机后端 |
-| USB 真机 | 先执行 `adb reverse tcp:18080 tcp:18080`，构建地址设为 `http://127.0.0.1:18080` |
-| 远程 / 发布 | 自己部署的有效 HTTPS 后端地址 |
+- **后端**：普通 `verify` 在未设 `DB_TEST_URL` 时跳过数据库用例。`Test-MySql.ps1` 会启动独立 MySQL；启动配置检查只查配置，不接云服务。
+- **演示**：`--check` 自动核对检索、星图与视频读取。成功时能看到 `BGE_READY transcripts=4`、三行 `HYBRID` 和 `STOPPED cleanly`。这是小样本自检，不是检索准确率评测。
+- **实现**：[Android · Kotlin / Compose](Android/README.md) · [后端 · Java 21 / Spring Boot](Server/README.md) · [媒体处理 · Python](MediaWorker/README.md) · [Docker Compose](Deploy/README.md)
+- **证据**：[手机播放测试](Android/app/src/androidTest/java/com/fragpicker/android/StarterLessonTest.kt) · [电脑启动与自检](Deploy/Jury/launch.py) · [单条真实视频历史验收](docs/CORE_CHAIN_ACCEPTANCE.md) · [参赛进度与待验证项](docs/COMPETITION_PROGRESS.md)
 
-地址在构建时写入 APK，修改后重新构建安装。Debug 明文例外仅包含模拟器主机与回环地址，普通局域网 HTTP 不在例外中；Release 须指定 HTTPS 地址并使用自己的发布签名。
+</details>
 
-安装后按以下顺序验证：
+[引用项目](docs/QUICK_START.md#引用项目与文档) · [作品介绍](docs/work-introduction/FragmentsPicker_作品介绍.md) · [项目规划](docs/PROJECT_PLAN.md) · [第三方声明](Android/THIRD_PARTY_NOTICES.md)
 
-1. 注册并登录 APP，用第 1 节验证成功的链接投喂。
-2. 查看任务反馈，等待整理完成；在详情页查看摘要及可用的封面、作者信息。
-3. 播放视频或打开原始链接，在回顾页查看当天记录。
-4. 在 AI 对话页询问该视频，检查返回的文字与来源卡片是否相关。
-
-## 5 常见问题
-
-| 现象 | 检查方向 |
-| --- | --- |
-| Docker 连接失败 / 容器退出 | 确认 Docker Desktop 已启动并使用 Linux 容器；查看 `docker logs fragpicker-parsevideo` |
-| 8001 端口被占用 | 修改 `-p` 中的宿主机端口，并同步修改接口测试地址和 `PARSEVIDEO_BASE_URL`；容器端口仍是 8000 |
-| 解析接口返回 401 | 检查 Basic Auth 是否启用，两端变量名和账号密码是否对应 |
-| HTTP 200 但解析失败 | 查看 JSON 的 `code`、`msg`、`data.video_url`；确认分享链接有效且属于服务支持的视频平台 |
-| 解析成功但任务未完成 | 分别检查 OSS、听悟、聊天配置及工作器状态；媒体地址可能过期或不可下载，资源须能从后端通过公网访问 |
-| 后端找不到解析服务 | 区分回环地址、容器网络和远程地址；APP 地址填后端 18080，而不是解析服务 8001 |
-
-## 引用项目与文档
-
-| 项目 | 用途 |
-| --- | --- |
-| [Spring Boot](https://github.com/spring-projects/spring-boot) / [MyBatis-Plus](https://github.com/baomidou/mybatis-plus) | 后端服务与数据访问 |
-| [LangChain4j](https://github.com/langchain4j/langchain4j) | AI 对话、工具调用与本地 embedding |
-| [parse-video-py](https://github.com/baige778/parse-video-py) | 多平台视频链接解析服务 |
-| [AndroidLiquidGlass](https://github.com/Kyant0/AndroidLiquidGlass) / [LiquidBottomTabs](https://github.com/Kyant0/AndroidLiquidGlass/blob/kmp/app/src/commonMain/kotlin/com/kyant/backdrop/catalog/components/LiquidBottomTabs.kt) | 液态玻璃导航与交互组件 |
-| [Shapes](https://github.com/Kyant0/Shapes) | 胶囊轮廓；来源与许可证见 [第三方声明](Android/THIRD_PARTY_NOTICES.md) |
-| [Markwon](https://github.com/noties/Markwon) | AI Markdown 渲染 |
-| [阿里云 OSS SDK](https://github.com/aliyun/aliyun-oss-java-sdk) / [听悟 SDK](https://github.com/aliyun/alibabacloud-java-sdk/tree/master/tingwu-20230930) | 媒体存储与转写 |
-
-更多说明：[后端接口与配置](Server/README.md) · [Android 开发与测试](Android/README.md) · [作品介绍](docs/work-introduction/FragmentsPicker_作品介绍.md) · [项目规划](docs/PROJECT_PLAN.md) · [听悟接入](https://help.aliyun.com/zh/tingwu/offline-transcribe-of-audio-and-video-files)。依赖版本以 `Server/pom.xml` 和 Android Gradle 文件为准。
+*拾起碎片，点亮知识星河。*

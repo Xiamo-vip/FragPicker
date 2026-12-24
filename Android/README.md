@@ -2,13 +2,23 @@
 
 Kotlin + Jetpack Compose + Material 3；最低 Android 8.0（API 26），编译和目标 SDK 36。使用固定的稳定依赖版本，应用主题支持浅色、深色和跟随系统，外观偏好通过 DataStore 保存。
 
-在 Android Studio 打开本目录，或使用 Java 17+ 与 Android SDK 36 构建：
+## 第一次运行
+
+从仓库根目录开始？先看[图文安装步骤](../README.md#安装安卓版)。下列命令只在 `Android` 文件夹内执行。示例使用 JDK 21 和 Android SDK 36。
 
 ```powershell
 .\gradlew.bat :app:assembleDebug :app:lintDebug
 ```
 
-Android SDK 路径通过本机 `ANDROID_HOME` 或忽略的 `local.properties` 提供。APK 位于 `app/build/outputs/apk/debug/app-debug.apk`。在已连接的模拟器上执行 `:app:connectedDebugAndroidTest`，验证启动、主题切换和重建后偏好保留。
+用 `ANDROID_HOME` 或本机的 `local.properties` 指定 SDK 路径。构建后，调试安装包在 `app/build/outputs/apk/debug/app-debug.apk`。
+
+- **想离线试用**：在未登录的设备上从桌面打开应用，点 **免登录体验 · 无需联网 → isclose → 00:16 → 播放片段**。无需启动服务器。详见[微课说明](../docs/ANDROID_STARTER_LESSON.md)。
+- **想使用自己的账号**：先[部署后端](../docs/QUICK_START.md)，再核对下方的[登录与后端地址](#登录与后端地址)。手机不连接电脑微课的临时演示端口。
+- **只测离线微课**：使用一台专用测试模拟器，连接后执行下面的命令。它只选择 `StarterLessonTest`，检查本地检索、播放定位和答题。
+
+```powershell
+.\gradlew.bat :app:connectedDebugAndroidTest "-Pandroid.testInstrumentationRunnerArguments.class=com.fragpicker.android.StarterLessonTest"
+```
 
 已交付应用壳、主题、账号登录与注册、投喂和系统分享、内容详情、历史回顾及 AI 对话页面。首页与回顾页已接入每日 AI 总结。应用不包含阿里云、聊天供应商、数据库的凭据，所有云服务由后端调用。
 
@@ -44,7 +54,7 @@ Android 分享面板可选择「拾片 · FragmentsPicker」，接收 `ACTION_SE
 
 ## 设置与外观
 
-已登录后使用悬浮液态玻璃导航进入投喂、回顾、对话、设置。导航移植用户指定的 [LiquidBottomTabs](https://github.com/Kyant0/AndroidLiquidGlass/blob/kmp/app/src/commonMain/kotlin/com/kyant/backdrop/catalog/components/LiquidBottomTabs.kt)：64dp 底层、4dp 内边距、56dp 选中胶囊、蓝色强调标签、连续曲率外形、三层背景组合、原模糊/透镜与弹簧参数，支持拖动选中胶囊。底层与强调层的按压高亮显式 clip 在 Capsule 内，标签使用官方无 Material ripple 的点击实现；图标与文字保留 APP 的四个业务入口。主题跟随 APP 设置；重组、尺寸变化和 RTL 使用最新状态。
+已登录后使用悬浮液态玻璃导航进入首页、投喂、回顾、对话、设置。导航移植用户指定的 [LiquidBottomTabs](https://github.com/Kyant0/AndroidLiquidGlass/blob/kmp/app/src/commonMain/kotlin/com/kyant/backdrop/catalog/components/LiquidBottomTabs.kt)：64dp 底层、4dp 内边距、56dp 选中胶囊、蓝色强调标签、连续曲率外形、三层背景组合、原模糊/透镜与弹簧参数，支持拖动选中胶囊。底层与强调层的按压高亮显式 clip 在 Capsule 内，标签使用官方无 Material ripple 的点击实现；图标与文字对应五个入口。主题跟随 APP 设置；重组、尺寸变化和 RTL 使用最新状态。
 
 使用 Backdrop 1.0.0 保持 Kotlin 2.2.21 / Compose 1.9.4 兼容；源码移植及许可证见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。为固定版透镜提供 CornerBasedShape 适配，外轮廓保留官方连续曲率。Android 12 以下无实时模糊，Android 13 以下无透镜折射，保持可读表面与导航功能。输入键盘打开时隐藏导航，退出账号时清理业务 ViewModel。
 
@@ -62,9 +72,9 @@ Android 分享面板可选择「拾片 · FragmentsPicker」，接收 `ACTION_SE
 
 任务状态组件 `ProcessingCard` 使用圆点 → 胶囊 → 信息卡动效：以中心展开宽度，再展示标题与不确定进度，完成或失败时先增加高度，再补足卡片宽度并显示正文和动作。显示真实阶段，不虚构处理百分比；遵循 Compose 系统动画比例。组件测试覆盖等待、完成、失败及动作点击。
 
-Debug 默认使用 Android 模拟器宿主地址 `http://10.0.2.2:18080`；将本机后端的 `SERVER_PORT` 配置为18080，并启用 `database` profile。也可通过构建参数 `-PAPI_BASE_URL=https://your-backend` 改地址，支持必要的路径前缀。发布构建必须显式配置 HTTPS 地址，否则构建失败。明文 HTTP 仅在 Debug 对模拟器宿主与 loopback 开放，Release 禁止明文流量。
+Debug 默认使用 Android 模拟器宿主地址 `http://10.0.2.2:18080`；将本机后端的 `SERVER_PORT` 配置为18080，并启用 `database` profile。也可通过构建参数 `-PAPI_BASE_URL=https://your-backend` 改地址，支持必要的路径前缀。不要在地址末尾手动加 `/api/v1`，客户端会自动拼接。发布构建必须显式配置 HTTPS 地址，否则构建失败。明文 HTTP 仅在 Debug 对模拟器宿主与 loopback 开放，Release 禁止明文流量。
 
-登录使用已有后端 `/auth/login` 和 `/users/me`，错误密码与网络失败有界面提示，提交期间禁用重复操作，密码不保存到偏好或重建状态。访问令牌仅在内存；刷新令牌用 Android Keystore AES-GCM 加密后保存，密文绑定当前后端地址，备份和迁移禁用。进程重启通过一次性刷新恢复会话，刷新串行执行；发送前删除旧令牌，无法确定是否成功的请求不重放，需重新登录。
+登录使用后端 `/api/v1/auth/login` 和 `/api/v1/users/me`，错误密码与网络失败有界面提示，提交期间禁用重复操作，密码不保存到偏好或重建状态。访问令牌仅在内存；刷新令牌用 Android Keystore AES-GCM 加密后保存，密文绑定当前后端地址，备份和迁移禁用。进程重启通过一次性刷新恢复会话，刷新串行执行；发送前删除旧令牌，无法确定是否成功的请求不重放，需重新登录。
 
 ## 真实登录集成测试
 
