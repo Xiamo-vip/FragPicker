@@ -60,7 +60,7 @@ class LegacyUpgradeIntegrationTest {
     }
 
     @Test void v16DataSurvivesAllMigrationsAndActualLoginHistoryContentChatDigestReads() throws Exception {
-        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("59");
+        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("60");
         flyway.validate();assertThat(flyway.migrate().migrationsExecuted).isZero();
         assertPreserved(jdbc,legacy.before);
         assertThat(legacy.before.keySet()).contains("users","refresh_tokens","fragments","ingestion_jobs",

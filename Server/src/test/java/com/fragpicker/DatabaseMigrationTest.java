@@ -39,10 +39,10 @@ class DatabaseMigrationTest {
         assertThat(dataSource.getMaximumPoolSize()).isEqualTo(4);
         assertThat(dataSource.getMinimumIdle()).isZero();
         // An explicit release gate, not "whatever migrations happen to resolve today".
-        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("59");
+        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("60");
         assertThat(java.util.Arrays.stream(flyway.info().applied())
                 .map(info -> info.getVersion().toString()).toList())
-                .containsExactlyElementsOf(java.util.stream.IntStream.rangeClosed(1, 59)
+                .containsExactlyElementsOf(java.util.stream.IntStream.rangeClosed(1, 60)
                         .mapToObj(String::valueOf).toList());
         assertThat(flyway.info().pending()).isEmpty();
         flyway.validate();

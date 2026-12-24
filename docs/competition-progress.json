@@ -1,7 +1,7 @@
 {
   "schema": "fragpicker-competition-progress/v1",
-  "basisCommit": "71355fda6c40436f7d9f9be9b41b4640f28e107a",
-  "auditedAt": "2026-12-24T17:17:03+08:00",
+  "basisCommit": "95d4255e17b957d93ddef97cc309584985108558",
+  "auditedAt": "2026-12-24T17:47:43+08:00",
   "fullGoalComplete": false,
   "scope": "用户完整12阶段升级计划、跨模块约束、综合验收及参赛交付；核心优先，零碎功能可延期但不能算完成",
   "stateLabels": {
@@ -758,11 +758,11 @@
     },
     "Server/src/test/java/com/fragpicker/DatabaseMigrationTest.java": {
       "kind": "file",
-      "sha256": "4d31780375f0ff5fc028fc1920293be2662367513b6374eba789bd128ec63012"
+      "sha256": "9b93a42e8ba578d43a6ab57f5f1e5e96606cb4896a86f016b8bb8baf576e4444"
     },
     "Server/src/test/java/com/fragpicker/LegacyUpgradeIntegrationTest.java": {
       "kind": "file",
-      "sha256": "7f322342043555c515354a059d3e79c0ff10e709bece235900c3ae9dccaba267"
+      "sha256": "5c78a388ff4a56d6c237c8de118e17d5dd421d72a6c1277cfd3de55d50d4116c"
     },
     "docs/DATABASE_UPGRADE_VERIFICATION.md": {
       "kind": "file",
@@ -1046,7 +1046,63 @@
     },
     "docs/MEDIA_CLIPS.md": {
       "kind": "file",
-      "sha256": "0e87881a3a9da85efad78c6762ee64b608b2cc4a6ae306bcf71ca2ca6f9e6530"
+      "sha256": "fb7740e15732fa36fe9ef7864c542cb7555e00cdfc4d2b00a43e106f9dc09417"
+    },
+    "Server/src/main/java/com/fragpicker/offline/OfflinePackageProtocol.java": {
+      "kind": "file",
+      "sha256": "9d8e6d43c1810f32a70b7ade0f4d882f00ce61f9ff58a3be345196141529fea5"
+    },
+    "Server/src/main/java/com/fragpicker/offline/OfflinePackageContent.java": {
+      "kind": "file",
+      "sha256": "a38fbdb84712f3e8110cd11f55197c1e8166f5839209f44a4aef9f0bc0835814"
+    },
+    "Server/src/main/java/com/fragpicker/offline/OfflinePackageCodec.java": {
+      "kind": "file",
+      "sha256": "a61b36d128aeed19072f662d381a83fabac641fbc8992c3f1e416a0b3b3426fb"
+    },
+    "Server/src/main/java/com/fragpicker/offline/OfflinePackageJobs.java": {
+      "kind": "file",
+      "sha256": "08ee1db4fb2daf719edc28a4621c5c1b7df35b1c8024a6962b63e7495ffe4432"
+    },
+    "Server/src/main/java/com/fragpicker/offline/OfflinePackageMapper.java": {
+      "kind": "file",
+      "sha256": "17b6cd12bc62923ef43aa139fe452c50b489280df23942566a6c550ed8647512"
+    },
+    "Server/src/main/java/com/fragpicker/offline/OfflineClipSources.java": {
+      "kind": "file",
+      "sha256": "5a5084b6b3d6d760c39bb4e3fa90dd099cf8f3513a1bcea1030c8faedba44b7a"
+    },
+    "Server/src/main/resources/db/migration/V60__offline_video_clip_assets.sql": {
+      "kind": "file",
+      "sha256": "f0930e29f1e8c0f4d0cbc7ee0559af2fea9fc0f5d95aeb41354f9d2269675658"
+    },
+    "MediaWorker/test_offline_clips_java.py": {
+      "kind": "file",
+      "sha256": "d12cdb2e9c462ff513ede2ff72f53d90969614f3f9939577fec1f97bc25b10a2"
+    },
+    "docs/OFFLINE_VIDEO_PACKAGES.md": {
+      "kind": "file",
+      "sha256": "a51d897de59a593e534989b622480c29077d09cdf8f233bd840db1d841110168"
+    },
+    "Server/src/test/java/com/fragpicker/learning/report/OfflineClipPackageIntegrationTest.java": {
+      "kind": "file",
+      "sha256": "03174d920d2bd746e15e6b4f27d64f32987544e1ace5e08201909010169b9ba2"
+    },
+    "Server/src/test/java/com/fragpicker/offline/OfflineClipContractTest.java": {
+      "kind": "file",
+      "sha256": "2412c453a5ab7af5702604f0dcf7d4912b99bf9c4d596ce226c6cc442aae89db"
+    },
+    "Server/src/test/java/com/fragpicker/offline/OfflineClipSourcesTest.java": {
+      "kind": "file",
+      "sha256": "2867be9034aa8b8e122144d1d5f47a01f1df844a59d7929100b1b7d28a7ce23e"
+    },
+    "Server/src/test/java/com/fragpicker/offline/OfflineClipCodecTest.java": {
+      "kind": "file",
+      "sha256": "9d05d97845a26da93c9c671b968fdb0486546e5ea811d83fb6b802a445205bf3"
+    },
+    "Server/src/test/java/com/fragpicker/offline/OfflineClipMigrationTest.java": {
+      "kind": "file",
+      "sha256": "bb2407e5b40016c1acf0d68901b8b2acd027302208e72b60e1be64aa7a5e1076"
     }
   },
   "requirements": [
@@ -3638,10 +3694,26 @@
         "MediaWorker/test_clips_java.py",
         "Server/src/main/java/com/fragpicker/integration/visual/ClipClient.java",
         "Server/src/test/java/com/fragpicker/integration/visual/ClipClientTest.java",
-        "docs/MEDIA_CLIPS.md"
+        "docs/MEDIA_CLIPS.md",
+        "Server/src/main/java/com/fragpicker/offline/OfflinePackageProtocol.java",
+        "Server/src/main/java/com/fragpicker/offline/OfflinePackageContent.java",
+        "Server/src/main/java/com/fragpicker/offline/OfflinePackageCodec.java",
+        "Server/src/main/java/com/fragpicker/offline/OfflinePackageJobs.java",
+        "Server/src/main/java/com/fragpicker/offline/OfflinePackageMapper.java",
+        "Server/src/main/java/com/fragpicker/offline/OfflineClipSources.java",
+        "Server/src/main/resources/db/migration/V60__offline_video_clip_assets.sql",
+        "MediaWorker/test_offline_clips_java.py",
+        "docs/OFFLINE_VIDEO_PACKAGES.md",
+        "Server/src/test/java/com/fragpicker/learning/report/OfflineClipPackageIntegrationTest.java",
+        "Server/src/test/java/com/fragpicker/offline/OfflineClipContractTest.java",
+        "Server/src/test/java/com/fragpicker/offline/OfflineClipSourcesTest.java",
+        "Server/src/test/java/com/fragpicker/offline/OfflineClipCodecTest.java",
+        "Server/src/test/java/com/fragpicker/offline/OfflineClipMigrationTest.java",
+        "Server/src/test/java/com/fragpicker/DatabaseMigrationTest.java",
+        "Server/src/test/java/com/fragpicker/LegacyUpgradeIntegrationTest.java"
       ],
-      "notes": "新增内部CPU片段导出及Java取消适配器，受控静音素材已做实际Java→HTTP→Python→FFmpeg解码验证，并测试边界、实际子进程取消和断开清理。仅媒体基础，不含专题资源协议或Android缓存播放；原V1离线包仍不包含视频。",
-      "acceptanceNeeded": "接入显式片段选择、归属/版本、Manifest资源、包取消删除清理、Room下载及播放器相对时间映射；含声私有素材音画同步与飞行模式端到端。",
+      "notes": "服务端OFFLINE_TOPIC_CLIPS_V2已接入显式选段、专题/用户归属、源视频哈希/范围/修订指纹、私有SDK校验、CPU编码及内容寻址MP4资源；V60保留V1数据。独立MySQL+本地对象存储HTTP+真实Python/FFmpeg发布资源后重开解码，V1和跨用户/取消/源变更清理分别测试；不是Android飞行模式完成。",
+      "acceptanceNeeded": "Android V2选择/严格解码/Room视频引用/缓存空间和播放器相对时间映射，自动增量更新及真实飞行模式闭环；含声真实素材音画同步和教学质量。",
       "proofRefs": []
     },
     {
