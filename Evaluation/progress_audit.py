@@ -216,7 +216,7 @@ def render(data):
     for key, p in data["proofs"].items():
         lines.append(f"- `{key}`：`{p['path']}`，SHA-256 `{p['sha256']}`；{p['scope']}。")
     lines += ["", "```powershell", "# 仅校验审计结构与源码快照；不证明功能完成", "python Evaluation/progress_audit.py --verify-snapshot",
-              "# 本机额外要求3份历史报告存在且哈希一致", "python Evaluation/progress_audit.py --verify-snapshot --strict-local-proofs",
+              f"# 本机额外要求{len(data['proofs'])}份历史报告存在且哈希一致", "python Evaluation/progress_audit.py --verify-snapshot --strict-local-proofs",
               "# 纯生成Markdown到标准输出，供人工审阅diff；不修改状态", "python -X utf8 Evaluation/progress_audit.py --render", "```", "",
               "已记录文件或报告的字节变化会提示过期，需要人工复核内容/范围再更新清单；目录定位只检查存在，不覆盖目录内部新增/改动，仍需人工审阅。当前文件摘要对应本机字节快照，换行差异也会提示过期，并非语义差异判定。校验器绝不自动升级状态。正式完成审计必须逐项检查真实结果，而不是只跑本工具。", "",
               "## 数据表命名核对（不是功能判定）", "",

@@ -1,7 +1,7 @@
 {
   "schema": "fragpicker-competition-progress/v1",
-  "basisCommit": "340dbfc86dff400df0ddf30b538c09c5b6d7b86b",
-  "auditedAt": "2026-12-24T15:51:46+08:00",
+  "basisCommit": "5717f3ff114cfc0a8f865859c1e1133393c3ed81",
+  "auditedAt": "2026-12-24T16:48:34+08:00",
   "fullGoalComplete": false,
   "scope": "用户完整12阶段升级计划、跨模块约束、综合验收及参赛交付；核心优先，零碎功能可延期但不能算完成",
   "stateLabels": {
@@ -62,6 +62,12 @@
       "path": ".fragpicker-runtime/progress-live-015aaa3/live-proof/VERIFICATION.txt",
       "sha256": "97820aab4de93fcfef5b498c1c7c1603e7724b3ed40b5a419a6c0fd4efdcc352",
       "scope": "单账号/配置云模型/Android模拟器的一次自然语言进度查询、四字段对照、无付费重读与物理旧包历史兼容；不是任意问法/建议质量、不同设备或完整参赛证明",
+      "portable": false
+    },
+    "review_empty_live": {
+      "path": ".fragpicker-runtime/chat-review-live-5717f3f/empty-proof/VERIFICATION.txt",
+      "sha256": "ed67578c363e94d199d67ca96bddf43080812f07075dd3b259eb2a6e4f273b29",
+      "scope": "单个已有样例的一个音轨区间：空草稿、零卡片/评分，关闭AI的实际Android原消息重读与独立主机/旧JAR核验；原正向断言失败保留，不证明教学出题质量或正向闭环",
       "portable": false
     }
   },
@@ -552,7 +558,7 @@
     },
     "Evaluation/progress_audit.py": {
       "kind": "file",
-      "sha256": "9c1c0c49cb7d5cc23422c183952736a3854ad52f47d2cb1a4981d67e7c67ba50"
+      "sha256": "303f8e753b0128f75e2e110a37ea0c7f1b22a3250f2036d41c57bf7469cd9b28"
     },
     "Evaluation/test_progress_audit.py": {
       "kind": "file",
@@ -996,7 +1002,23 @@
     },
     "docs/CHAT_REVIEW_ANDROID.md": {
       "kind": "file",
-      "sha256": "5602e9a208ea7b98f42f5b3ab76d152104fb08547b531d5c3310bc29c6c041cd"
+      "sha256": "03531febb1ae914ef1e03055719e57cba88422c578ff950f457c2d55b30faa59"
+    },
+    "Android/app/src/androidTest/java/com/fragpicker/android/ChatReviewDeviceIntegrationTest.kt": {
+      "kind": "file",
+      "sha256": "93a1405797fc18e8104b73968348aeedb15515a35a7b1f8d463989ef09203dac"
+    },
+    "Server/scripts/ChatReviewLive.py": {
+      "kind": "file",
+      "sha256": "16b40f27596123b1565a838dca9c40c784de3e23ca45deeda4c853a1cea3a171"
+    },
+    "Server/scripts/tests/test_chat_review_live.py": {
+      "kind": "file",
+      "sha256": "706414aa9302d375c981667f77789cb696cab3fd5c90862000a54d6a379dd9df"
+    },
+    "docs/CHAT_REVIEW_LIVE.md": {
+      "kind": "file",
+      "sha256": "4fa13e87a12e91ece079b41a1b3450871307821fe60b608810dea8cd2592d10d"
     }
   },
   "requirements": [
@@ -1495,11 +1517,17 @@
         "Android/app/src/main/java/com/fragpicker/android/feature/review/ChatReviewClient.kt",
         "Android/app/src/main/java/com/fragpicker/android/feature/review/ChatReviewScreen.kt",
         "Android/app/src/main/java/com/fragpicker/android/feature/review/ChatReviewStore.kt",
-        "docs/CHAT_REVIEW_ANDROID.md"
+        "docs/CHAT_REVIEW_ANDROID.md",
+        "Android/app/src/androidTest/java/com/fragpicker/android/ChatReviewDeviceIntegrationTest.kt",
+        "Server/scripts/ChatReviewLive.py",
+        "Server/scripts/tests/test_chat_review_live.py",
+        "docs/CHAT_REVIEW_LIVE.md"
       ],
-      "notes": "归属绑定的generateReviewQuestions工具、聊天草稿与明确确认保存API已实现。Android新增原生草稿面板、六题型内容编辑、核对勾选、原文播放、主动复习入口及账号/后端绑定的不可变确认请求恢复；重开不自动POST，不覆盖未确认请求。后端真实MySQL与原生设备合成测试分别记录，不能替代真实云模型/HTTP完整闭环。",
-      "acceptanceNeeded": "真实教学资料与云模型出题质量；真实HTTP的Android聊天出题→编辑→保存→评分完整闭环；进程终止、飞行模式故障注入。",
-      "proofRefs": []
+      "notes": "只读工具、明确确认API及原生六题型编辑/恢复已实现。真实云调用在不适合教学的音轨区间返回空草稿；原正向断言失败且保留，未写卡片或评分。独立AI关闭的Android历史空状态、主机重新鉴权复核及物理旧JAR历史读取已验证。负例不替代正向教学质量或保存评分闭环。",
+      "acceptanceNeeded": "补充已核对的真实教学素材，完成正向出题→编辑→保存→评分及正向重读；进程终止/飞行模式故障注入；不重发原付费问题。",
+      "proofRefs": [
+        "review_empty_live"
+      ]
     },
     {
       "id": "00-17",
