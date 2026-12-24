@@ -245,7 +245,7 @@ public class SearchService {
         }
         return selected;
     }
-    private static boolean adjacent(SearchChunk left, SearchChunk right) {
+    static boolean adjacent(SearchChunk left, SearchChunk right) {
         return left != null && right != null && "TRANSCRIPT".equals(left.sourceKind()) && "TRANSCRIPT".equals(right.sourceKind())
                 && left.sourceOrdinal() != null && right.sourceOrdinal() != null && right.sourceOrdinal() == left.sourceOrdinal() + 1
                 && right.startMs() >= left.endMs() && right.startMs() - left.endMs() <= 1000;

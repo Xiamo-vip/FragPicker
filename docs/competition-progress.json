@@ -1,7 +1,7 @@
 {
   "schema": "fragpicker-competition-progress/v1",
-  "basisCommit": "de0cddecc078b50b7bf9154d47b7e52748055a63",
-  "auditedAt": "2026-12-24T09:11:19+08:00",
+  "basisCommit": "2c69fb10f665cdd68e32b2555b08b4a0226a5fb6",
+  "auditedAt": "2026-12-24T09:35:30+08:00",
   "fullGoalComplete": false,
   "scope": "用户完整12阶段升级计划、跨模块约束、综合验收及参赛交付；核心优先，零碎功能可延期但不能算完成",
   "stateLabels": {
@@ -318,7 +318,7 @@
     },
     "Server/src/main/java/com/fragpicker/knowledge/search/SearchService.java": {
       "kind": "file",
-      "sha256": "eaa597f062ef3dfe3153f16a929145510d8386b82bcd2a97ca37b7cbe0a5131a"
+      "sha256": "5f336b5a53d171ae9d9eeb340945b46033b3b6756027e741e471fd7596e2a64f"
     },
     "Server/src/main/java/com/fragpicker/knowledge/search/SearchRequest.java": {
       "kind": "file",
@@ -338,7 +338,7 @@
     },
     "Server/src/main/java/com/fragpicker/knowledge/search/UnifiedSearchController.java": {
       "kind": "file",
-      "sha256": "4ae79f937e921fa49af0883cbd78804ff4af1e26968cd38839899cd808c71459"
+      "sha256": "40b23810e9d9bd3d2d88c7ffc78de7f0eaf4a86e805476cc17e48347755cbb63"
     },
     "Server/src/main/java/com/fragpicker/knowledge/search/ImageSearchService.java": {
       "kind": "file",
@@ -498,7 +498,7 @@
     },
     "Server/src/main/java/com/fragpicker/knowledge/search/ImageSearchMapper.java": {
       "kind": "file",
-      "sha256": "d820d48cb141d985d9798f84190f628bb7a335fca73cb538887d39d5766373bb"
+      "sha256": "84e27597a62f4b2253b0a44d86b905274920f828af9e1791f3962195ab187f13"
     },
     "Server/src/main/java/com/fragpicker/knowledge/search/SearchController.java": {
       "kind": "file",
@@ -594,7 +594,7 @@
     },
     "docs/LOCAL_RERANKER.md": {
       "kind": "file",
-      "sha256": "852e70a5998f24258830e43148ff498bd8972cb66adc5a85c9857389f9d3dbc4"
+      "sha256": "e8ab074fc6b5781c4a09eac2e7538b267200f18ca68012a862aebfb5725c89d1"
     },
     "Server/src/main/java/com/fragpicker/knowledge/search/RerankProperties.java": {
       "kind": "file",
@@ -626,7 +626,7 @@
     },
     "Server/scripts/Test-Rerank.py": {
       "kind": "file",
-      "sha256": "94dc6f0ae77dd3a4673b12dd3ba2ce1d2e055c318ea1e59cff305614618e7c87"
+      "sha256": "897fd5dc7f09d9b83dfee2a66940a3b0ce7fdaa5b500623799eced33b77ce32f"
     },
     "Server/src/test/java/com/fragpicker/knowledge/search/RerankServiceTest.java": {
       "kind": "file",
@@ -663,6 +663,26 @@
     "docs/RERANK_LIVE_ACCEPTANCE.md": {
       "kind": "file",
       "sha256": "e0ab138f84c25291218f39a0dd76da2d7a4dd89b07b88b9a33efdb00836de32c"
+    },
+    "Server/src/main/java/com/fragpicker/knowledge/search/UnifiedRerankService.java": {
+      "kind": "file",
+      "sha256": "1ba5536da038fb766e9de7b305423f9a8dd20e2840598c04bba8ec2bbb493e80"
+    },
+    "Server/src/main/java/com/fragpicker/knowledge/search/UnifiedEvidenceVerifier.java": {
+      "kind": "file",
+      "sha256": "f6161c6e534e7d2f652d9cef541e3d67c3500dee04e8bc5ac79e4f67298ead51"
+    },
+    "Server/src/test/java/com/fragpicker/knowledge/search/UnifiedRerankTest.java": {
+      "kind": "file",
+      "sha256": "9f80f791769cf6db43f4160c0a337fa0f52128e9d1c4ce9955a42892d198b267"
+    },
+    "Server/src/test/java/com/fragpicker/knowledge/search/UnifiedRerankIntegrationTest.java": {
+      "kind": "file",
+      "sha256": "dccf25056be1f5172fc49d666994602e70e95e269ae987f901d3fdc2b46bbdb2"
+    },
+    "docs/UNIFIED_RERANK.md": {
+      "kind": "file",
+      "sha256": "ae5e8b2356c4e7c816d042fcd8b285bf8957549ea9abf4c47cbc5857e345aab3"
     }
   },
   "requirements": [
@@ -1930,10 +1950,16 @@
         "Server/scripts/tests/test_core_runtime.py",
         "Android/app/src/androidTest/java/com/fragpicker/android/RerankLiveDeviceIntegrationTest.kt",
         "Server/scripts/RerankLive.py",
-        "docs/RERANK_LIVE_ACCEPTANCE.md"
+        "docs/RERANK_LIVE_ACCEPTANCE.md",
+        "Server/src/main/java/com/fragpicker/knowledge/search/UnifiedRerankService.java",
+        "Server/src/main/java/com/fragpicker/knowledge/search/UnifiedEvidenceVerifier.java",
+        "Server/src/main/java/com/fragpicker/knowledge/search/ImageSearchMapper.java",
+        "Server/src/test/java/com/fragpicker/knowledge/search/UnifiedRerankTest.java",
+        "Server/src/test/java/com/fragpicker/knowledge/search/UnifiedRerankIntegrationTest.java",
+        "docs/UNIFIED_RERANK.md"
       ],
-      "notes": "固定摘要 INT8 BGE cross-encoder 已接入 Java 显式 HYBRID_RERANK 与 Android 片段入口，具有限候选、资料重验、超时和原排序回退。已有1条真实抖音视频完成 MainActivity→真实BGE/原库→CPU重排APPLIED→私有视频定位及Surface解码；13260ms起播后推进至14021ms，解码帧16775ms。该正向用例不是多视频质量/时延实验。统一多通道最终融合与AI工具未接入，正式HTTPS部署仍待验收。",
-      "acceptanceNeeded": "统一多通道最终融合和AI工具；更多真实异常/多样本链路；独立人工数据集的开关消融、资源/并发/P95及正式部署。",
+      "notes": "固定摘要 INT8 BGE cross-encoder 已接入 Java 显式 HYBRID_RERANK、Android 片段入口，已有单条真实抖音设备链路验收。本轮增加统一四通道融合后 LOCAL_RERANK，真实文字槽位重排、纯图像锚定、原RRF与模型分数分列、逐来源快照核对；关闭与失败保留基线。统一后端具备单元及真实MySQL/CPU模型夹具测试，但统一Android页面与AI工具尚未接入，未完成独立多样本质量/P95评测及正式HTTPS部署。",
+      "acceptanceNeeded": "统一搜索Android页面及AI工具接入；更多真实异常/多样本链路；独立人工数据集的开关消融、资源/并发/P95及正式部署。",
       "proofRefs": []
     },
     {

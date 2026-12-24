@@ -15,10 +15,16 @@ import org.springframework.web.bind.annotation.*;
 public class UnifiedSearchController {
     private final SearchService search;
     private final ImageSearchService images;
+    private final UnifiedRerankService reranker;
 
     public UnifiedSearchController(SearchService search, ImageSearchService images) {
+        this(search, images, null);
+    }
+    @org.springframework.beans.factory.annotation.Autowired
+    public UnifiedSearchController(SearchService search, ImageSearchService images, UnifiedRerankService reranker) {
         this.search = search;
         this.images = images;
+        this.reranker = reranker;
     }
 
     public enum Channel { HYBRID, NOTES, SCREEN, IMAGES }
@@ -27,17 +33,46 @@ public class UnifiedSearchController {
     }
     public record Item(long fragmentId, String title, String author, LocalDate businessDate,
                        String videoMediaPath, String coverMediaPath, SearchResponse.Match match,
-                       List<Evidence> evidence, double score) {
+                       List<Evidence> evidence, double score,
+                       @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) Double rerankScore) {
+        public Item(long id, String title, String author, LocalDate date, String video, String cover,
+                    SearchResponse.Match match, List<Evidence> evidence, double score) {
+            this(id,title,author,date,video,cover,match,evidence,score,null);
+        }
+        public Item { evidence = List.copyOf(evidence); }
         @Override public String toString() { return "Item[" + fragmentId + "]"; }
     }
-    public record Result(List<Item> items, Map<Channel, String> unavailable) {}
+    public record Result(List<Item> items, Map<Channel, String> unavailable, SearchResponse.Ranking ranking, String policy) {
+        public Result(List<Item> items, Map<Channel,String> unavailable) {
+            this(items,unavailable,new SearchResponse.Ranking("NOT_REQUESTED",null,0,null),"RRF");
+        }
+        public Result { items=List.copyOf(items);unavailable=Map.copyOf(unavailable); }
+    }
+    public enum Mode { RRF, LOCAL_RERANK }
+    record Snapshot(List<Item> points, Map<Channel,String> unavailable) {}
 
     @PostMapping("/unified")
     public ResponseEntity<Result> unified(@AuthenticationPrincipal CurrentUser user, @RequestBody SearchRequest request,
-                                          @RequestParam(defaultValue = "3") int perVideo) {
+                                          @RequestParam(defaultValue = "3") int perVideo,
+                                          @RequestParam(defaultValue = "RRF") Mode mode) {
+        if (mode == Mode.RRF) return unified(user, request, perVideo);
+        if (reranker != null) return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(reranker.search(user.id(),request,perVideo));
+        var base=unified(user,request,perVideo).getBody();
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new Result(base.items(),base.unavailable(),
+                new SearchResponse.Ranking("DISABLED",null,0,null),"RRF"));
+    }
+
+    public ResponseEntity<Result> unified(CurrentUser user, SearchRequest request, int perVideo) {
         if (perVideo < 1 || perVideo > 10) throw SearchService.invalid();
         long owner = user.id();
         var scope = SearchService.validate(owner, request);
+        var snapshot=collect(owner,request,search,images);
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(new Result(choose(ordered(snapshot.points()),scope.limit(),perVideo), snapshot.unavailable()));
+    }
+
+    static Snapshot collect(long owner, SearchRequest request, SearchService search, ImageSearchService images) {
+        var scope=SearchService.validate(owner,request);
         // Retrieve beyond the final video cutoff so a consensus hit can rise across channels.
         var pool = new SearchRequest(scope.query(), scope.fromDate(), scope.toDate(), request.category(),
                 scope.author(), scope.keyword(), 20, scope.intentKind(), scope.intentKeyword(), scope.platform(), scope.topicId());
@@ -67,8 +102,18 @@ public class UnifiedSearchController {
         } catch (ApiException e) {
             recordFailure(unavailable, Channel.IMAGES, e);
         }
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-                .body(new Result(fusion.results(scope.limit(), perVideo), unavailable));
+        return new Snapshot(fusion.all(), Map.copyOf(unavailable));
+    }
+
+    static List<Item> ordered(List<Item> points) {
+        return points.stream().sorted(Comparator.comparingDouble(Item::score).reversed()
+                .thenComparingLong(Item::fragmentId).thenComparingLong(i -> i.match().startMs())).toList();
+    }
+    // Input order is authoritative. Model scores are not comparable to image cosine or RRF.
+    static List<Item> choose(List<Item> ordered, int limit, int perVideo) {
+        var groups=new LinkedHashMap<Long,List<Item>>();
+        for(var point:ordered)groups.computeIfAbsent(point.fragmentId(), ignored->new ArrayList<>()).add(point);
+        return groups.values().stream().limit(limit).flatMap(group->group.stream().limit(perVideo)).toList();
     }
 
     private static void recordFailure(Map<Channel, String> unavailable, Channel channel, ApiException error) {
@@ -92,13 +137,9 @@ public class UnifiedSearchController {
             point.evidence.add(hit);
         }
 
-        List<Item> results(int limit, int perVideo) {
-            Comparator<Item> best = Comparator.comparingDouble(Item::score).reversed()
-                    .thenComparingLong(Item::fragmentId).thenComparingLong(i -> i.match().startMs());
+        List<Item> all() {
             return videos.values().stream()
-                    .map(points -> points.values().stream().map(Point::item).sorted(best).limit(perVideo).toList())
-                    .sorted(Comparator.comparing(List::getFirst, best)).limit(limit)
-                    .flatMap(List::stream).toList();
+                    .flatMap(points -> points.values().stream().map(Point::item)).toList();
         }
     }
 
