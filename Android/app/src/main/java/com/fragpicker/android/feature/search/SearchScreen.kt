@@ -16,6 +16,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
@@ -62,6 +63,7 @@ private fun SearchContent(
 ) {
     BackHandler(onBack = onBack)
     val keyboard = LocalSoftwareKeyboardController.current
+    val focus = LocalFocusManager.current
     var query by rememberSaveable { mutableStateOf("") }
     var author by rememberSaveable { mutableStateOf("") }
     var keyword by rememberSaveable { mutableStateOf("") }
@@ -82,9 +84,10 @@ private fun SearchContent(
     var mode by rememberSaveable { mutableStateOf(SearchMode.VIDEOS) }
     var hybrid by rememberSaveable { mutableStateOf(true) }
     var rerank by rememberSaveable { mutableStateOf(false) }
+    var unifiedRerank by rememberSaveable { mutableStateOf(false) }
     var rankingNotice by remember { mutableStateOf<String?>(null) }
-    val requestingRerank = mode == SearchMode.SEGMENTS && hybrid && rerank
     val unified = mode == SearchMode.UNIFIED
+    val requestingRerank = (mode == SearchMode.SEGMENTS && hybrid && rerank) || (unified && unifiedRerank)
     var partial by remember { mutableStateOf<String?>(null) }
     val visual = mode == SearchMode.VISUAL
     val notes = mode == SearchMode.NOTES
@@ -137,21 +140,25 @@ private fun SearchContent(
         revision++
     }
 
-    fun selectMode(choice: SearchMode, useHybrid: Boolean = hybrid, useRerank: Boolean = rerank) {
+    fun selectMode(choice: SearchMode, useHybrid: Boolean = hybrid, useRerank: Boolean = rerank,
+                   useUnifiedRerank: Boolean = unifiedRerank) {
+        focus.clearFocus()
+        keyboard?.hide()
         if (submitted != request || (browsing && choice != SearchMode.VIDEOS)) submitted = null
-        if (mode != choice || hybrid != useHybrid || rerank != useRerank || submitted == null || perVideo == 10) {
+        if (mode != choice || hybrid != useHybrid || rerank != useRerank || unifiedRerank != useUnifiedRerank || submitted == null || perVideo == 10) {
             hits = null
             error = null
             rankingNotice = null
         }
         hybrid = useHybrid
         rerank = useRerank && useHybrid
+        unifiedRerank = useUnifiedRerank
         mode = choice
         perVideo = if (choice == SearchMode.VIDEOS) 0 else 3
     }
 
     // Reissue only the last submitted query on return, never persist account results in a Bundle.
-    LaunchedEffect(submitted, revision, perVideo, mode, hybrid, rerank, cursor) {
+    LaunchedEffect(submitted, revision, perVideo, mode, hybrid, rerank, unifiedRerank, cursor) {
         val body = submitted ?: run { loading = false; rankingNotice = null; return@LaunchedEffect }
         loading = true
         rankingNotice = null
@@ -173,7 +180,7 @@ private fun SearchContent(
                     }
                     if (before != null) append("&before=$before")
                 }
-                unified -> "/api/v1/search/unified?perVideo=$perVideo"
+                unified -> "/api/v1/search/unified?perVideo=$perVideo" + if (unifiedRerank) "&mode=LOCAL_RERANK" else ""
                 images -> "/api/v1/search/images?perVideo=$perVideo"
                 notes -> "/api/v1/search/notes?perVideo=$perVideo"
                 visual -> "/api/v1/search/visual?perVideo=$perVideo"
@@ -190,7 +197,7 @@ private fun SearchContent(
             hits = if (before == null) page else (hits.orEmpty() + page).distinctBy { it.getLong("fragmentId") }
             nextBefore = next
             partial = missingChannels(response.optJSONObject("unavailable"))
-            rankingNotice = if (requestingRerank) searchRankingMessage(response) else null
+            rankingNotice = if (requestingRerank) searchRankingMessage(response, unified) else null
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
@@ -202,8 +209,10 @@ private fun SearchContent(
                 "SEARCH_INDEX_INVALID" -> "索引需要重新生成，暂时无法检索这些片段。"
                 "SEARCH_SCOPE_TOO_LARGE", "SEARCH_TIMEOUT" -> "搜索范围过大，请缩小收藏日期范围后重试。"
                 else -> when {
-                    requestingRerank && (failure as? AuthApiFailure)?.status == 404 -> "当前服务不支持本地重排序，请切换到「混合检索」。"
-                    requestingRerank && (failure as? AuthApiFailure)?.status == 400 -> "重排序请求未被服务接受，请检查条件或切换到「混合检索」。"
+                    requestingRerank && (failure as? AuthApiFailure)?.status == 404 ->
+                        "当前服务不支持本地重排序，请切换到「${if (unified) "融合检索" else "混合检索"}」。"
+                    requestingRerank && (failure as? AuthApiFailure)?.status == 400 ->
+                        "重排序请求未被服务接受，请检查条件或切换到「${if (unified) "融合检索" else "混合检索"}」。"
                     else -> failureMessage(failure)
                 }
             }
@@ -275,6 +284,19 @@ private fun SearchContent(
                     Text(if (requestingRerank) "在混合候选中使用本地模型重新排序，需服务端开启。分数不代表知识结论真实度。"
                          else if (hybrid) "结合原文词语和语义找片段，首次建立索引可能稍慢。"
                          else "逐条比较语义相似度，优先显示含有原词的片段。",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            if (unified) item {
+                Column {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(selected = !unifiedRerank, onClick = { selectMode(mode, useUnifiedRerank = false) },
+                            label = { Text("融合检索") }, modifier = Modifier.testTag("rank_unified_rrf"))
+                        FilterChip(selected = unifiedRerank, onClick = { selectMode(mode, useUnifiedRerank = true) },
+                            label = { Text("本地重排序") }, modifier = Modifier.testTag("rank_unified_rerank"))
+                    }
+                    Text(if (unifiedRerank) "融合后仅对有原文、笔记或有效画面文字的候选评分；纯图片与未评分槽位保留。需服务端开启。"
+                         else "融合原文、画面文字、笔记和相似画面的检索结果，不调用重排序模型。",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
@@ -350,7 +372,7 @@ private fun SearchContent(
                         else -> "${counts.size} 条视频 · ${rows.size} 个片段"
                     })
                     if (perVideo == 3 && counts.values.any { it == 3 }) {
-                        TextButton(onClick = { perVideo = 10 }, modifier = Modifier.testTag("search_more")) {
+                        TextButton(onClick = { focus.clearFocus(); keyboard?.hide(); perVideo = 10 }, modifier = Modifier.testTag("search_more")) {
                             Text(when {
                                 notes -> "展开更多笔记 · 每条视频最多 10 条"
                                 visual || images -> "展开更多画面 · 每条视频最多 10 帧"

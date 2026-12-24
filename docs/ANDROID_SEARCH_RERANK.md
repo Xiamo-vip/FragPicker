@@ -57,5 +57,6 @@ Android APK 构建、lint、设备组件测试与回滚分别记录。
 Java 已有独立真实 MySQL/Spring/CPU 模型联调记录；组件测试不冒充完整链路。
 新增 [真实链路验收](RERANK_LIVE_ACCEPTANCE.md) 使用已有单条视频，验证真实 MainActivity、
 当前账号、后端 BGE、CPU 重排序、来源时间、私有媒体播放推进及 Surface 解码。
-这仍不是正式 HTTPS 部署或多视频质量实验。统一多通道最终重排、AI 工具接入、
-正式部署、更多异常链路及独立质量/性能实验仍需继续验收。
+这仍不是正式 HTTPS 部署或多视频质量实验。统一多通道后端重排已另行实现，
+Android 综合搜索的独立入口见 [ANDROID_UNIFIED_RERANK.md](ANDROID_UNIFIED_RERANK.md)。
+综合模式真实设备联调、AI 工具接入、正式部署、更多异常链路及独立质量/性能实验仍需验收。

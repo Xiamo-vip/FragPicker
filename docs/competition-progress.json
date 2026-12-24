@@ -1,7 +1,7 @@
 {
   "schema": "fragpicker-competition-progress/v1",
-  "basisCommit": "2c69fb10f665cdd68e32b2555b08b4a0226a5fb6",
-  "auditedAt": "2026-12-24T09:35:30+08:00",
+  "basisCommit": "b2c7a90ff74f38959e81ab880f814c4f76d5d779",
+  "auditedAt": "2026-12-24T10:30:23+08:00",
   "fullGoalComplete": false,
   "scope": "用户完整12阶段升级计划、跨模块约束、综合验收及参赛交付；核心优先，零碎功能可延期但不能算完成",
   "stateLabels": {
@@ -326,7 +326,7 @@
     },
     "Android/app/src/main/java/com/fragpicker/android/feature/search/SearchScreen.kt": {
       "kind": "file",
-      "sha256": "57c0c7619f3394a93f949a0052db7c462b70362439991ebd34565049fe13c7bf"
+      "sha256": "cea426dfd82b63ad993b2fe8c9996b5bc018637f1767faf43f3feabc83c1ef8c"
     },
     "Server/src/test/java/com/fragpicker/knowledge/search/SearchServiceTest.java": {
       "kind": "file",
@@ -634,7 +634,7 @@
     },
     "Android/app/src/main/java/com/fragpicker/android/feature/search/SearchRanking.kt": {
       "kind": "file",
-      "sha256": "fcea329ab4a29bd24656e3f27ac2ccd1192ef20a81e45ca61b8de6787d7a4493"
+      "sha256": "67b97c53d22cf59b0f4563f64a931c0aa3e0ddf422d993e65c2ce813c64b8be2"
     },
     "Android/app/src/androidTest/java/com/fragpicker/android/SearchRerankTest.kt": {
       "kind": "file",
@@ -642,7 +642,7 @@
     },
     "docs/ANDROID_SEARCH_RERANK.md": {
       "kind": "file",
-      "sha256": "f7f9772f75d95e7afc8040b23e173e5c3d471029f1729db5e3355bcd6cbf96b1"
+      "sha256": "07e24abf52d0816fa1186f5b3a1f73bde4161f9a02f8cdd24f7e8a178eebee81"
     },
     "Server/scripts/CoreRuntime.py": {
       "kind": "file",
@@ -682,7 +682,15 @@
     },
     "docs/UNIFIED_RERANK.md": {
       "kind": "file",
-      "sha256": "ae5e8b2356c4e7c816d042fcd8b285bf8957549ea9abf4c47cbc5857e345aab3"
+      "sha256": "973b740d8362a4bfa68dbf550dde7814fd376c7895ebd1fd5fefbc5d5f215a96"
+    },
+    "Android/app/src/androidTest/java/com/fragpicker/android/SearchUnifiedRerankTest.kt": {
+      "kind": "file",
+      "sha256": "003b9c191b9064787cced3c6c5063674237349965f6cc2d58292a886e7044ada"
+    },
+    "docs/ANDROID_UNIFIED_RERANK.md": {
+      "kind": "file",
+      "sha256": "8ad91bcc6cd70a2c19c8a5098b6dbcd0f9d9f6afbdc81057ad26fed5cc86d222"
     }
   },
   "requirements": [
@@ -1956,10 +1964,12 @@
         "Server/src/main/java/com/fragpicker/knowledge/search/ImageSearchMapper.java",
         "Server/src/test/java/com/fragpicker/knowledge/search/UnifiedRerankTest.java",
         "Server/src/test/java/com/fragpicker/knowledge/search/UnifiedRerankIntegrationTest.java",
-        "docs/UNIFIED_RERANK.md"
+        "docs/UNIFIED_RERANK.md",
+        "Android/app/src/androidTest/java/com/fragpicker/android/SearchUnifiedRerankTest.kt",
+        "docs/ANDROID_UNIFIED_RERANK.md"
       ],
-      "notes": "固定摘要 INT8 BGE cross-encoder 已接入 Java 显式 HYBRID_RERANK、Android 片段入口，已有单条真实抖音设备链路验收。本轮增加统一四通道融合后 LOCAL_RERANK，真实文字槽位重排、纯图像锚定、原RRF与模型分数分列、逐来源快照核对；关闭与失败保留基线。统一后端具备单元及真实MySQL/CPU模型夹具测试，但统一Android页面与AI工具尚未接入，未完成独立多样本质量/P95评测及正式HTTPS部署。",
-      "acceptanceNeeded": "统一搜索Android页面及AI工具接入；更多真实异常/多样本链路；独立人工数据集的开关消融、资源/并发/P95及正式部署。",
+      "notes": "固定摘要 INT8 BGE cross-encoder 已接入 Java 片段及统一融合后重排。Android 现增加综合搜索独立 LOCAL_RERANK 入口，保持服务端顺序和各来源时间，区分纯视觉未评分、未知策略、关闭与回退。片段与综合选择独立，账号与迟到取消沿用隔离机制；组件验收使用受控回调，不等于真实综合模式联调。此前已有1条真实抖音片段模式设备链路验收。AI工具、独立多样本质量/P95及正式HTTPS部署仍未完成。",
+      "acceptanceNeeded": "综合模式真实设备到后端/模型链路；AI工具接入；更多真实异常/多样本；独立人工数据集的开关消融、资源/并发/P95及正式部署。",
       "proofRefs": []
     },
     {

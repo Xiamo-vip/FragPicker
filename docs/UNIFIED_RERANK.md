@@ -61,6 +61,8 @@
 & .tools/media-env/Scripts/python.exe Server/scripts/Test-Rerank.py --directory .tools/reranker --server .fragpicker-runtime/unified-rerank-2c69fb1/modified-work/Server --mysql-bin 'C:/Program Files/MySQL/MySQL Server 8.0/bin'
 ```
 
-本模块仅后端。Android 既有重排按钮仍调用片段搜索；统一搜索页面与 AI 工具接入、
-多样本真实视频、独立人工评测/消融、资源/并发 P95、正式 HTTPS 部署仍待验收。
+此文对应后端模块。Android 综合搜索现提供独立显式入口，见
+[ANDROID_UNIFIED_RERANK.md](ANDROID_UNIFIED_RERANK.md)，其设备组件测试使用受控响应。
+综合模式真实设备联调、AI 工具接入、多样本真实视频、独立人工评测/消融、
+资源/并发 P95、正式 HTTPS 部署仍待验收。
 完整比赛计划未完成，CPU 重排条目继续标记为部分实现。
