@@ -1,7 +1,7 @@
 {
   "schema": "fragpicker-competition-progress/v1",
-  "basisCommit": "95d4255e17b957d93ddef97cc309584985108558",
-  "auditedAt": "2026-12-24T17:47:43+08:00",
+  "basisCommit": "dc0ad15ce3cd47da08e380591040d688df738609",
+  "auditedAt": "2026-12-24T18:46:08+08:00",
   "fullGoalComplete": false,
   "scope": "用户完整12阶段升级计划、跨模块约束、综合验收及参赛交付；核心优先，零碎功能可延期但不能算完成",
   "stateLabels": {
@@ -1046,7 +1046,7 @@
     },
     "docs/MEDIA_CLIPS.md": {
       "kind": "file",
-      "sha256": "fb7740e15732fa36fe9ef7864c542cb7555e00cdfc4d2b00a43e106f9dc09417"
+      "sha256": "59fb30ab7088924f7c181c23f601e67a7da8f4e1168d454824aea522969b863b"
     },
     "Server/src/main/java/com/fragpicker/offline/OfflinePackageProtocol.java": {
       "kind": "file",
@@ -1082,7 +1082,7 @@
     },
     "docs/OFFLINE_VIDEO_PACKAGES.md": {
       "kind": "file",
-      "sha256": "a51d897de59a593e534989b622480c29077d09cdf8f233bd840db1d841110168"
+      "sha256": "72c836b12eb84c7054421105ae44901a3d4f96899feb2484b73179832b07b4a7"
     },
     "Server/src/test/java/com/fragpicker/learning/report/OfflineClipPackageIntegrationTest.java": {
       "kind": "file",
@@ -1103,6 +1103,74 @@
     "Server/src/test/java/com/fragpicker/offline/OfflineClipMigrationTest.java": {
       "kind": "file",
       "sha256": "bb2407e5b40016c1acf0d68901b8b2acd027302208e72b60e1be64aa7a5e1076"
+    },
+    "Android/app/src/main/java/com/fragpicker/android/feature/offline/OfflineBundle.kt": {
+      "kind": "file",
+      "sha256": "c45e1e57e55b949da45f53094f32305f85f320bff27eaa014fc3a69ee9c51183"
+    },
+    "Android/app/src/main/java/com/fragpicker/android/feature/offline/OfflineDownloadModels.kt": {
+      "kind": "file",
+      "sha256": "2fcc1191c1fd44c5fa37358596edad478b136ab242d05eb482e54e7dea40eb58"
+    },
+    "Android/app/src/main/java/com/fragpicker/android/feature/offline/OfflineDownloads.kt": {
+      "kind": "file",
+      "sha256": "cc7b08f3507c959f541a40ccba42ff307866d086e35feb985f316f69ae7b3f06"
+    },
+    "Android/app/src/main/java/com/fragpicker/android/feature/offline/OfflineDownloadEngine.kt": {
+      "kind": "file",
+      "sha256": "2b2665f118d124341915de9f771d20825760edd42cc3de0ef4b19954f69cfbd7"
+    },
+    "Android/app/src/main/java/com/fragpicker/android/feature/offline/OfflineLibrary.kt": {
+      "kind": "file",
+      "sha256": "9ebc2d7e1d300f9edfb5c7747e99054c192a10757677b4ba95b61913f19df888"
+    },
+    "Android/app/src/main/java/com/fragpicker/android/feature/offline/OfflineRoute.kt": {
+      "kind": "file",
+      "sha256": "5061b6a536f5cb4959b49eeb08ff7655828fffbd7fbc7618abf89b76943aac5a"
+    },
+    "Android/app/src/main/java/com/fragpicker/android/feature/offline/OfflineClips.kt": {
+      "kind": "file",
+      "sha256": "72695da09e691adfed8a04a595ba840f780f474418cccdda88bceeb39fb6821f"
+    },
+    "Android/app/src/main/java/com/fragpicker/android/feature/offline/OfflineClipPlayer.kt": {
+      "kind": "file",
+      "sha256": "cb7a0221d09add703d8e47ee48a5d6e65dc41cf02257fabcdafa2aadf0caf0f9"
+    },
+    "Android/app/src/main/java/com/fragpicker/android/feature/offline/OfflineClipChoice.kt": {
+      "kind": "file",
+      "sha256": "796613305d37665d9b20f8320ad6fbac98e18b608467057e6da6c475a87d1ba1"
+    },
+    "Android/app/src/androidTest/java/com/fragpicker/android/OfflineClipBundleTest.kt": {
+      "kind": "file",
+      "sha256": "38362a9fafe623259fbb0ca16ecf9e73739764d97fb590783eca93695aa02c4d"
+    },
+    "Android/app/src/androidTest/java/com/fragpicker/android/OfflineClipLibraryTest.kt": {
+      "kind": "file",
+      "sha256": "e19ae5afe66e0858ccab429992100be3b9eef379e90c1af9cb14633e2cf0696a"
+    },
+    "Android/app/src/androidTest/java/com/fragpicker/android/OfflineClipPlayerTest.kt": {
+      "kind": "file",
+      "sha256": "36c308cdc674c599e00b000c0978439fb265d70573fede20bb4afa4c71219f45"
+    },
+    "Android/app/src/androidTest/java/com/fragpicker/android/OfflineClipChoiceTest.kt": {
+      "kind": "file",
+      "sha256": "c6342aa501a6076dc4b8cf86dc0e91ff4764ce74653899fc89127a800ce33e68"
+    },
+    "Android/app/src/androidTest/java/com/fragpicker/android/OfflineClipDownloadTest.kt": {
+      "kind": "file",
+      "sha256": "c9dc1f7291c13c61510f92f50ee82deb2ca75b5a71777f8606ca002dd5a7a4a9"
+    },
+    "Android/app/src/androidTest/java/com/fragpicker/android/OfflineClipColdStartTest.kt": {
+      "kind": "file",
+      "sha256": "c9f057a794e174931c89c3929a25351e161fdeea86d7ac3a55b6858ab206e062"
+    },
+    "docs/ANDROID_OFFLINE_VIDEO.md": {
+      "kind": "file",
+      "sha256": "ebe91bb9b52aefff15881fabc223806663568e72879ec1a1597aef3b5d752a1e"
+    },
+    "Android/scripts/Test-OfflineClips.ps1": {
+      "kind": "file",
+      "sha256": "d477a78fec2e67a0c7f5a525dc27e3d72d4307a1bba59bc94f992a757bda9360"
     }
   },
   "requirements": [
@@ -3710,10 +3778,27 @@
         "Server/src/test/java/com/fragpicker/offline/OfflineClipCodecTest.java",
         "Server/src/test/java/com/fragpicker/offline/OfflineClipMigrationTest.java",
         "Server/src/test/java/com/fragpicker/DatabaseMigrationTest.java",
-        "Server/src/test/java/com/fragpicker/LegacyUpgradeIntegrationTest.java"
+        "Server/src/test/java/com/fragpicker/LegacyUpgradeIntegrationTest.java",
+        "Android/app/src/main/java/com/fragpicker/android/feature/offline/OfflineBundle.kt",
+        "Android/app/src/main/java/com/fragpicker/android/feature/offline/OfflineDownloadModels.kt",
+        "Android/app/src/main/java/com/fragpicker/android/feature/offline/OfflineDownloads.kt",
+        "Android/app/src/main/java/com/fragpicker/android/feature/offline/OfflineDownloadEngine.kt",
+        "Android/app/src/main/java/com/fragpicker/android/feature/offline/OfflineLibrary.kt",
+        "Android/app/src/main/java/com/fragpicker/android/feature/offline/OfflineRoute.kt",
+        "Android/app/src/main/java/com/fragpicker/android/feature/offline/OfflineClips.kt",
+        "Android/app/src/main/java/com/fragpicker/android/feature/offline/OfflineClipPlayer.kt",
+        "Android/app/src/main/java/com/fragpicker/android/feature/offline/OfflineClipChoice.kt",
+        "Android/app/src/androidTest/java/com/fragpicker/android/OfflineClipBundleTest.kt",
+        "Android/app/src/androidTest/java/com/fragpicker/android/OfflineClipLibraryTest.kt",
+        "Android/app/src/androidTest/java/com/fragpicker/android/OfflineClipPlayerTest.kt",
+        "Android/app/src/androidTest/java/com/fragpicker/android/OfflineClipChoiceTest.kt",
+        "Android/app/src/androidTest/java/com/fragpicker/android/OfflineClipDownloadTest.kt",
+        "Android/app/src/androidTest/java/com/fragpicker/android/OfflineClipColdStartTest.kt",
+        "docs/ANDROID_OFFLINE_VIDEO.md",
+        "Android/scripts/Test-OfflineClips.ps1"
       ],
-      "notes": "服务端OFFLINE_TOPIC_CLIPS_V2已接入显式选段、专题/用户归属、源视频哈希/范围/修订指纹、私有SDK校验、CPU编码及内容寻址MP4资源；V60保留V1数据。独立MySQL+本地对象存储HTTP+真实Python/FFmpeg发布资源后重开解码，V1和跨用户/取消/源变更清理分别测试；不是Android飞行模式完成。",
-      "acceptanceNeeded": "Android V2选择/严格解码/Room视频引用/缓存空间和播放器相对时间映射，自动增量更新及真实飞行模式闭环；含声真实素材音画同步和教学质量。",
+      "notes": "服务端V2/V60已验证；Android接入显式选段、持久化请求/断点下载、严格V2绑定/资源校验、Room视频行与本机播放器/源时间映射。SDK36模拟器13项新增测试通过（含实际VideoView时钟/PixelCopy），受控样例WRITE→force-stop→飞行模式/关闭网络→新进程搜索播放已通过并恢复网络；不是实际云包到手机联合验收。",
+      "acceptanceNeeded": "真实服务器CPU生成包到手机的联合验证，含关键帧/多段/音频样例、转写/笔记命中关联缓存片段、自动增量及低端/小屏覆盖。",
       "proofRefs": []
     },
     {

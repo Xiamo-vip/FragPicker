@@ -30,4 +30,4 @@ Java `ClipClient` 同步提供短检查点，在同一HTTP请求上观察业务�
 - 实际 Java→HTTP→Python→FFmpeg 使用受控静音原始视觉素材，返回文件再次解码检查红/蓝帧时刻、时长、无音轨与资源回收。它不是教学视频质量测试或真实用户实验。
 - 含声私有视频的音画同步与原音轨保留仍需后续真实素材验证；当前静音测试不代表这些分支已验证。
 - 全量 Java/MySQL、Python、原版回滚与命令/退出码记录在本机 `.fragpicker-runtime/media-clips-71355fd/VERIFICATION.txt`，条件跳过不当作已完成实际推理或外部服务联调。
-- 后续服务端 V2 接入显式选择、归属/源版本绑定、Manifest/内容寻址视频资源和取消清理；V1 保持 `includesVideoClips=false`。Android V2 下载/空间管理、Room资源引用、播放器相对时间映射、真实飞行模式闭环仍待完成。
+- 后续服务端 V2 接入显式选择、归属/源版本绑定、Manifest/内容寻址视频资源和取消清理；V1 保持 `includesVideoClips=false`。Android V2 下载、Room资源引用和本机播放器后续接入见 `ANDROID_OFFLINE_VIDEO.md`；真实服务器到设备的联合飞行模式、自动增量及含声素材验证仍待完成。

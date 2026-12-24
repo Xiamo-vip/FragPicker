@@ -14,6 +14,8 @@ import java.time.Instant
 import java.util.Locale
 
 internal const val OFFLINE_VERSION="OFFLINE_TOPIC_V1"
+internal const val OFFLINE_CLIP_VERSION="OFFLINE_TOPIC_CLIPS_V2"
+internal fun offlineVersion(clips:List<Long>)=if(clips.isEmpty())OFFLINE_VERSION else OFFLINE_CLIP_VERSION
 internal const val OFFLINE_REVIEW_VERSION="OFFLINE_REVIEW_SYNC_V1"
 internal const val OFFLINE_ALGORITHM="JAVA_FSRS_1.0.0_DEFAULT_V1"
 internal class OfflineFailure(val code:String):IllegalStateException(code)
@@ -55,23 +57,23 @@ internal object OfflineJson {
 }
 
 /** Metadata must come from the authenticated READY job, not a user-selected arbitrary archive. */
-internal data class OfflineInstall(val packageId:Long,val topicId:Long,val revision:Long,val manifestSha:String,val serverInstanceId:String?=null){
-    init{offRequire(packageId>0 && topicId>0 && revision>0 && revision<Long.MAX_VALUE);offSha(manifestSha);serverInstanceId?.let(::offInstance)}
+internal data class OfflineInstall(val packageId:Long,val topicId:Long,val revision:Long,val manifestSha:String,val serverInstanceId:String?=null,val version:String?=null){
+    init{offRequire(packageId>0 && topicId>0 && revision>0 && revision<Long.MAX_VALUE);offSha(manifestSha);serverInstanceId?.let(::offInstance);offRequire(version==null || version in setOf(OFFLINE_VERSION,OFFLINE_CLIP_VERSION))}
 }
 internal data class OfflineResource(val sha:String,val kind:String,val mime:String,val size:Long){override fun toString()="OfflineResource[kind=$kind,size=$size]"}
-internal data class OfflineManifest(val receipt:OfflineInstall,val fingerprint:String,val generatedAt:Instant,val documentSha:String,val includesImages:Boolean,val total:Long,val resources:List<OfflineResource>,val raw:String){
+internal data class OfflineManifest(val receipt:OfflineInstall,val fingerprint:String,val generatedAt:Instant,val documentSha:String,val includesImages:Boolean,val total:Long,val resources:List<OfflineResource>,val raw:String,val version:String=OFFLINE_VERSION,val includesClips:Boolean=false){
     override fun toString()="OfflineManifest[REDACTED]"
     companion object {
         fun read(receipt:OfflineInstall,bytes:ByteArray):OfflineManifest=try{decode(receipt,bytes)}catch(e:OfflineFailure){throw e}catch(_:Exception){throw OfflineFailure("OFFLINE_INVALID_BUNDLE")}
         private fun decode(receipt:OfflineInstall,bytes:ByteArray):OfflineManifest {
             offRequire(offHash(bytes)==receipt.manifestSha);val j=OfflineJson.read(bytes,512*1024)
             j.offKeys("version","packageId","topicId","inputFingerprint","generatedAt","documentSha256","totalBytes","reviewSyncVersion","includesImages","includesVideoClips","resources")
-            offRequire(j.offText("version")==OFFLINE_VERSION && j.offText("reviewSyncVersion")==OFFLINE_REVIEW_VERSION && j.offLong("packageId",1)==receipt.packageId && j.offLong("topicId",1)==receipt.topicId && !j.offBool("includesVideoClips"))
+            offRequire(j.offText("version") in setOf(OFFLINE_VERSION,OFFLINE_CLIP_VERSION) && (receipt.version==null || j.offText("version")==receipt.version) && j.offText("reviewSyncVersion")==OFFLINE_REVIEW_VERSION && j.offLong("packageId",1)==receipt.packageId && j.offLong("topicId",1)==receipt.topicId && j.offBool("includesVideoClips")== (j.offText("version")==OFFLINE_CLIP_VERSION))
             val fingerprint=j.offText("inputFingerprint");offSha(fingerprint);val document=j.offText("documentSha256");offSha(document)
             val resources=j.offArray("resources",4096);offRequire(resources.length()>0);val seen=hashSetOf<String>()
-            val list=(0 until resources.length()).map{i->val r=resources.getJSONObject(i);r.offKeys("sha256","kind","contentType","sizeBytes");val sha=r.offText("sha256");offSha(sha);offRequire(seen.add(sha));val kind=r.offText("kind");val mime=r.offText("contentType");val size=r.offLong("sizeBytes",1);offRequire(size<=16*1024*1024 && (kind=="DOCUMENT" && mime=="application/json" || kind=="FRAME" && mime=="image/jpeg" && size<=3*1024*1024));OfflineResource(sha,kind,mime,size)}
+            val list=(0 until resources.length()).map{i->val r=resources.getJSONObject(i);r.offKeys("sha256","kind","contentType","sizeBytes");val sha=r.offText("sha256");offSha(sha);offRequire(seen.add(sha));val kind=r.offText("kind");val mime=r.offText("contentType");val size=r.offLong("sizeBytes",1);offRequire(size<=16*1024*1024 && (kind=="DOCUMENT" && mime=="application/json" || kind=="FRAME" && mime=="image/jpeg" && size<=3*1024*1024 || j.offText("version")==OFFLINE_CLIP_VERSION && kind=="VIDEO_CLIP" && mime=="video/mp4" && size>=32));OfflineResource(sha,kind,mime,size)}
             val total=j.offLong("totalBytes",1);val images=j.offBool("includesImages");offRequire(total<=64*1024*1024 && list.sumOf{it.size}==total && list.count{it.kind=="DOCUMENT"}==1 && list.single{it.kind=="DOCUMENT"}.sha==document && (images || list.none{it.kind=="FRAME"}))
-            return OfflineManifest(receipt,fingerprint,Instant.parse(j.offText("generatedAt")),document,images,total,list,bytes.toString(Charsets.UTF_8))
+            offRequire((list.any{it.kind=="VIDEO_CLIP"})==j.offBool("includesVideoClips"));return OfflineManifest(receipt,fingerprint,Instant.parse(j.offText("generatedAt")),document,images,total,list,bytes.toString(Charsets.UTF_8),j.offText("version"),j.offBool("includesVideoClips"))
         }
     }
 }
@@ -82,8 +84,8 @@ internal data class OfflineProjection(val title:String,val builtAt:Instant,val r
         fun read(manifest:OfflineManifest,bytes:ByteArray):OfflineProjection=try{decode(manifest,bytes)}catch(e:OfflineFailure){throw e}catch(_:Exception){throw OfflineFailure("OFFLINE_INVALID_BUNDLE")}
         private fun decode(manifest:OfflineManifest,bytes:ByteArray):OfflineProjection {
             offRequire(offHash(bytes)==manifest.documentSha)
-            val doc=OfflineJson.read(bytes,16*1024*1024);doc.offKeys("version","sourceFingerprint","builtAt","reviewSyncVersion","timeZone","timeUnits","meaning","knowledge","reviewStates")
-            offRequire(doc.offText("version")==OFFLINE_VERSION && doc.offText("sourceFingerprint")==manifest.fingerprint && doc.offText("reviewSyncVersion")==OFFLINE_REVIEW_VERSION && doc.offText("timeZone")=="UTC" && doc.offText("timeUnits")=="milliseconds" && doc.offText("meaning")=="ORIGINAL_TRANSCRIPT_AND_OCR;INFERRED_CAPTIONS_SUMMARIES_RELATIONS;NO_MASTERY_CLAIM")
+            val doc=OfflineJson.read(bytes,16*1024*1024);doc.offKeys(*(listOf("version","sourceFingerprint","builtAt","reviewSyncVersion","timeZone","timeUnits","meaning","knowledge","reviewStates")+if(manifest.includesClips)listOf("videoClips") else emptyList()).toTypedArray())
+            offRequire(doc.offText("version")==manifest.version && doc.offText("sourceFingerprint")==manifest.fingerprint && doc.offText("reviewSyncVersion")==OFFLINE_REVIEW_VERSION && doc.offText("timeZone")=="UTC" && doc.offText("timeUnits")=="milliseconds" && doc.offText("meaning")=="ORIGINAL_TRANSCRIPT_AND_OCR;INFERRED_CAPTIONS_SUMMARIES_RELATIONS;NO_MASTERY_CLAIM")
             val built=Instant.parse(doc.offText("builtAt"));offRequire(!built.isAfter(manifest.generatedAt.plusSeconds(300)))
             val k=doc.getJSONObject("knowledge");offRequire(k.offText("version")=="PORTABLE_KNOWLEDGE_V1" && k.offText("scope")=="TOPIC" && k.offText("idScope")=="SERVER_INSTANCE_LOCAL_IDS" && k.offBool("includesImages")==manifest.includesImages && k.offText("timeZone")=="UTC" && k.offText("timeUnits")=="milliseconds")
             val ids=k.offArray("selectionIds",1);offRequire(ids.length()==1 && (ids.get(0) is Long || ids.get(0) is Int) && ids.getLong(0)==manifest.receipt.topicId)
@@ -111,6 +113,7 @@ internal data class OfflineProjection(val title:String,val builtAt:Instant,val r
                 }
                 for(kind in listOf("CONCEPT","RELATION")){val a=v.offArray(if(kind=="CONCEPT")"concepts" else "relations");for(n in 0 until a.length()){val e=a.getJSONObject(n);add(id,kind,"$kind:$id:$n",if(kind=="CONCEPT")e.offLong("id",1) else null,e.offMaybeLong("start_ms"),e.offMaybeLong("end_ms"),heading,e.offMaybeText("display_name")+"\n"+e.offMaybeText("content"),e)}}
             }
+            rows+=OfflineClip.readRows(manifest,doc,rows)
             offRequire(referenced==manifest.resources.filter{it.kind=="FRAME"}.map{it.sha}.toSet())
             val states=mutableListOf<OfflineCardState>();val seen=hashSetOf<Long>();val stateArray=doc.offArray("reviewStates")
             for(i in 0 until stateArray.length()){val s=stateArray.getJSONObject(i);val id=s.offLong("cardId",1);offRequire(id in cards && seen.add(id));val availability=s.offText("availability");val revision=s.offMaybeLong("cardRevision");offRequire(availability in setOf("AVAILABLE","UNAVAILABLE") && (availability!="AVAILABLE" || revision==cards[id]));val raw=s.toString();offRequire(raw.length<=65536);states+=OfflineCardState(id,revision,availability,built.toEpochMilli(),raw,manifest.receipt.serverInstanceId)}

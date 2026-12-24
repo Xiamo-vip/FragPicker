@@ -50,13 +50,15 @@ internal class OfflineLibrary(context:Context,val owner:Long,val base:String,pri
     fun pending(limit:Int=32)=access{dao,_->offRequire(limit in 1..64);dao.events(limit)}
 
     /** Only verified resources are published; metadata/FTS/ref replacement is one Room transaction. */
-    fun install(receipt:OfflineInstall,manifestBytes:ByteArray,open:(OfflineResource)->InputStream)=access{dao,dir->
+    fun install(receipt:OfflineInstall,manifestBytes:ByteArray,open:(OfflineResource)->InputStream)=install(receipt,manifestBytes,null,open)
+    fun install(receipt:OfflineInstall,manifestBytes:ByteArray,expectedClips:List<Long>?,open:(OfflineResource)->InputStream)=access{dao,dir->
         val manifest=OfflineManifest.read(receipt,manifestBytes)
         receipt.serverInstanceId?.let{checkBinding(dao,it)}
         val tombstone=dao.revocation(receipt.packageId)
         offRequire(tombstone==null || tombstone.serverInstanceId!=receipt.serverInstanceId || tombstone.revision<receipt.revision,"OFFLINE_SOURCE_REVOKED")
         val existing=dao.pack(receipt.packageId)
         if(existing!=null){offRequire(existing.manifestSha==receipt.manifestSha && existing.revision==receipt.revision,"OFFLINE_PACKAGE_CHANGED");if(manifest.resources.all{validFile(File(dir,it.sha),it)}){
+            if(expectedClips!=null)checkClips(OfflineProjection.read(manifest,File(dir,manifest.documentSha).readBytes()),expectedClips)
             if(receipt.serverInstanceId!=null && existing.serverInstanceId==null){val projection=OfflineProjection.read(manifest,File(dir,manifest.documentSha).readBytes());handle.db.runInTransaction{bind(dao,receipt.serverInstanceId);dao.bindPackage(existing.id,receipt.serverInstanceId);insertStates(dao,projection.states)}}
             offRequire(receipt.serverInstanceId==null || existing.serverInstanceId==null || existing.serverInstanceId==receipt.serverInstanceId,"OFFLINE_INSTANCE_CHANGED");prune(dao,dir);return@access dao.pack(existing.id)!!}}
         prune(dao,dir)
@@ -70,6 +72,8 @@ internal class OfflineLibrary(context:Context,val owner:Long,val base:String,pri
             }
             val document=files.entries.single{it.key.sha==manifest.documentSha}.value.readBytes()
             val projection=OfflineProjection.read(manifest,document)
+            if(expectedClips!=null)checkClips(projection,expectedClips)
+            for(row in projection.rows.filter{it.kind=="VIDEO_CLIP"}){val clip=OfflineClip.read(JSONObject(row.payload));val file=files.entries.single{it.key.sha==clip.sha}.value;offRequire(kotlin.math.abs(offlineVideoDuration(file)-clip.duration)<=200,"OFFLINE_RESOURCE_CORRUPT")}
             val row=OfflinePackageRow(receipt.packageId,receipt.topicId,projection.title,receipt.revision,manifest.fingerprint,receipt.manifestSha,manifest.raw,projection.builtAt.toString(),clock.millis(),manifest.total,receipt.serverInstanceId)
             live()
             // File renames precede commit: crashes leave at most unreferenced bytes, never visible partial packages.
@@ -94,6 +98,14 @@ internal class OfflineLibrary(context:Context,val owner:Long,val base:String,pri
         }
         file.readBytes()
     }
+    private fun checkClips(projection:OfflineProjection,expected:List<Long>){offRequire(projection.rows.filter{it.kind=="VIDEO_CLIP"}.map{it.sourceId!!}.sorted()==offlineClipIds(expected),"OFFLINE_SOURCE_CHANGED")}
+    fun clipFile(row:OfflineContentRow)=access{dao,dir->
+        offRequire(row.kind=="VIDEO_CLIP" && dao.row(row.id)?.let{it.packageId==row.packageId && it.payload==row.payload}==true,"OFFLINE_SOURCE_REVOKED")
+        val clip=OfflineClip.read(JSONObject(row.payload));val r=dao.ownedResource(row.packageId,clip.sha)?:throw OfflineFailure("OFFLINE_SOURCE_REVOKED");val file=File(dir,clip.sha)
+        offRequire(r.kind=="VIDEO_CLIP" && validFile(file,OfflineResource(r.sha,r.kind,r.mime,r.size)) && kotlin.math.abs(offlineVideoDuration(file)-clip.duration)<=200,"OFFLINE_RESOURCE_CORRUPT")
+        OfflineLocalClip(android.net.Uri.fromFile(file),clip)
+    }
+    fun clipAllowed(row:OfflineContentRow)=access{dao,dir->val clip=OfflineClip.read(JSONObject(row.payload));val r=dao.ownedResource(row.packageId,clip.sha);r!=null && r.kind=="VIDEO_CLIP" && dao.row(row.id)?.let{it.packageId==row.packageId && it.payload==row.payload}==true && File(dir,clip.sha).isFile}
     /** Cache eviction is not remote deletion and must never silently discard unsent review events. */
     fun remove(id:Long)=access{dao,dir->offRequire(id>0);handle.db.runInTransaction{dao.deletePackage(id);dao.pruneStates()};prune(dao,dir)}
     private fun checkBinding(dao:OfflineDao,instance:String){offInstance(instance);val old=dao.binding();offRequire(old==null || old.instanceId==instance,"OFFLINE_INSTANCE_CHANGED")}
@@ -183,7 +195,7 @@ internal class OfflineLibrary(context:Context,val owner:Long,val base:String,pri
     }
     companion object {
         internal const val NAME="offline_library_v1"
-        internal val KINDS=setOf("VIDEO","SEGMENT","TRANSCRIPT","EVIDENCE","FRAME","CARD","CONCEPT","RELATION")
+        internal val KINDS=setOf("VIDEO_CLIP","VIDEO","SEGMENT","TRANSCRIPT","EVIDENCE","FRAME","CARD","CONCEPT","RELATION")
         private val lock=Any();private data class Handle(val db:OfflineDatabase,val dir:File,val epoch:String)
         private val handles=mutableMapOf<String,Handle>()
         private fun preferences(c:Context)=c.getSharedPreferences(NAME,Context.MODE_PRIVATE)

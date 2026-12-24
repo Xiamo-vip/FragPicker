@@ -8,8 +8,8 @@ internal typealias OfflineJsonCall=suspend(String,String,JSONObject?)->JSONObjec
 internal typealias OfflineStream=suspend(String,String,Long,String,Long,(ByteArray,Int)->Unit)->Unit
 
 internal class OfflineDownloadEngine(private val journal:OfflineDownloads,private val library:OfflineLibrary,private val call:OfflineJsonCall,private val stream:OfflineStream,private val guard:suspend(()->Unit)->Unit){
-    suspend fun preview(topic:Long,title:String,images:Boolean)=OfflinePreview.read(topic,title,images,call("POST","$OFFLINE_API/preview",JSONObject().put("topicId",topic).put("includeImages",images)))
-    private fun remote(j:JSONObject,t:OfflineDownload)=OfflineRemote.read(j).also{offRequire(it.topic==t.topic && it.fingerprint==t.fingerprint && (t.serverId==null || it.id==t.serverId),"OFFLINE_SOURCE_CHANGED")}
+    suspend fun preview(topic:Long,title:String,images:Boolean,clips:List<Long> = emptyList())=OfflinePreview.read(topic,title,images,call("POST","$OFFLINE_API/preview",offlineSelection(topic,images,clips)),clips)
+    private fun remote(j:JSONObject,t:OfflineDownload)=OfflineRemote.read(j).also{offRequire(it.version==offlineVersion(t.clips) && it.topic==t.topic && it.fingerprint==t.fingerprint && (t.serverId==null || it.id==t.serverId),"OFFLINE_SOURCE_CHANGED")}
     suspend fun syncSources(expectedInstance:String?=null){
         val binding=library.binding()?.instanceId
         val expected=expectedInstance?:binding
@@ -41,7 +41,7 @@ internal class OfflineDownloadEngine(private val journal:OfflineDownloads,privat
         val bytes=ByteArrayOutputStream()
         stream("$OFFLINE_API/$id/manifest",meta.sha!!,meta.manifestBytes!!,"application/json",0){buffer,n->journal.check(lease);offRequire(bytes.size()+n<=512*1024);bytes.write(buffer,0,n)}
         val manifestBytes=bytes.toByteArray();val manifest=OfflineManifest.read(meta.receipt(),manifestBytes)
-        offRequire(manifest.fingerprint==t.fingerprint && manifest.includesImages==t.images && manifest.total==meta.total,"OFFLINE_SOURCE_CHANGED")
+        offRequire(manifest.version==offlineVersion(t.clips) && manifest.fingerprint==t.fingerprint && manifest.includesImages==t.images && manifest.total==meta.total,"OFFLINE_SOURCE_CHANGED")
         var completed=0L
         for(r in manifest.resources){
             journal.check(lease)
@@ -61,7 +61,7 @@ internal class OfflineDownloadEngine(private val journal:OfflineDownloads,privat
         }
         syncSources(meta.serverInstanceId);val fresh=remote(call("GET","$OFFLINE_API/$id",null),t)
         offRequire(fresh.state=="READY" && fresh.revision==meta.revision && fresh.sha==meta.sha && fresh.serverInstanceId==meta.serverInstanceId && fresh.expires!!.isAfter(Instant.now()),"OFFLINE_SOURCE_CHANGED")
-        guard{journal.publish(lease){library.install(meta.receipt(),manifestBytes){r->journal.part(lease,r.sha).inputStream()}}}
+        guard{journal.publish(lease){library.install(meta.receipt(),manifestBytes,expectedClips=t.clips){r->journal.part(lease,r.sha).inputStream()}}}
         return true
     }
 }
