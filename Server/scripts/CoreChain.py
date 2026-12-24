@@ -11,6 +11,7 @@ import re
 import secrets
 import socket
 import subprocess
+import sys
 import time
 import urllib.request
 import urllib.error
@@ -236,6 +237,17 @@ def serve(r, args):
     require(args.confirm_billable, 'EXPLICIT_CLOUD_ADMISSION_REQUIRED')
     require(not args.video_url or args.video_url == s['sourceUrl'], 'RESUME_SOURCE_CHANGED')
     require(not (r / 'stop.request').exists(), 'STOP_MARKER_PRESENT')
+    readonly = getattr(args, 'read_only', False)
+    if readonly:
+        import CoreRuntime
+        CoreRuntime.stopped(r, s, sys.modules[__name__])
+        CoreRuntime.existing(r, s, sys.modules[__name__])
+    # Verify an existing pin BEFORE starting any service, not after MySQL has already booted.
+    if s.get('jarSha256'):
+        import CoreRuntime
+        jar = CoreRuntime.current(s, sys.modules[__name__], r)
+    else:
+        jar = ROOT / 'Server/target/fragpicker-server-0.1.0-SNAPSHOT.jar'
     clip = configure_local_clip(r, s, args)
     secret = dns.configuration(r / 'run.env')
     dbdir = r / 'mysql'
@@ -270,17 +282,37 @@ def serve(r, args):
         appenv[k] = 'false'
     if clip:
         appenv.update(MEDIA_CLIP_DIR=clip['directory'], VISUAL_SEMANTIC_ENABLED='true')
+    appenv['SEARCH_RERANK_ENABLED'] = 'false'
+    if getattr(args, 'rerank_dir', None):
+        # Pinned worker implementation verifies both files before loading; no runtime download.
+        directory = Path(args.rerank_dir).resolve(strict=True)
+        code = "import rerank; r=rerank.rank('本地启动检查',['本地模型启动检查']); assert r.get('status')=='OK'; print('LOCAL_RERANK_READY')"
+        envcheck = dict(os.environ, MEDIA_RERANK_DIR=str(directory))
+        result = subprocess.run([str(ROOT / '.tools/media-env/Scripts/python.exe'), '-c', code], cwd=ROOT / 'MediaWorker',
+                                env=envcheck, capture_output=True, timeout=60, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+        require(result.returncode == 0 and result.stdout.strip() == b'LOCAL_RERANK_READY', 'RERANK_CPU_PREFLIGHT_FAILED')
+        appenv.update(MEDIA_RERANK_DIR=str(directory), SEARCH_RERANK_ENABLED='true',
+                      SEARCH_RERANK_ENDPOINT='http://127.0.0.1:' + str(s['mediaPort']), SEARCH_RERANK_TIMEOUT='5s')
+    if readonly:
+        for k in ['AI_CHAT_ENABLED','PARSEVIDEO_ENABLED','TINGWU_ENABLED','INGESTION_WORKER_ENABLED',
+                  'MEDIA_WORKER_ENABLED','TRANSCRIPTION_WORKER_ENABLED','KNOWLEDGE_ENRICHMENT_ENABLED',
+                  'KNOWLEDGE_INDEX_ENABLED','MEDIA_CLEANUP_ENABLED','VISUAL_WORKER_ENABLED','VISUAL_INDEX_REFRESH_ENABLED',
+                  'VISUAL_EMBEDDING_WORKER_ENABLED','DISCOVERY_WORKER_ENABLED','OFFLINE_WORKER_ENABLED',
+                  'EXPORT_WORKER_ENABLED','REPORT_WORKER_ENABLED']:
+            appenv[k] = 'false'
     appenv.update({'VISUAL_FRAME_LIMIT': '12', 'TRANSCRIPTION_QUERY_DELAY': '15s'})
     if not alive(s['processes'].get('media')):
         python = ROOT / '.tools/media-env/Scripts/python.exe'
         s['processes']['media'] = spawn(r, 'media', [str(python), '-m', 'uvicorn', 'main:app', '--host', '127.0.0.1', '--port', str(s['mediaPort']), '--workers', '1', '--log-level', 'error'], appenv, '--port ' + str(s['mediaPort']), ROOT / 'MediaWorker')
         save(r / 'state-private.json', s)
     if not alive(s['processes'].get('java')):
-        parser = urllib.request.Request(config_url := appenv['PARSEVIDEO_BASE_URL'].rstrip('/') + '/video/share/url/parse?' + urllib.parse.urlencode({'url': s['sourceUrl']}))
-        with urllib.request.urlopen(parser, timeout=45) as response:
-            parsed = json.loads(response.read(1048577))
-        require(parsed.get('code') == 200, 'PARSER_NOT_READY')
-        extra = [urllib.parse.urlsplit(parsed['data'][k]).hostname for k in ['video_url', 'cover_url'] if parsed['data'].get(k)]
+        extra = []
+        if not readonly:
+            parser = urllib.request.Request(config_url := appenv['PARSEVIDEO_BASE_URL'].rstrip('/') + '/video/share/url/parse?' + urllib.parse.urlencode({'url': s['sourceUrl']}))
+            with urllib.request.urlopen(parser, timeout=45) as response:
+                parsed = json.loads(response.read(1048577))
+            require(parsed.get('code') == 200, 'PARSER_NOT_READY')
+            extra = [urllib.parse.urlsplit(parsed['data'][k]).hostname for k in ['video_url', 'cover_url'] if parsed['data'].get(k)]
         hosts = dns.cloud_hosts(secret, True)
         for h in extra:
             require(dns.hostname(h), 'BAD_CDN_HOST')
@@ -289,7 +321,6 @@ def serve(r, args):
         text, proof = dns.snapshot(hosts)
         (r / 'test-jvm.hosts').write_text(text, encoding='ascii')
         save(r / 'dns-evidence.json', proof)
-        jar = ROOT / 'Server/target/fragpicker-server-0.1.0-SNAPSHOT.jar'
         checksum = hashlib.sha256(jar.read_bytes()).hexdigest()
         require(not s.get('jarSha256') or s['jarSha256'] == checksum, 'RESUME_JAR_CHANGED')
         s['jarSha256'] = checksum
@@ -389,19 +420,30 @@ def capture(r, wait_seconds):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('action', choices=['serve', 'status', 'capture', 'stop'])
+    p.add_argument('action', choices=['serve', 'status', 'capture', 'stop', 'repin-runtime'])
     p.add_argument('--run-dir', required=True)
     p.add_argument('--env-file', default=str(ROOT / 'Server/.env'))
     p.add_argument('--video-url')
     p.add_argument('--confirm-billable', action='store_true')
     p.add_argument('--clip-dir', help='Explicit verified local Chinese CLIP directory; CPU preflight, no download')
+    p.add_argument('--rerank-dir', help='Explicit pinned local CPU reranker; no model download')
+    p.add_argument('--read-only', action='store_true', help='Existing corpus only; disable cloud AI, parser and ingestion/enrichment workers')
+    p.add_argument('--runtime-jar', help='Explicit tested JAR for a stopped-fixture pin transition')
+    p.add_argument('--expected-current-sha')
+    p.add_argument('--expected-sha')
     p.add_argument('--mysql-bin', default='C:/Program Files/MySQL/MySQL Server 8.0/bin')
     p.add_argument('--wait-seconds', type=int, default=1800)
     args = p.parse_args()
     try:
         r = location(args.run_dir)
         if args.action == 'serve':
-            serve(r, args)
+            import CoreRuntime
+            with CoreRuntime.lease(r):
+                serve(r, args)
+        elif args.action == 'repin-runtime':
+            import CoreRuntime
+            with CoreRuntime.lease(r):
+                CoreRuntime.repin(r, args, sys.modules[__name__])
         elif args.action == 'status':
             status(r)
         elif args.action == 'capture':
