@@ -40,10 +40,14 @@ internal data class GenerationCandidate(val raw:String,val source:GenerationSour
     override fun toString()="GenerationCandidate[REDACTED]"
     fun body()=JSONObject(raw).also{it.remove("source")}
     fun card(job:GenerationJob,index:Int):StudyCard{
+        return previewCard(job.video,job.segment,job.id,null,index)
+    }
+    fun chatCard(video:Long,segment:Long?,turn:Long,index:Int):StudyCard=previewCard(video,segment?:1,null,turn,index)
+    private fun previewCard(video:Long,segment:Long,job:Long?,turn:Long?,index:Int):StudyCard{
         val n=JSONObject(raw);val content=JSONObject().put("options",n.getJSONArray("options")).put("correctIndex",n.get("correctIndex")).put("code",n.get("code"))
-            .put("source",source.json()).put("quote",n.getString("quote")).put("generationJobId",job.id).put("generationDraftIndex",index).put("protocolVersion",DRAFT_VERSION)
+            .put("source",source.json()).put("quote",n.getString("quote")).put("generationJobId",job?:JSONObject.NULL).put("chatTurnId",turn?:JSONObject.NULL).put("generationDraftIndex",index).put("protocolVersion",DRAFT_VERSION)
         val end=if(source.end>source.start)source.end else Math.addExact(source.start,1)
-        return StudyCard.read(JSONObject().put("id",1).put("fragmentId",job.video).put("segmentId",job.segment).put("revision",1).put("startMs",source.start).put("endMs",end)
+        return StudyCard.read(JSONObject().put("id",1).put("fragmentId",video).put("segmentId",segment).put("revision",1).put("startMs",source.start).put("endMs",end)
             .put("question",n.getString("question")).put("answer",n.getString("answer")).put("kind",n.getString("kind")).put("origin","AI_REVIEWED").put("content",content))
     }
     fun edited(job:GenerationJob,index:Int,question:String,answer:String,options:List<String>,correct:Int?,code:String?):String{

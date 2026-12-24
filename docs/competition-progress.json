@@ -1,7 +1,7 @@
 {
   "schema": "fragpicker-competition-progress/v1",
-  "basisCommit": "4e98097edc94bdfe58a313ae50058d12ba767868",
-  "auditedAt": "2026-12-24T15:26:43+08:00",
+  "basisCommit": "340dbfc86dff400df0ddf30b538c09c5b6d7b86b",
+  "auditedAt": "2026-12-24T15:51:46+08:00",
   "fullGoalComplete": false,
   "scope": "用户完整12阶段升级计划、跨模块约束、综合验收及参赛交付；核心优先，零碎功能可延期但不能算完成",
   "stateLabels": {
@@ -952,7 +952,51 @@
     },
     "docs/CHAT_REVIEW_QUESTIONS.md": {
       "kind": "file",
-      "sha256": "f0ae9c7c96bcaed326c137be3281ad440e738cc0cb2bd363ed9024883b9c8231"
+      "sha256": "6d3433e56a872239f60ffd7f3253af5af3d0164afbb99acb76ab18b47bf394aa"
+    },
+    "Android/app/src/main/java/com/fragpicker/android/feature/chat/ChatScreen.kt": {
+      "kind": "file",
+      "sha256": "8315dc9a9ac3162cf69975c4f4fdaaed5e09d514489d03b7847679fad434c7c5"
+    },
+    "Android/app/src/main/java/com/fragpicker/android/feature/review/ReviewGenerationClient.kt": {
+      "kind": "file",
+      "sha256": "0df6cbef4bdfd5bdf622600e9bad8d73f3aa02b7b68762147e60acc9c8361f16"
+    },
+    "Android/app/src/main/java/com/fragpicker/android/feature/review/ReviewGenerationScreen.kt": {
+      "kind": "file",
+      "sha256": "286a84ad4e53761cbb579965dbcc5ea79008f28c92fd86556b95ab0c9da7ecff"
+    },
+    "Android/app/src/main/java/com/fragpicker/android/feature/review/ReviewPendingStore.kt": {
+      "kind": "file",
+      "sha256": "cb6090e5c3b8a566d3cc7c4f3a21cca2de978e056b7949e86d50c2c863d37b8f"
+    },
+    "Android/app/src/androidTest/java/com/fragpicker/android/ChatReviewClientTest.kt": {
+      "kind": "file",
+      "sha256": "6ac11b57330c857286e55cc205f979423f07ef805c8a762ca49a9fbb19208d3c"
+    },
+    "Android/app/src/androidTest/java/com/fragpicker/android/ChatReviewFixtures.kt": {
+      "kind": "file",
+      "sha256": "ffc5951001e625b99840dfb77efd8f4a3c856b12b4ef0f45e400ec8d5f1169b8"
+    },
+    "Android/app/src/androidTest/java/com/fragpicker/android/ChatReviewScreenTest.kt": {
+      "kind": "file",
+      "sha256": "d750fbb50d222fbdaafffe71cf54cd7299aed0b1dac92580f33d8a66be892dc8"
+    },
+    "Android/app/src/main/java/com/fragpicker/android/feature/review/ChatReviewClient.kt": {
+      "kind": "file",
+      "sha256": "f8afdd98bd977eb80e101a695a783c6c6fbd8cff8b27b7f1240edf8dee3f98c0"
+    },
+    "Android/app/src/main/java/com/fragpicker/android/feature/review/ChatReviewScreen.kt": {
+      "kind": "file",
+      "sha256": "c0fc6004b93be2abff3fd85f2468b33b2a3581390c9d86444b3a15d81893affd"
+    },
+    "Android/app/src/main/java/com/fragpicker/android/feature/review/ChatReviewStore.kt": {
+      "kind": "file",
+      "sha256": "d65bb40b72ba3bb9322916c3560e8b9c89c11a9509896b0aec4a125850f4c016"
+    },
+    "docs/CHAT_REVIEW_ANDROID.md": {
+      "kind": "file",
+      "sha256": "5602e9a208ea7b98f42f5b3ab76d152104fb08547b531d5c3310bc29c6c041cd"
     }
   },
   "requirements": [
@@ -1440,10 +1484,21 @@
         "Server/src/test/java/com/fragpicker/knowledge/tool/ReviewQuestionsContractTest.java",
         "Server/src/test/java/com/fragpicker/knowledge/tool/ReviewQuestionsToolTest.java",
         "Server/src/test/java/com/fragpicker/review/chat/ChatReviewFixtures.java",
-        "Server/src/test/java/com/fragpicker/review/chat/ReviewQuestionsReaderTest.java"
+        "Server/src/test/java/com/fragpicker/review/chat/ReviewQuestionsReaderTest.java",
+        "Android/app/src/main/java/com/fragpicker/android/feature/chat/ChatScreen.kt",
+        "Android/app/src/main/java/com/fragpicker/android/feature/review/ReviewGenerationClient.kt",
+        "Android/app/src/main/java/com/fragpicker/android/feature/review/ReviewGenerationScreen.kt",
+        "Android/app/src/main/java/com/fragpicker/android/feature/review/ReviewPendingStore.kt",
+        "Android/app/src/androidTest/java/com/fragpicker/android/ChatReviewClientTest.kt",
+        "Android/app/src/androidTest/java/com/fragpicker/android/ChatReviewFixtures.kt",
+        "Android/app/src/androidTest/java/com/fragpicker/android/ChatReviewScreenTest.kt",
+        "Android/app/src/main/java/com/fragpicker/android/feature/review/ChatReviewClient.kt",
+        "Android/app/src/main/java/com/fragpicker/android/feature/review/ChatReviewScreen.kt",
+        "Android/app/src/main/java/com/fragpicker/android/feature/review/ChatReviewStore.kt",
+        "docs/CHAT_REVIEW_ANDROID.md"
       ],
-      "notes": "已注册归属绑定的只读generateReviewQuestions工具；主聊天模型续轮生成六题型草稿，严格逐字证据/版本校验，与消息原子保存。独立确认API才创建卡片，支持编辑、幂等、跨账号隔离及删除后不重建。Android六题型来源解析兼容已做设备测试；原生聊天草稿面板和实际云模型出题质量未验收。",
-      "acceptanceNeeded": "实现原生聊天草稿展示/编辑/确认及请求恢复；真实教学资料与云模型出题质量；Android从聊天保存卡片到复习的完整设备闭环。",
+      "notes": "归属绑定的generateReviewQuestions工具、聊天草稿与明确确认保存API已实现。Android新增原生草稿面板、六题型内容编辑、核对勾选、原文播放、主动复习入口及账号/后端绑定的不可变确认请求恢复；重开不自动POST，不覆盖未确认请求。后端真实MySQL与原生设备合成测试分别记录，不能替代真实云模型/HTTP完整闭环。",
+      "acceptanceNeeded": "真实教学资料与云模型出题质量；真实HTTP的Android聊天出题→编辑→保存→评分完整闭环；进程终止、飞行模式故障注入。",
       "proofRefs": []
     },
     {

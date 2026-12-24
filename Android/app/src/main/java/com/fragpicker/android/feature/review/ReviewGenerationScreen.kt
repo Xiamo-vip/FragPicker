@@ -153,6 +153,13 @@ internal fun ReviewGenerationScreen(client:ReviewGenerationClient,initialSegment
 @Composable
 internal fun GenerationDraftEditor(detail:GenerationDetail,index:Int,busy:Boolean,close:()->Unit,save:(String)->Unit){
     val candidate=detail.drafts[index];val card=candidate.card(detail.job,index)
+    ReviewCandidateEditor(candidate,card,busy,close){q,a,o,c,code->save(candidate.edited(detail.job,index,q,a,o,c,code))}
+}
+
+/** Shared six-kind editor; callers bind immutable provenance and validate before journaling. */
+@Composable
+internal fun ReviewCandidateEditor(candidate:GenerationCandidate,card:StudyCard,busy:Boolean,close:()->Unit,operationError:String?=null,
+    save:(String,String,List<String>,Int?,String?)->Unit){
     var question by rememberSaveable{mutableStateOf(card.question)};var answer by rememberSaveable{mutableStateOf(card.answer)}
     var options by rememberSaveable{mutableStateOf(card.options)};var correct by rememberSaveable{mutableStateOf(card.correctIndex)};var code by rememberSaveable{mutableStateOf(card.code?:"")}
     var checked by rememberSaveable{mutableStateOf(false)};var error by remember{mutableStateOf<String?>(null)}
@@ -167,8 +174,9 @@ internal fun GenerationDraftEditor(detail:GenerationDetail,index:Int,busy:Boolea
         else OutlinedTextField(answer,{if(it.codePointCount(0,it.length)<=2000)answer=it;checked=false},label={Text("答案")},enabled=!busy,modifier=Modifier.testTag("generation_edit_answer"))
         if(card.kind=="CODE_UNDERSTANDING")OutlinedTextField(code,{if(it.codePointCount(0,it.length)<=500)code=it;checked=false},label={Text("来源代码")},enabled=!busy,modifier=Modifier.testTag("generation_edit_code"))
         Row{Checkbox(checked,{checked=it},enabled=!busy,modifier=Modifier.testTag("generation_approve_consent"));Text("我已核对原始资料和本题答案，确认保存。")}
+        operationError?.let{Text(it,color=MaterialTheme.colorScheme.error,modifier=Modifier.testTag("generation_operation_error"))}
         error?.let{Text(it,color=MaterialTheme.colorScheme.error,modifier=Modifier.testTag("generation_edit_error"))}
     }},confirmButton={Button(onClick={try{val answerValue=if(card.kind=="MULTIPLE_CHOICE")options.getOrNull(correct?:-1)?:throw IllegalArgumentException("Missing correct option") else answer
-        save(candidate.edited(detail.job,index,question,answerValue,options,correct,if(card.kind=="CODE_UNDERSTANDING")code else null))
+        save(question,answerValue,options,correct,if(card.kind=="CODE_UNDERSTANDING")code else null)
     }catch(e:Exception){error="题目格式或引文不匹配，请检查选项、填空、代码及答案。"}},enabled=checked && !busy,modifier=Modifier.testTag("generation_approve")){Text("确认保存学习卡片")}},dismissButton={TextButton(onClick=close,enabled=!busy){Text("取消")}})
 }
