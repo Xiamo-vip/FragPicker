@@ -1,7 +1,7 @@
 {
   "schema": "fragpicker-competition-progress/v1",
-  "basisCommit": "886690a279558cd0adbefc51c90450890fe643d3",
-  "auditedAt": "2026-12-24T11:25:37+08:00",
+  "basisCommit": "31b6742ba3b73530cca397d6f93f9e9fa8b2b33c",
+  "auditedAt": "2026-12-24T11:49:52+08:00",
   "fullGoalComplete": false,
   "scope": "用户完整12阶段升级计划、跨模块约束、综合验收及参赛交付；核心优先，零碎功能可延期但不能算完成",
   "stateLabels": {
@@ -262,11 +262,11 @@
     },
     "Server/src/main/java/com/fragpicker/knowledge/tool/HistorySearchTool.java": {
       "kind": "file",
-      "sha256": "9a40617ec6871c4959a00be92c3b60961b8460cf8d03aa7fd4d76d2f56a99a62"
+      "sha256": "d85219d261b6be18d336ba60c00049aee943c34130e47845b2f665f7dbb5b2c2"
     },
     "Server/src/main/java/com/fragpicker/chat/turn/ChatTurnEngine.java": {
       "kind": "file",
-      "sha256": "33db99683572e337baebc39b876fbf51abc530e7ac47dda9174dfc47a99fee9e"
+      "sha256": "ba7c829843ee2aca6760fe79f11838211bdc1881bc2f1b483dfb03b49cb2ce88"
     },
     "Server/src/main/java/com/fragpicker/chat/turn/EvidenceReview.java": {
       "kind": "file",
@@ -626,7 +626,7 @@
     },
     "Server/scripts/Test-Rerank.py": {
       "kind": "file",
-      "sha256": "897fd5dc7f09d9b83dfee2a66940a3b0ce7fdaa5b500623799eced33b77ce32f"
+      "sha256": "989936654fe56645c00f83bd6b65fc78270dc47751bf6d52049be7a99e5358d3"
     },
     "Server/src/test/java/com/fragpicker/knowledge/search/RerankServiceTest.java": {
       "kind": "file",
@@ -682,7 +682,7 @@
     },
     "docs/UNIFIED_RERANK.md": {
       "kind": "file",
-      "sha256": "973b740d8362a4bfa68dbf550dde7814fd376c7895ebd1fd5fefbc5d5f215a96"
+      "sha256": "d4f8b3609405ff3345b20fb3e3e8bcda9846308c8c263efce5d83cabb82c8580"
     },
     "Android/app/src/androidTest/java/com/fragpicker/android/SearchUnifiedRerankTest.kt": {
       "kind": "file",
@@ -699,6 +699,30 @@
     "docs/UNIFIED_RERANK_LIVE.md": {
       "kind": "file",
       "sha256": "036d278e45b0935eb79948cf5049920d58a8edf3055014968845e0982216374d"
+    },
+    "Server/src/main/java/com/fragpicker/knowledge/tool/HistoryToolFactory.java": {
+      "kind": "file",
+      "sha256": "03d904c2200eb3fba4dca0e2c742eff4932d665e5b6dccbfee5481522bee6ba3"
+    },
+    "Server/src/main/java/com/fragpicker/knowledge/search/ToolKnowledgeSearch.java": {
+      "kind": "file",
+      "sha256": "260d4578d34ff9b626d9fe19a07a0d305b83b201fd7eecb1642b38371b789f82"
+    },
+    "Server/src/test/java/com/fragpicker/knowledge/tool/UnifiedKnowledgeToolTest.java": {
+      "kind": "file",
+      "sha256": "014bfba0cd47957f83dfcc8746759aa2ddebfad2388fba0905c17c34a2011342"
+    },
+    "Server/src/test/java/com/fragpicker/knowledge/tool/UnifiedKnowledgeToolIntegrationTest.java": {
+      "kind": "file",
+      "sha256": "bd818adc12ac2d1d15d203f0cfe43deaee9c725d18b9098392722399777a0c58"
+    },
+    "Server/src/test/java/com/fragpicker/knowledge/tool/HistorySearchToolTest.java": {
+      "kind": "file",
+      "sha256": "96ffdc724b5efee19e9b210c2abde150ea3d70685c73f535ef07bff0d65a3ca6"
+    },
+    "docs/AI_UNIFIED_RETRIEVAL.md": {
+      "kind": "file",
+      "sha256": "01aec3169eb8dcee8e5d54fefd4ee552cc76ba44a9980a568907e88d0d52b128"
     }
   },
   "requirements": [
@@ -980,10 +1004,18 @@
         "Server/src/main/java/com/fragpicker/chat/turn/ChatTurnEngine.java",
         "Server/src/main/java/com/fragpicker/chat/turn/EvidenceReview.java",
         "Android/app/src/main/java/com/fragpicker/android/feature/chat/CitationChecks.kt",
-        "Android/app/src/androidTest/java/com/fragpicker/android/VisualChatDeviceIntegrationTest.kt"
+        "Android/app/src/androidTest/java/com/fragpicker/android/VisualChatDeviceIntegrationTest.kt",
+        "Server/src/main/java/com/fragpicker/knowledge/tool/HistoryToolFactory.java",
+        "Server/src/main/java/com/fragpicker/knowledge/search/ToolKnowledgeSearch.java",
+        "Server/src/test/java/com/fragpicker/knowledge/tool/UnifiedKnowledgeToolTest.java",
+        "Server/src/test/java/com/fragpicker/knowledge/tool/UnifiedKnowledgeToolIntegrationTest.java",
+        "Server/src/test/java/com/fragpicker/knowledge/tool/HistorySearchToolTest.java",
+        "Server/scripts/Test-Rerank.py",
+        "docs/AI_UNIFIED_RETRIEVAL.md",
+        "docs/UNIFIED_RERANK.md"
       ],
-      "notes": "已有同类页面/API不代表具名AI工具已注册。",
-      "acceptanceNeeded": "真实模型选择该工具及历史来源兼容验收。",
+      "notes": "findKnowledgeSegments默认接统一融合与CPU重排；显式HYBRID保留原基线。服务端绑定当前用户，最多五条原始依据，混合来源引用键消歧，保留时间与来源类型；回答前以新只读事务复核全部统一依据。隔离MySQL/真实CPU与受控聊天协议测试不代表新版本真实云模型/Android对话链路或独立检索质量验收。",
+      "acceptanceNeeded": "新版真实云模型与Android对话链路；多平台/教学资料及独立人工质量和性能验收。",
       "proofRefs": []
     },
     {
@@ -1976,10 +2008,18 @@
         "Android/app/src/androidTest/java/com/fragpicker/android/SearchUnifiedRerankTest.kt",
         "docs/ANDROID_UNIFIED_RERANK.md",
         "Server/scripts/tests/test_rerank_live.py",
-        "docs/UNIFIED_RERANK_LIVE.md"
+        "docs/UNIFIED_RERANK_LIVE.md",
+        "Server/src/main/java/com/fragpicker/knowledge/tool/HistorySearchTool.java",
+        "Server/src/main/java/com/fragpicker/knowledge/tool/HistoryToolFactory.java",
+        "Server/src/main/java/com/fragpicker/chat/turn/ChatTurnEngine.java",
+        "Server/src/main/java/com/fragpicker/knowledge/search/ToolKnowledgeSearch.java",
+        "Server/src/test/java/com/fragpicker/knowledge/tool/UnifiedKnowledgeToolTest.java",
+        "Server/src/test/java/com/fragpicker/knowledge/tool/UnifiedKnowledgeToolIntegrationTest.java",
+        "Server/src/test/java/com/fragpicker/knowledge/tool/HistorySearchToolTest.java",
+        "docs/AI_UNIFIED_RETRIEVAL.md"
       ],
-      "notes": "固定摘要INT8 CPU重排已接Java片段/统一融合及Android两个独立入口。现有单视频真实综合链路已通过：原RRF含HYBRID与IMAGES，新模式APPLIED16，前三点为HYBRID；MainActivity点击13260ms，首次13260、推进14012、PixelCopy16972ms。旧JAR回迁RRF逐项相同，指定资料/付费计数与12条CLIP向量摘要一致；正常HTTPS APK恢复，所有测试服务停机。该库有12个有效OCR帧、0笔记；不等于四类资料/教学样例、多样本质量或正式HTTPS部署通过。",
-      "acceptanceNeeded": "AI工具接入；多样本/多平台/无声教学及真实异常链路；独立人工数据集开关消融、资源/并发/P95及正式部署。",
+      "notes": "固定摘要INT8 CPU重排已接Java片段/统一融合及Android两个独立入口。现有单视频真实综合链路已通过：原RRF含HYBRID与IMAGES，新模式APPLIED16，前三点为HYBRID；MainActivity点击13260ms，首次13260、推进14012、PixelCopy16972ms。旧JAR回迁RRF逐项相同，指定资料/付费计数与12条CLIP向量摘要一致；正常HTTPS APK恢复，所有测试服务停机。该库有12个有效OCR帧、0笔记；不等于四类资料/教学样例、多样本质量或正式HTTPS部署通过。 本轮AI工具默认接入统一融合重排，保留HYBRID，实际CPU/MySQL核对原文时间、四来源标签、当前用户及生成期间来源删除；聊天模型/BGE/CLIP为明确标识的测试替身。",
+      "acceptanceNeeded": "新版真实云模型/Android对话链路；多样本/多平台/无声教学及真实异常链路；独立人工数据集开关消融、资源/并发/P95及正式部署。",
       "proofRefs": []
     },
     {
@@ -2070,9 +2110,17 @@
         "Server/src/main/java/com/fragpicker/chat/turn/ChatTurnEngine.java",
         "Server/src/main/java/com/fragpicker/chat/turn/EvidenceReview.java",
         "Android/app/src/main/java/com/fragpicker/android/feature/chat/CitationChecks.kt",
-        "Android/app/src/androidTest/java/com/fragpicker/android/VisualChatDeviceIntegrationTest.kt"
+        "Android/app/src/androidTest/java/com/fragpicker/android/VisualChatDeviceIntegrationTest.kt",
+        "Server/src/main/java/com/fragpicker/knowledge/tool/HistoryToolFactory.java",
+        "Server/src/main/java/com/fragpicker/knowledge/search/ToolKnowledgeSearch.java",
+        "Server/src/test/java/com/fragpicker/knowledge/tool/UnifiedKnowledgeToolTest.java",
+        "Server/src/test/java/com/fragpicker/knowledge/tool/UnifiedKnowledgeToolIntegrationTest.java",
+        "Server/src/test/java/com/fragpicker/knowledge/tool/HistorySearchToolTest.java",
+        "Server/scripts/Test-Rerank.py",
+        "docs/AI_UNIFIED_RETRIEVAL.md",
+        "docs/UNIFIED_RERANK.md"
       ],
-      "notes": "EXTRACTIVE_V1是局部逐字/措辞规则，不是任意结论的语义支持验证；图像候选保持不足。",
+      "notes": "EXTRACTIVE_V1是局部逐字/措辞规则，不是任意结论的语义支持验证；图像候选保持不足。 统一检索AI工具增加跨来源引用键消歧、原文/时间/稳定笔记ID投影与最终发布前来源新事务复核；不将排序分当支持率，不将图片/笔记变成转写证据。",
       "acceptanceNeeded": "补语义关键结论支持检查及人工引用评测，保留规则检查边界。",
       "proofRefs": []
     },

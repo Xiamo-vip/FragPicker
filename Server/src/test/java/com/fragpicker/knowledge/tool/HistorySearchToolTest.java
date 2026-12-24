@@ -31,7 +31,7 @@ class HistorySearchToolTest {
         assertThat(similar.parameters().properties().keySet()).containsExactlyInAnyOrder("fragmentId", "referenceId");
         assertThat(similar.parameters().required()).containsExactly("fragmentId");
         var segments = specs.stream().filter(s -> s.name().equals(HistorySearchTool.SEGMENTS_NAME)).findFirst().orElseThrow();
-        assertThat(segments.parameters().properties().keySet()).containsExactlyInAnyOrder("query", "fromDate", "toDate", "category", "author", "keyword");
+        assertThat(segments.parameters().properties().keySet()).containsExactlyInAnyOrder("query", "fromDate", "toDate", "category", "author", "keyword", "retrievalMode");
         assertThat(segments.parameters().required()).containsExactly("query");
         var spec = specs.stream().filter(value -> value.name().equals(HistorySearchTool.NAME)).findFirst().orElseThrow();
         var digest=specs.stream().filter(value -> value.name().equals(HistorySearchTool.DIGEST_NAME)).findFirst().orElseThrow();

@@ -37,7 +37,7 @@ def run(directory, server, mysql_bin):
             env = dict(os.environ, RUN_RERANK_HTTP="1", RERANK_TEST_URL=f"http://127.0.0.1:{sock.getsockname()[1]}")
             subprocess.run(["pwsh", "-NoProfile", "-File", str(server.resolve(strict=True) / "scripts/Test-MySql.ps1"),
                             "-MySqlBin", str(mysql_bin.resolve(strict=True)), "-Offline", "-TestSelection",
-                            "UnifiedRerankTest,UnifiedRerankIntegrationTest,RerankIntegrationTest,RerankStageTest,RerankClientTest,RerankServiceTest,SearchServiceTest,SearchSourceFilterTest,SearchSourceFilterIntegrationTest"],
+                            "UnifiedKnowledgeToolTest,UnifiedKnowledgeToolIntegrationTest,HistorySearchToolTest,VisualEvidenceToolTest,ChatTurnEngineTest,EvidenceReviewTest,UnifiedRerankTest,UnifiedRerankIntegrationTest,RerankIntegrationTest,RerankStageTest,RerankClientTest,RerankServiceTest,SearchServiceTest,SearchSourceFilterTest,SearchSourceFilterIntegrationTest"],
                            cwd=server.resolve(), env=env, check=True)
         finally:
             worker.should_exit = True
