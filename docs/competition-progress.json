@@ -1,7 +1,7 @@
 {
   "schema": "fragpicker-competition-progress/v1",
-  "basisCommit": "76eb15f2929b1c677d6051ee85fcd7fd0becb771",
-  "auditedAt": "2026-12-24T12:23:22+08:00",
+  "basisCommit": "716a6b8c8ee62612daf0fbfe65f2d83947194ec0",
+  "auditedAt": "2026-12-24T13:04:16+08:00",
   "fullGoalComplete": false,
   "scope": "用户完整12阶段升级计划、跨模块约束、综合验收及参赛交付；核心优先，零碎功能可延期但不能算完成",
   "stateLabels": {
@@ -50,6 +50,12 @@
       "path": ".fragpicker-runtime/ai-chat-live-76eb15f/live-proof/VERIFICATION.txt",
       "sha256": "3416a65b1fef55395686a17de7be1310ddf7ba4cd12b4412a401edf49629626a",
       "scope": "显式请求统一工具的单已有视频真实云模型/CPU/Android历史重放、OCR播放、旧JAR兼容；不是全量效果、无声教学或部署验收",
+      "portable": false
+    },
+    "database_upgrade": {
+      "path": ".fragpicker-runtime/migration-regression-716a6b8/upgrade-proof/VERIFICATION.txt",
+      "sha256": "28c8539b30052a14625b622ac57fa42ee6c6abf22d71e2d85dbc3ddfed0e607a",
+      "scope": "V16人工构造旧数据在真实MySQL升级后逐列保留与实际HTTP读取；V57任务到V58控制版本；完整Java1400项含39条件跳过，不是生产迁移或外部服务验收",
       "portable": false
     }
   },
@@ -544,7 +550,7 @@
     },
     "Evaluation/test_progress_audit.py": {
       "kind": "file",
-      "sha256": "a81cfb6c0293ea2ca7e03ab9b6c89fe6c14629e191b15dbe09047fdefe232380"
+      "sha256": "24b7c82f2f976a79fd0f859b371ca63a79527daab0d77157cbcccb1360a17b36"
     },
     "Android/app/src/main/java/com/fragpicker/android/feature/search/SearchSourceFilters.kt": {
       "kind": "file",
@@ -737,6 +743,22 @@
     "docs/AI_UNIFIED_LIVE.md": {
       "kind": "file",
       "sha256": "9fe962b75ba828762202e151c2bad8b9f7fa938e793e79120a0994fdb412eb54"
+    },
+    "Server/src/test/java/com/fragpicker/DatabaseMigrationTest.java": {
+      "kind": "file",
+      "sha256": "58db57ad659b34f3058c9527b039502a97088974a12c401c57da25d0f35a4248"
+    },
+    "Server/src/test/java/com/fragpicker/LegacyUpgradeIntegrationTest.java": {
+      "kind": "file",
+      "sha256": "98ea3667e09c9cd12ec23151ef8b6b72f7e1c251f058f851083081216f07ba03"
+    },
+    "docs/DATABASE_UPGRADE_VERIFICATION.md": {
+      "kind": "file",
+      "sha256": "009d58c7c17dec8081cca99bc8e3b9d981883381b9cc38cad734a1a34057d9b9"
+    },
+    "Server/src/test/java/com/fragpicker/sync/SyncIdentityIntegrationTest.java": {
+      "kind": "file",
+      "sha256": "71f2d0a7d354191fa9f6ab8542abecca37ef67beb4025b047374913c662fe72a"
     }
   },
   "requirements": [
@@ -1349,9 +1371,14 @@
         "Server/scripts/Test-MySql.ps1",
         "Server/scripts/MySqlFixtureLifecycle.ps1",
         "Server/scripts/tests/Test-MySqlFixtureLifecycle.ps1",
-        "docs/MYSQL_TEST_FIXTURE_LIFECYCLE.md"
+        "docs/MYSQL_TEST_FIXTURE_LIFECYCLE.md",
+        "Server/src/test/java/com/fragpicker/DatabaseMigrationTest.java",
+        "Server/src/test/java/com/fragpicker/LegacyUpgradeIntegrationTest.java",
+        "docs/DATABASE_UPGRADE_VERIFICATION.md",
+        "Server/src/test/java/com/fragpicker/sync/SyncIdentityIntegrationTest.java",
+        "Evaluation/test_progress_audit.py"
       ],
-      "notes": "有多次局部基线；PROJECT_PLAN仍写四页、云验证延后，与现状冲突。 已为Windows独立MySQL验收增加默认只清理本次已停机数据、显式保留、空间前置检查、服务目录身份核对及环境还原；18项PowerShell保护用例与指定22项MySQL/HTTP回归通过，不代表全工程回归或资源全覆盖。",
+      "notes": "有多次局部基线；PROJECT_PLAN仍写四页、云验证延后，与现状冲突。 已为Windows独立MySQL验收增加默认只清理本次已停机数据、显式保留、空间前置检查、服务目录身份核对及环境还原；18项PowerShell保护用例与指定22项MySQL/HTTP回归通过，不代表全工程回归或资源全覆盖。 后端完整隔离Maven基线已复验：1398项原有3处过期迁移门禁修复后为1400项/0失败/39条件跳过；新增V16/API和V57控制版本测试。此为真实MySQL、含受控外部替身的工程回归，不替代云端/设备和独立实验。",
       "acceptanceNeeded": "本次建立审计，仍需最新完整回归。",
       "proofRefs": []
     },
@@ -1461,7 +1488,7 @@
       "id": "01-08",
       "stage": "01",
       "title": "V17起增量迁移与旧数据验收",
-      "state": "C",
+      "state": "V",
       "priority": "P0",
       "checks": [
         "保留V1-V16",
@@ -1472,11 +1499,18 @@
         "Server/pom.xml",
         "Server/src/main/resources/application.yml",
         "Server/src/main/resources/db/migration",
-        "Server/scripts/Start-Server.ps1"
+        "Server/scripts/Start-Server.ps1",
+        "Server/src/test/java/com/fragpicker/DatabaseMigrationTest.java",
+        "Server/src/test/java/com/fragpicker/LegacyUpgradeIntegrationTest.java",
+        "docs/DATABASE_UPGRADE_VERIFICATION.md",
+        "Server/src/test/java/com/fragpicker/sync/SyncIdentityIntegrationTest.java",
+        "Evaluation/test_progress_audit.py"
       ],
-      "notes": "迁移到V58，存在局部旧行升级验证；全量生产旧数据未演练。",
-      "acceptanceNeeded": "备份、升级、恢复和前后业务比对。",
-      "proofRefs": []
+      "notes": "限定升级夹具已验证：V1-V58历史SQL逐字节不变；真实MySQL的V16两用户旧数据原有列逐行保留，实际登录/历史/详情/逐字稿/聊天/日总结可读并隔离外账号，旧来源缺chunkOrdinal仍兼容；无自动升级或付费任务。V57已完成向量/PAUSED进度经V58保留，控制版本默认1且约束/CAS生效。全Java回归1400项，1361通过、39条件跳过、0失败。",
+      "acceptanceNeeded": "本条V仅限构造旧数据的真实数据库/接口回归；生产备份恢复演练、大库/各种异常状态及外部媒体/Android升级仍须各自验收，不等于完整参赛目标。",
+      "proofRefs": [
+        "database_upgrade"
+      ]
     },
     {
       "id": "02-01",

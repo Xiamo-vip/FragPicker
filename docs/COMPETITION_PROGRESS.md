@@ -1,6 +1,6 @@
 # 拾片 · 完整参赛计划进度与缺口审计
 
-代码基线：`76eb15f2929b1c677d6051ee85fcd7fd0becb771`；审计时间：2026-12-24T12:23:22+08:00。
+代码基线：`716a6b8c8ee62612daf0fbfe65f2d83947194ec0`；审计时间：2026-12-24T13:04:16+08:00。
 
 **完整计划尚未完成。** 本表是需求清点，不是完成证明；不按文件数、代码行数或测试数量算完成率。
 
@@ -8,8 +8,8 @@
 
 | 状态 | 需求组 | 含义 |
 |---|---:|---|
-| V | 8 | 限定范围已验证 |
-| C | 44 | 已有主体/线索，完整覆盖与验收待核对 |
+| V | 9 | 限定范围已验证 |
+| C | 43 | 已有主体/线索，完整覆盖与验收待核对 |
 | P | 34 | 部分实现，存在明确缺口 |
 | M | 17 | 未找到对应实现，待补 |
 | E | 14 | 需真实数据/外部执行，尚未完成 |
@@ -30,7 +30,7 @@ V 仅承认报告所述当前样例/环境，不把单视频、夹具、跳过�
 | 阶段 | V | C | P | M | E |
 |---|---:|---:|---:|---:|---:|
 | 00 实施基线、架构与跨模块约束 | 2 | 9 | 6 | 2 | 0 |
-| 01 品牌与工程基础 | 2 | 1 | 4 | 1 | 0 |
+| 01 品牌与工程基础 | 3 | 0 | 4 | 1 | 0 |
 | 02 精确到秒的搜索和播放 | 1 | 7 | 1 | 0 | 0 |
 | 03 多模态视频理解 | 1 | 3 | 1 | 2 | 1 |
 | 04 混合检索与可信 AI | 0 | 4 | 3 | 0 | 0 |
@@ -78,12 +78,12 @@ V 仅承认报告所述当前样例/环境，不把单视频、夹具、跳过�
 |---|---|---|
 | 01-01 / P1 | **应用品牌名称与标语**<br>拾片 · FragmentsPicker；拾起碎片，点亮知识星河。；保留应用标识 | **V** 资源、Manifest和实测APK签名/包名已核对；这不代表全部品牌页面完成。<br>待验收：仅已核对当前构建，版本发布时继续确认。<br>定位：[strings.xml](../Android/app/src/main/res/values/strings.xml)、[AndroidManifest.xml](../Android/app/src/main/AndroidManifest.xml)、[build.gradle.kts](../Android/app/build.gradle.kts)<br>限定报告：visual_chat |
 | 01-02 / P1 | **登录/启动/关于/项目介绍统一**<br>启动页；登录页；关于页；产品术语；空状态引导；保留主题与液态玻璃 | **P** 名称和部分空状态已更新；作品介绍截图仍注明更名前版本。<br>待验收：逐页面截图和术语审计；更新作品介绍。<br>定位：[strings.xml](../Android/app/src/main/res/values/strings.xml)、[AndroidManifest.xml](../Android/app/src/main/AndroidManifest.xml)、[build.gradle.kts](../Android/app/build.gradle.kts)、[HomeScreen.kt](../Android/app/src/main/java/com/fragpicker/android/feature/home/HomeScreen.kt)、[MainActivity.kt](../Android/app/src/main/java/com/fragpicker/android/MainActivity.kt)、[theme](../Android/app/src/main/java/com/fragpicker/android/core/theme)、[ANDROID_DESIGN.md](../docs/ANDROID_DESIGN.md)、[FragmentsPicker_作品介绍.md](../docs/work-introduction/FragmentsPicker_作品介绍.md)、[FragmentsPicker_作品介绍.docx](../docs/work-introduction/FragmentsPicker_作品介绍.docx)、[FragmentsPicker_作品介绍.pdf](../docs/work-introduction/FragmentsPicker_作品介绍.pdf) |
-| 01-03 / P0 | **真实环境回归基线与历史文档整理**<br>旧模块真实基线；区分模拟和真实；修正过期阶段文档 | **P** 有多次局部基线；PROJECT_PLAN仍写四页、云验证延后，与现状冲突。 已为Windows独立MySQL验收增加默认只清理本次已停机数据、显式保留、空间前置检查、服务目录身份核对及环境还原；18项PowerShell保护用例与指定22项MySQL/HTTP回归通过，不代表全工程回归或资源全覆盖。<br>待验收：本次建立审计，仍需最新完整回归。<br>定位：[pom.xml](../Server/pom.xml)、[application.yml](../Server/src/main/resources/application.yml)、[migration](../Server/src/main/resources/db/migration)、[Start-Server.ps1](../Server/scripts/Start-Server.ps1)、[CoreChain.py](../Server/scripts/CoreChain.py)、[CORE_CHAIN_ACCEPTANCE.md](../docs/CORE_CHAIN_ACCEPTANCE.md)、[CoreCloudDeviceIntegrationTest.kt](../Android/app/src/androidTest/java/com/fragpicker/android/CoreCloudDeviceIntegrationTest.kt)、[Test-MySql.ps1](../Server/scripts/Test-MySql.ps1)、[MySqlFixtureLifecycle.ps1](../Server/scripts/MySqlFixtureLifecycle.ps1)、[Test-MySqlFixtureLifecycle.ps1](../Server/scripts/tests/Test-MySqlFixtureLifecycle.ps1)、[MYSQL_TEST_FIXTURE_LIFECYCLE.md](../docs/MYSQL_TEST_FIXTURE_LIFECYCLE.md) |
+| 01-03 / P0 | **真实环境回归基线与历史文档整理**<br>旧模块真实基线；区分模拟和真实；修正过期阶段文档 | **P** 有多次局部基线；PROJECT_PLAN仍写四页、云验证延后，与现状冲突。 已为Windows独立MySQL验收增加默认只清理本次已停机数据、显式保留、空间前置检查、服务目录身份核对及环境还原；18项PowerShell保护用例与指定22项MySQL/HTTP回归通过，不代表全工程回归或资源全覆盖。 后端完整隔离Maven基线已复验：1398项原有3处过期迁移门禁修复后为1400项/0失败/39条件跳过；新增V16/API和V57控制版本测试。此为真实MySQL、含受控外部替身的工程回归，不替代云端/设备和独立实验。<br>待验收：本次建立审计，仍需最新完整回归。<br>定位：[pom.xml](../Server/pom.xml)、[application.yml](../Server/src/main/resources/application.yml)、[migration](../Server/src/main/resources/db/migration)、[Start-Server.ps1](../Server/scripts/Start-Server.ps1)、[CoreChain.py](../Server/scripts/CoreChain.py)、[CORE_CHAIN_ACCEPTANCE.md](../docs/CORE_CHAIN_ACCEPTANCE.md)、[CoreCloudDeviceIntegrationTest.kt](../Android/app/src/androidTest/java/com/fragpicker/android/CoreCloudDeviceIntegrationTest.kt)、[Test-MySql.ps1](../Server/scripts/Test-MySql.ps1)、[MySqlFixtureLifecycle.ps1](../Server/scripts/MySqlFixtureLifecycle.ps1)、[Test-MySqlFixtureLifecycle.ps1](../Server/scripts/tests/Test-MySqlFixtureLifecycle.ps1)、[MYSQL_TEST_FIXTURE_LIFECYCLE.md](../docs/MYSQL_TEST_FIXTURE_LIFECYCLE.md)、[DatabaseMigrationTest.java](../Server/src/test/java/com/fragpicker/DatabaseMigrationTest.java)、[LegacyUpgradeIntegrationTest.java](../Server/src/test/java/com/fragpicker/LegacyUpgradeIntegrationTest.java)、[DATABASE_UPGRADE_VERIFICATION.md](../docs/DATABASE_UPGRADE_VERIFICATION.md)、[SyncIdentityIntegrationTest.java](../Server/src/test/java/com/fragpicker/sync/SyncIdentityIntegrationTest.java)、[test_progress_audit.py](../Evaluation/test_progress_audit.py) |
 | 01-04 / P1 | **Docker Compose整体部署**<br>Java；MySQL；MediaWorker；配置模板；普通CPU一键启动 | **M** 未找到本项目整体Compose/Dockerfile；README中的解析服务Docker不能代替整体部署。<br>待验收：新增部署文件，在干净CPU环境实际启动。<br>定位：[pom.xml](../Server/pom.xml)、[application.yml](../Server/src/main/resources/application.yml)、[migration](../Server/src/main/resources/db/migration)、[Start-Server.ps1](../Server/scripts/Start-Server.ps1) |
 | 01-05 / P1 | **Windows启动与环境模板**<br>Windows启动；环境变量模板；媒体服务编排；不写真实密钥 | **P** 有Start-Server及专用隔离验收启动器；普通生产完整启动/停止需要整体验收。<br>待验收：干净Windows按文档启动全栈。<br>定位：[pom.xml](../Server/pom.xml)、[application.yml](../Server/src/main/resources/application.yml)、[migration](../Server/src/main/resources/db/migration)、[Start-Server.ps1](../Server/scripts/Start-Server.ps1)、[CoreChain.py](../Server/scripts/CoreChain.py)、[CORE_CHAIN_ACCEPTANCE.md](../docs/CORE_CHAIN_ACCEPTANCE.md)、[CoreCloudDeviceIntegrationTest.kt](../Android/app/src/androidTest/java/com/fragpicker/android/CoreCloudDeviceIntegrationTest.kt) |
 | 01-06 / P0 | **功能开关、耗时、资源和费用**<br>开关；任务耗时；资源使用；调用量；费用；每日上限 | **P** model_usage和预算存在；单价缺失时费用未知，资源使用全覆盖未证明。 已为Windows独立MySQL验收增加默认只清理本次已停机数据、显式保留、空间前置检查、服务目录身份核对及环境还原；18项PowerShell保护用例与指定22项MySQL/HTTP回归通过，不代表全工程回归或资源全覆盖。<br>待验收：配置真实单价/上限并核对CPU内存存储统计。<br>定位：[usage](../Server/src/main/java/com/fragpicker/usage)、[USAGE_BUDGETS.md](../docs/USAGE_BUDGETS.md)、[pom.xml](../Server/pom.xml)、[application.yml](../Server/src/main/resources/application.yml)、[migration](../Server/src/main/resources/db/migration)、[Start-Server.ps1](../Server/scripts/Start-Server.ps1)、[Test-MySql.ps1](../Server/scripts/Test-MySql.ps1)、[MySqlFixtureLifecycle.ps1](../Server/scripts/MySqlFixtureLifecycle.ps1)、[Test-MySqlFixtureLifecycle.ps1](../Server/scripts/tests/Test-MySqlFixtureLifecycle.ps1)、[MYSQL_TEST_FIXTURE_LIFECYCLE.md](../docs/MYSQL_TEST_FIXTURE_LIFECYCLE.md) |
 | 01-07 / P0 | **独立演示账号与真实知识库**<br>隔离数据库；独立高位用户；真实测试视频；不碰生产DB | **V** 当前隔离账户/一条真实抖音样例可复跑，不是完整比赛示例知识库。<br>待验收：正式演示账号和多领域内容另行扩充。<br>定位：[CoreChain.py](../Server/scripts/CoreChain.py)、[CORE_CHAIN_ACCEPTANCE.md](../docs/CORE_CHAIN_ACCEPTANCE.md)、[CoreCloudDeviceIntegrationTest.kt](../Android/app/src/androidTest/java/com/fragpicker/android/CoreCloudDeviceIntegrationTest.kt)<br>限定报告：core_chain、visual_chat |
-| 01-08 / P0 | **V17起增量迁移与旧数据验收**<br>保留V1-V16；V17后增量；账号视频聊天日总结历史不清空 | **C** 迁移到V58，存在局部旧行升级验证；全量生产旧数据未演练。<br>待验收：备份、升级、恢复和前后业务比对。<br>定位：[pom.xml](../Server/pom.xml)、[application.yml](../Server/src/main/resources/application.yml)、[migration](../Server/src/main/resources/db/migration)、[Start-Server.ps1](../Server/scripts/Start-Server.ps1) |
+| 01-08 / P0 | **V17起增量迁移与旧数据验收**<br>保留V1-V16；V17后增量；账号视频聊天日总结历史不清空 | **V** 限定升级夹具已验证：V1-V58历史SQL逐字节不变；真实MySQL的V16两用户旧数据原有列逐行保留，实际登录/历史/详情/逐字稿/聊天/日总结可读并隔离外账号，旧来源缺chunkOrdinal仍兼容；无自动升级或付费任务。V57已完成向量/PAUSED进度经V58保留，控制版本默认1且约束/CAS生效。全Java回归1400项，1361通过、39条件跳过、0失败。<br>待验收：本条V仅限构造旧数据的真实数据库/接口回归；生产备份恢复演练、大库/各种异常状态及外部媒体/Android升级仍须各自验收，不等于完整参赛目标。<br>定位：[pom.xml](../Server/pom.xml)、[application.yml](../Server/src/main/resources/application.yml)、[migration](../Server/src/main/resources/db/migration)、[Start-Server.ps1](../Server/scripts/Start-Server.ps1)、[DatabaseMigrationTest.java](../Server/src/test/java/com/fragpicker/DatabaseMigrationTest.java)、[LegacyUpgradeIntegrationTest.java](../Server/src/test/java/com/fragpicker/LegacyUpgradeIntegrationTest.java)、[DATABASE_UPGRADE_VERIFICATION.md](../docs/DATABASE_UPGRADE_VERIFICATION.md)、[SyncIdentityIntegrationTest.java](../Server/src/test/java/com/fragpicker/sync/SyncIdentityIntegrationTest.java)、[test_progress_audit.py](../Evaluation/test_progress_audit.py)<br>限定报告：database_upgrade |
 
 ### 02 精确到秒的搜索和播放
 
@@ -245,6 +245,7 @@ V 仅承认报告所述当前样例/环境，不把单视频、夹具、跳过�
 - `visual_tool`：`.fragpicker-runtime/visual-tool-df5507b/VERIFICATION.txt`，SHA-256 `491dff006eb7af712d0d8e74562fe6c5683831f622bc98488cee8b0399315d2f`；单视频/特定测试环境的历史验收记录；不是全量验收。
 - `visual_chat`：`.fragpicker-runtime/visual-chat-62e0055/VERIFICATION.txt`，SHA-256 `270fcdcc2cfafe2341aa79556450cd8bddb9fbfb74ee71cb0fdfcc6f4d051d99`；单视频/特定测试环境的历史验收记录；不是全量验收。
 - `unified_chat`：`.fragpicker-runtime/ai-chat-live-76eb15f/live-proof/VERIFICATION.txt`，SHA-256 `3416a65b1fef55395686a17de7be1310ddf7ba4cd12b4412a401edf49629626a`；显式请求统一工具的单已有视频真实云模型/CPU/Android历史重放、OCR播放、旧JAR兼容；不是全量效果、无声教学或部署验收。
+- `database_upgrade`：`.fragpicker-runtime/migration-regression-716a6b8/upgrade-proof/VERIFICATION.txt`，SHA-256 `28c8539b30052a14625b622ac57fa42ee6c6abf22d71e2d85dbc3ddfed0e607a`；V16人工构造旧数据在真实MySQL升级后逐列保留与实际HTTP读取；V57任务到V58控制版本；完整Java1400项含39条件跳过，不是生产迁移或外部服务验收。
 
 ```powershell
 # 仅校验审计结构与源码快照；不证明功能完成

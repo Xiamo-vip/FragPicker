@@ -38,7 +38,14 @@ class DatabaseMigrationTest {
     void migratesEmptyMySqlAndSecondMigrationIsNoOp() {
         assertThat(dataSource.getMaximumPoolSize()).isEqualTo(4);
         assertThat(dataSource.getMinimumIdle()).isZero();
-        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("56");
+        // An explicit release gate, not "whatever migrations happen to resolve today".
+        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("58");
+        assertThat(java.util.Arrays.stream(flyway.info().applied())
+                .map(info -> info.getVersion().toString()).toList())
+                .containsExactlyElementsOf(java.util.stream.IntStream.rangeClosed(1, 58)
+                        .mapToObj(String::valueOf).toList());
+        assertThat(flyway.info().pending()).isEmpty();
+        flyway.validate();
         assertThat(flyway.migrate().migrationsExecuted).isZero();
         assertThat(jdbc.queryForObject("SELECT COUNT(DISTINCT index_name) FROM information_schema.statistics WHERE table_schema=DATABASE() AND index_name IN ('ix_review_recap_date','ix_segment_recap_date')",Integer.class)).isEqualTo(2);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM information_schema.tables "
@@ -391,13 +398,15 @@ class DatabaseMigrationTest {
                     sql.execute("INSERT INTO users(id,username,username_normalized,password_hash) VALUES(1,'offline-old','offline-old','fixture-only')");
                     sql.execute("INSERT INTO fragments(id,user_id,source_url,source_hash,source_host,business_date,business_zone,status,note,created_at) VALUES(1,1,'https://b23.tv/offline-old',REPEAT('a',64),'b23.tv','2026-10-06','Asia/Shanghai','READY','原始笔记',UTC_TIMESTAMP(3))");
                 }
-                var upgraded=Flyway.configure().dataSource(url,user,password).load();
-                assertThat(upgraded.migrate().migrationsExecuted).isEqualTo(2); // V55 offline packages and V56 instance identity
+                var upgraded=Flyway.configure().dataSource(url,user,password).target("58").load();
+                assertThat(upgraded.migrate().migrationsExecuted).isEqualTo(4); // V55/V56 plus explicit frame upgrades V57/V58.
+                upgraded.validate();
+                assertThat(upgraded.info().current().getVersion().toString()).isEqualTo("58");
                 assertThat(upgraded.migrate().migrationsExecuted).isZero();
                 try(var db=java.sql.DriverManager.getConnection(url,user,password);var sql=db.createStatement()){
                     try(var rows=sql.executeQuery("SELECT note,status,user_id FROM fragments WHERE id=1")){assertThat(rows.next()).isTrue();assertThat(rows.getString(1)).isEqualTo("原始笔记");assertThat(rows.getString(2)).isEqualTo("READY");assertThat(rows.getLong(3)).isEqualTo(1);}
                     try(var row=sql.executeQuery("SELECT instance_id FROM server_instance WHERE id=1")){assertThat(row.next()).isTrue();assertThat(java.util.UUID.fromString(row.getString(1)).toString()).isEqualTo(row.getString(1));assertThat(row.next()).isFalse();}
-                    for(String table:java.util.List.of("offline_packages","offline_package_assets","sync_changes","offline_sync_heads"))try(var rows=sql.executeQuery("SELECT COUNT(*) FROM "+table)){assertThat(rows.next()).isTrue();assertThat(rows.getLong(1)).isZero();}
+                    for(String table:java.util.List.of("offline_packages","offline_package_assets","sync_changes","offline_sync_heads","visual_embedding_backfills"))try(var rows=sql.executeQuery("SELECT COUNT(*) FROM "+table)){assertThat(rows.next()).isTrue();assertThat(rows.getLong(1)).isZero();}
                     sql.execute("UPDATE fragments SET note='升级后笔记' WHERE id=1");
                     try(var rows=sql.executeQuery("SELECT COUNT(*) FROM offline_packages")){assertThat(rows.next()).isTrue();assertThat(rows.getLong(1)).isZero();}
                 }
