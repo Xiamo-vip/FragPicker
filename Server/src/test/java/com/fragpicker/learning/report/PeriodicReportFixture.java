@@ -6,6 +6,7 @@ import com.fragpicker.knowledge.KnowledgeResultMapper;
 import com.fragpicker.knowledge.segment.*;
 import com.fragpicker.review.*;
 import com.fragpicker.user.*;
+import java.lang.annotation.*;
 import java.time.*;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicReference;
@@ -20,9 +21,16 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.*;
 
+// JUnit's environment condition alone is not inherited by the concrete test classes.
+@Inherited
+@Retention(RetentionPolicy.RUNTIME)
+@Target(ElementType.TYPE)
+@EnabledIfEnvironmentVariable(named = "DB_TEST_URL", matches = ".+")
+@interface RequiresReportDatabase {}
+
 @SpringBootTest(webEnvironment=SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("database")
-@EnabledIfEnvironmentVariable(named="DB_TEST_URL",matches=".+")
+@RequiresReportDatabase
 @DirtiesContext(classMode=DirtiesContext.ClassMode.AFTER_CLASS)
 @Import(PeriodicReportFixture.TimeConfiguration.class)
 abstract class PeriodicReportFixture {
