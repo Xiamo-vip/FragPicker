@@ -121,6 +121,12 @@ fragpicker:
       min-similarity: ${SEARCH_MIN_SIMILARITY:0.40}
       image-min-similarity: ${IMAGE_SEARCH_MIN_SIMILARITY:0.30}
       literal-boost: ${SEARCH_LITERAL_BOOST:0.10}
+      rerank:
+        enabled: ${SEARCH_RERANK_ENABLED:false}
+        endpoint: ${SEARCH_RERANK_ENDPOINT:http://127.0.0.1:8091}
+        token: ${MEDIA_WORKER_TOKEN:}
+        timeout: ${SEARCH_RERANK_TIMEOUT:1500ms}
+        candidates: ${SEARCH_RERANK_CANDIDATES:16}
     index:
       enabled: ${KNOWLEDGE_INDEX_ENABLED:true}
       refresh-visual-enabled: ${VISUAL_INDEX_REFRESH_ENABLED:true}

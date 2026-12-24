@@ -1,7 +1,7 @@
 {
   "schema": "fragpicker-competition-progress/v1",
-  "basisCommit": "dc9e0fc22ac316ff5131cb9036845095791d623e",
-  "auditedAt": "2026-12-24T07:43:47+08:00",
+  "basisCommit": "3ac5d9901450201361af9abd31eaca0b4b74bb31",
+  "auditedAt": "2026-12-24T07:56:40+08:00",
   "fullGoalComplete": false,
   "scope": "用户完整12阶段升级计划、跨模块约束、综合验收及参赛交付；核心优先，零碎功能可延期但不能算完成",
   "stateLabels": {
@@ -122,7 +122,7 @@
     },
     "Server/src/main/resources/application.yml": {
       "kind": "file",
-      "sha256": "0dbf93a32bac2ad496bef1016ab14e4b4200cdbc86e5026f2a1077e19a7c953b"
+      "sha256": "710decfe1ebe944d18374d9e398318bb1d018b24d05cd65bfda83ecb09afd142"
     },
     "Server/src/main/resources/db/migration": {
       "kind": "directory",
@@ -318,7 +318,7 @@
     },
     "Server/src/main/java/com/fragpicker/knowledge/search/SearchService.java": {
       "kind": "file",
-      "sha256": "e0f898019b02c7353edb9bd3911f6c389ba92c617439b86a31cb7506af44f5c5"
+      "sha256": "eaa597f062ef3dfe3153f16a929145510d8386b82bcd2a97ca37b7cbe0a5131a"
     },
     "Server/src/main/java/com/fragpicker/knowledge/search/SearchRequest.java": {
       "kind": "file",
@@ -502,7 +502,7 @@
     },
     "Server/src/main/java/com/fragpicker/knowledge/search/SearchController.java": {
       "kind": "file",
-      "sha256": "fe766d1cda0d9a72eca86e5729939e20b6c02b191dbc216740600dd3dc15a8bd"
+      "sha256": "47f6b615202a7d452a5b21cd6d5d8548a99a45ccb1398c0201160a9443b3c0c2"
     },
     "Server/src/main/java/com/fragpicker/knowledge/search/SearchMapper.java": {
       "kind": "file",
@@ -594,7 +594,43 @@
     },
     "docs/LOCAL_RERANKER.md": {
       "kind": "file",
-      "sha256": "73cc92be13aed74fb0e4fe47c5bbba3c470dfe1188b1085b944f370b112e9d79"
+      "sha256": "e9487ee6d8f2a21bb4d8a4bb025de63a460a9a7aeb317b0e0ba8a3a974fb7f1f"
+    },
+    "Server/src/main/java/com/fragpicker/knowledge/search/RerankProperties.java": {
+      "kind": "file",
+      "sha256": "74cd171e5cc788939bb925cc50e0afea9f777d580c818c8ec760d55fe9d9c9a6"
+    },
+    "Server/src/main/java/com/fragpicker/knowledge/search/RerankClient.java": {
+      "kind": "file",
+      "sha256": "9f6bc73da8776e2f44f8b700158244b20686c4911afcb1b30641346ce177427c"
+    },
+    "Server/src/main/java/com/fragpicker/knowledge/search/RerankStage.java": {
+      "kind": "file",
+      "sha256": "22116c594ba54b36dfe16cc7d7e1fc89a47a8ac28b85e649fa3497449f828a48"
+    },
+    "Server/src/main/java/com/fragpicker/knowledge/search/SearchResponse.java": {
+      "kind": "file",
+      "sha256": "789a90e303b68b4fd500a1c175dcee253755e4ee1e1738ea836ff7ad2ce43668"
+    },
+    "Server/src/test/java/com/fragpicker/knowledge/search/RerankClientTest.java": {
+      "kind": "file",
+      "sha256": "24be41a2b2e5775ac57c8b29f55ef69149c1c5a6c0e5fda5b7a07f733fa01f23"
+    },
+    "Server/src/test/java/com/fragpicker/knowledge/search/RerankStageTest.java": {
+      "kind": "file",
+      "sha256": "ebebe3874a3d4c73460a6d0cb59589b8754cc9a9579e968fd8296fa74ee822b5"
+    },
+    "Server/src/test/java/com/fragpicker/knowledge/search/RerankIntegrationTest.java": {
+      "kind": "file",
+      "sha256": "c0718d74d7deb2eddedff164afe538c0a3785aabdeaf8641526aeed1f8753779"
+    },
+    "Server/scripts/Test-Rerank.py": {
+      "kind": "file",
+      "sha256": "94dc6f0ae77dd3a4673b12dd3ba2ce1d2e055c318ea1e59cff305614618e7c87"
+    },
+    "Server/src/test/java/com/fragpicker/knowledge/search/RerankServiceTest.java": {
+      "kind": "file",
+      "sha256": "54ab4e40ae88bef2f3ebec83389f5d55c90a30b99f2eef9cc533ca82ce439334"
     }
   },
   "requirements": [
@@ -1839,10 +1875,22 @@
         "MediaWorker/test_rerank.py",
         "MediaWorker/scripts/Install-Reranker.py",
         "MediaWorker/scripts/Test-Reranker.py",
-        "docs/LOCAL_RERANKER.md"
+        "docs/LOCAL_RERANKER.md",
+        "Server/src/main/java/com/fragpicker/knowledge/search/RerankProperties.java",
+        "Server/src/main/java/com/fragpicker/knowledge/search/RerankClient.java",
+        "Server/src/main/java/com/fragpicker/knowledge/search/RerankStage.java",
+        "Server/src/main/java/com/fragpicker/knowledge/search/SearchService.java",
+        "Server/src/main/java/com/fragpicker/knowledge/search/SearchResponse.java",
+        "Server/src/main/java/com/fragpicker/knowledge/search/SearchController.java",
+        "Server/src/main/resources/application.yml",
+        "Server/src/test/java/com/fragpicker/knowledge/search/RerankClientTest.java",
+        "Server/src/test/java/com/fragpicker/knowledge/search/RerankStageTest.java",
+        "Server/src/test/java/com/fragpicker/knowledge/search/RerankIntegrationTest.java",
+        "Server/scripts/Test-Rerank.py",
+        "Server/src/test/java/com/fragpicker/knowledge/search/RerankServiceTest.java"
       ],
-      "notes": "已交付固定摘要 INT8 BGE cross-encoder 内部 CPU 服务，真实本地六次中文样例、裁剪和期限恢复通过；尚未接入 Java 候选池，因此不代表混合检索已有重排或完成消融。",
-      "acceptanceNeeded": "接入融合后受限候选池与显式开关、Java 超时降级和所有权重验；独立评测与资源/P95对照。",
+      "notes": "固定摘要 INT8 BGE cross-encoder 已接入 Java 片段混合检索的显式 HYBRID_RERANK 模式；受限候选池、资料重验、墙钟超时、失败回退及旧 HYBRID 对照存在。真实 MySQL/Spring HTTP/CPU 模型已联调；BGE 使用固定向量隔离编排。统一多通道融合、Android 与 AI 工具尚未启用，独立消融/正式规模资源验收未完成。",
+      "acceptanceNeeded": "统一多通道最终融合与客户端入口；独立人工数据集的开关消融、资源/并发/P95和正式部署验收。",
       "proofRefs": []
     },
     {

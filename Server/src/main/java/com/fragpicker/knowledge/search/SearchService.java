@@ -14,7 +14,7 @@ import java.util.concurrent.Semaphore;
 @Service
 @Profile("database")
 // A multi-page search sees one committed manifest while background publication swaps the next.
-// Only local CPU inference occurs here; external chat/media calls are not part of this snapshot.
+// Only local CPU inference occurs here, including the opt-in internal reranker. No cloud chat calls.
 @org.springframework.transaction.annotation.Transactional(readOnly=true,
     isolation=org.springframework.transaction.annotation.Isolation.REPEATABLE_READ,timeout=65)
 public class SearchService {
@@ -28,9 +28,19 @@ public class SearchService {
     private final LocalEmbeddingService embeddings;
     private final SearchProperties properties;
     private final ObjectMapper json;
+    private final RerankStage rerank;
     private final Semaphore active = new Semaphore(1);
     public SearchService(SearchMapper data, @Lazy LocalEmbeddingService embeddings, SearchProperties properties, ObjectMapper json) {
+        this(data, embeddings, properties, json, new RerankStage(null));
+    }
+    @org.springframework.beans.factory.annotation.Autowired
+    public SearchService(SearchMapper data, @Lazy LocalEmbeddingService embeddings, SearchProperties properties,
+                         ObjectMapper json, org.springframework.beans.factory.ObjectProvider<RerankClient> client) {
+        this(data, embeddings, properties, json, new RerankStage(client.getIfAvailable()));
+    }
+    SearchService(SearchMapper data, LocalEmbeddingService embeddings, SearchProperties properties, ObjectMapper json, RerankStage rerank) {
         properties.validate(); this.data = data; this.embeddings = embeddings; this.properties = properties; this.json = json;
+        this.rerank = rerank;
     }
     public record NoteResult(List<NoteCard> items) {}
     public record NoteCard(long fragmentId, long segmentId, String title, String author, java.time.LocalDate businessDate,
@@ -81,21 +91,28 @@ public class SearchService {
         if (perVideo < 1 || perVideo > 10) throw invalid();
         return execute(userId, request, perVideo, true);
     }
+    public SearchResponse rerankedSegments(long userId, SearchRequest request, int perVideo) {
+        if (perVideo < 1 || perVideo > 10) throw invalid();
+        return execute(userId, request, perVideo, true, true);
+    }
     private SearchResponse execute(long userId, SearchRequest request, int perVideo, boolean useHybrid) {
+        return execute(userId, request, perVideo, useHybrid, false);
+    }
+    private SearchResponse execute(long userId, SearchRequest request, int perVideo, boolean useHybrid, boolean useRerank) {
         var scope = validate(userId, request);
         if (!active.tryAcquire()) throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "SEARCH_BUSY", "搜索正在处理，请稍后重试");
-        try { return retrieve(scope, perVideo, useHybrid); }
+        try { return retrieve(scope, perVideo, useHybrid, useRerank); }
         catch (ApiException known) { throw known; }
         catch (Exception failure) { throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "SEARCH_UNAVAILABLE", "搜索暂时不可用，请稍后重试"); }
         finally { active.release(); }
     }
-    private SearchResponse retrieve(SearchScope scope, int perVideo, boolean useHybrid) throws java.io.IOException {
+    private SearchResponse retrieve(SearchScope scope, int perVideo, boolean useHybrid, boolean useRerank) throws java.io.IOException {
         long deadline = System.nanoTime() + properties.timeout().toNanos();
         long count = data.countChunks(scope, LocalEmbeddingService.MODEL_ID, UnicodeChunker.VERSION);
         checkDeadline(deadline);
         if (count == 0) {
             if (useHybrid) hybrid.close();
-            return new SearchResponse(List.of(), 0);
+            return new SearchResponse(List.of(), 0, new SearchResponse.Ranking(useRerank ? "EMPTY" : "NOT_REQUESTED", null, 0, null));
         }
         if (count > properties.maxChunks()) throw tooLarge();
         float[] query = embeddings.embedQuery(scope.query()).vector(); VectorCodec.encode(query);
@@ -109,13 +126,18 @@ public class SearchService {
                 VectorCodec.encode(concept);
                 hits = hybrid.find(data, scope, concept, properties.minSimilarity(), properties.maxChunks(), deadline);
             }
+            var ranking = new SearchResponse.Ranking("NOT_REQUESTED", null, 0, null);
+            if (useRerank) {
+                var outcome = rerank.apply(data, scope, hits, deadline); hits = outcome.hits(); ranking = outcome.ranking();
+            }
             var groups = new LinkedHashMap<Long, List<Ranked>>();
             for (var hit : hits) {
                 groups.computeIfAbsent(hit.chunk().fragmentId(), ignored -> new ArrayList<>())
                         .add(new Ranked(hit.chunk(), hit.score(), hit.cosine(), hit.literal()));
             }
             groups.values().forEach(group -> finishVideo(top, group, scope.limit(), perVideo));
-            return present(scope, top, hits.size(), deadline);
+            var response = present(scope, top, hits.size(), deadline);
+            return new SearchResponse(response.items(), response.scannedChunks(), ranking);
         }
         var candidates = new ArrayList<Ranked>();
         long current = -1, afterFragment = 0; int afterOrdinal = -1, scanned = 0;
