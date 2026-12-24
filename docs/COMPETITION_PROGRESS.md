@@ -1,6 +1,6 @@
 # 拾片 · 完整参赛计划进度与缺口审计
 
-代码基线：`5717f3ff114cfc0a8f865859c1e1133393c3ed81`；审计时间：2026-12-24T16:48:34+08:00。
+代码基线：`71355fda6c40436f7d9f9be9b41b4640f28e107a`；审计时间：2026-12-24T17:17:03+08:00。
 
 **完整计划尚未完成。** 本表是需求清点，不是完成证明；不按文件数、代码行数或测试数量算完成率。
 
@@ -10,8 +10,8 @@
 |---|---:|---|
 | V | 10 | 限定范围已验证 |
 | C | 43 | 已有主体/线索，完整覆盖与验收待核对 |
-| P | 36 | 部分实现，存在明确缺口 |
-| M | 14 | 未找到对应实现，待补 |
+| P | 37 | 部分实现，存在明确缺口 |
+| M | 13 | 未找到对应实现，待补 |
 | E | 14 | 需真实数据/外部执行，尚未完成 |
 
 V 仅承认报告所述当前样例/环境，不把单视频、夹具、跳过或绿色检查扩展成全库质量、正式部署或用户学习效果。C 不保证该组全部子项已实现，只说明已找到主体/线索，仍需按检查点核定。P/M/E 均未达到该组最终要求。
@@ -41,7 +41,7 @@ V 仅承认报告所述当前样例/环境，不把单视频、夹具、跳过�
 | 09 专题学习与实践行动 | 0 | 3 | 1 | 1 | 0 |
 | 10 成长报告与时间线 | 0 | 2 | 3 | 0 | 0 |
 | 11 语音、播客与资产导出 | 0 | 1 | 0 | 7 | 1 |
-| 12 离线知识包 | 0 | 4 | 1 | 1 | 1 |
+| 12 离线知识包 | 0 | 4 | 2 | 0 | 1 |
 | 13 综合测试、评测及参赛交付 | 2 | 0 | 6 | 2 | 8 |
 
 ## 全部需求组（完成与未完成均保留）
@@ -205,7 +205,7 @@ V 仅承认报告所述当前样例/环境，不把单视频、夹具、跳过�
 | 编号/优先级 | 需求及检查点 | 状态、事实与下一验收 |
 |---|---|---|
 | 12-01 / P0 | **主动专题下载与包内容**<br>用户主动选择；标题摘要转写帧笔记卡概念关系；不默认全视频 | **C** V55知识包和Android下载阅读主体存在。<br>待验收：真实专题下载/退出/多账号及资源限制验收。<br>定位：[offline](../Server/src/main/java/com/fragpicker/offline)、[sync](../Server/src/main/java/com/fragpicker/sync)、[offline](../Android/app/src/main/java/com/fragpicker/android/feature/offline)、[ANDROID_OFFLINE_DOWNLOADS.md](../docs/ANDROID_OFFLINE_DOWNLOADS.md)、[ANDROID_OFFLINE_ENTRY.md](../docs/ANDROID_OFFLINE_ENTRY.md) |
-| 12-02 / P0 | **用户选取视频片段离线缓存/播放**<br>选缓存视频片段；私有资源；断网播放；时长/容量限制 | **M** includesVideoClips=false；现有离线包不包含视频。<br>待验收：服务端片段导出、Manifest资源类型、Room/播放和撤销清理。<br>定位：[offline](../Server/src/main/java/com/fragpicker/offline)、[sync](../Server/src/main/java/com/fragpicker/sync)、[offline](../Android/app/src/main/java/com/fragpicker/android/feature/offline)、[ANDROID_OFFLINE_DOWNLOADS.md](../docs/ANDROID_OFFLINE_DOWNLOADS.md)、[ANDROID_OFFLINE_ENTRY.md](../docs/ANDROID_OFFLINE_ENTRY.md) |
+| 12-02 / P0 | **用户选取视频片段离线缓存/播放**<br>选缓存视频片段；私有资源；断网播放；时长/容量限制 | **P** 新增内部CPU片段导出及Java取消适配器，受控静音素材已做实际Java→HTTP→Python→FFmpeg解码验证，并测试边界、实际子进程取消和断开清理。仅媒体基础，不含专题资源协议或Android缓存播放；原V1离线包仍不包含视频。<br>待验收：接入显式片段选择、归属/版本、Manifest资源、包取消删除清理、Room下载及播放器相对时间映射；含声私有素材音画同步与飞行模式端到端。<br>定位：[offline](../Server/src/main/java/com/fragpicker/offline)、[sync](../Server/src/main/java/com/fragpicker/sync)、[offline](../Android/app/src/main/java/com/fragpicker/android/feature/offline)、[ANDROID_OFFLINE_DOWNLOADS.md](../docs/ANDROID_OFFLINE_DOWNLOADS.md)、[ANDROID_OFFLINE_ENTRY.md](../docs/ANDROID_OFFLINE_ENTRY.md)、[README.md](../MediaWorker/README.md)、[clips.py](../MediaWorker/clips.py)、[test_clips.py](../MediaWorker/test_clips.py)、[test_clips_java.py](../MediaWorker/test_clips_java.py)、[ClipClient.java](../Server/src/main/java/com/fragpicker/integration/visual/ClipClient.java)、[ClipClientTest.java](../Server/src/test/java/com/fragpicker/integration/visual/ClipClientTest.java)、[MEDIA_CLIPS.md](../docs/MEDIA_CLIPS.md) |
 | 12-03 / P0 | **Room FTS与WorkManager管理**<br>本地FTS；进度；暂停；断点；WiFi；缓存容量；离线图文/复习 | **C** 已找到Room/FTS/WorkManager和离线入口，不代表完整离线播放。<br>待验收：真实飞行模式与网络恢复录屏，不能只后端去重。<br>定位：[offline](../Server/src/main/java/com/fragpicker/offline)、[sync](../Server/src/main/java/com/fragpicker/sync)、[offline](../Android/app/src/main/java/com/fragpicker/android/feature/offline)、[ANDROID_OFFLINE_DOWNLOADS.md](../docs/ANDROID_OFFLINE_DOWNLOADS.md)、[ANDROID_OFFLINE_ENTRY.md](../docs/ANDROID_OFFLINE_ENTRY.md) |
 | 12-04 / P0 | **自动增量更新和共享资源清理**<br>资源增量；联网同步；共享引用计数；删除后撤销；退出清除 | **P** 服务器delta/变更流及客户端清理存在；文档明确自动增量更新未完成。<br>待验收：编辑/删除/跨包共享、离线后联网自动更新。<br>定位：[offline](../Server/src/main/java/com/fragpicker/offline)、[sync](../Server/src/main/java/com/fragpicker/sync)、[offline](../Android/app/src/main/java/com/fragpicker/android/feature/offline)、[ANDROID_OFFLINE_DOWNLOADS.md](../docs/ANDROID_OFFLINE_DOWNLOADS.md)、[ANDROID_OFFLINE_ENTRY.md](../docs/ANDROID_OFFLINE_ENTRY.md) |
 | 12-05 / P0 | **离线复习唯一事件与服务器重算**<br>UUID事件；幂等；晚到排序；调度重算；不重复计数 | **C** 同步账本和对账机制存在；当前审计未复跑设备断网。<br>待验收：实际断网评分、进程重启、复网一次计数。<br>定位：[offline](../Server/src/main/java/com/fragpicker/offline)、[sync](../Server/src/main/java/com/fragpicker/sync)、[offline](../Android/app/src/main/java/com/fragpicker/android/feature/offline)、[ANDROID_OFFLINE_DOWNLOADS.md](../docs/ANDROID_OFFLINE_DOWNLOADS.md)、[ANDROID_OFFLINE_ENTRY.md](../docs/ANDROID_OFFLINE_ENTRY.md)、[FsrsEngine.java](../Server/src/main/java/com/fragpicker/review/FsrsEngine.java)、[REVIEW_SCHEDULING.md](../docs/REVIEW_SCHEDULING.md)、[OFFLINE_REVIEW_SYNC.md](../docs/OFFLINE_REVIEW_SYNC.md) |

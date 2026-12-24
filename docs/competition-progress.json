@@ -1,7 +1,7 @@
 {
   "schema": "fragpicker-competition-progress/v1",
-  "basisCommit": "5717f3ff114cfc0a8f865859c1e1133393c3ed81",
-  "auditedAt": "2026-12-24T16:48:34+08:00",
+  "basisCommit": "71355fda6c40436f7d9f9be9b41b4640f28e107a",
+  "auditedAt": "2026-12-24T17:17:03+08:00",
   "fullGoalComplete": false,
   "scope": "用户完整12阶段升级计划、跨模块约束、综合验收及参赛交付；核心优先，零碎功能可延期但不能算完成",
   "stateLabels": {
@@ -158,7 +158,7 @@
     },
     "MediaWorker/main.py": {
       "kind": "file",
-      "sha256": "ae469e200a4dda114a480afa5f58019d7cdbb6462cea1c3942caac11511cee57"
+      "sha256": "b04e5b47fd6376e0b309f8ea8780ff6d76b0702a32d269b616fa8c9b3f12c83d"
     },
     "MediaWorker/frames.py": {
       "kind": "file",
@@ -562,7 +562,7 @@
     },
     "Evaluation/test_progress_audit.py": {
       "kind": "file",
-      "sha256": "957322ad09088ec2199e22fda2aa482508dd58bc3494a88869891b43ed2349ee"
+      "sha256": "114d60ae59129413102a7b6d939e02067babbc075d73ec9633c99d0e5b0a310a"
     },
     "Android/app/src/main/java/com/fragpicker/android/feature/search/SearchSourceFilters.kt": {
       "kind": "file",
@@ -1019,6 +1019,34 @@
     "docs/CHAT_REVIEW_LIVE.md": {
       "kind": "file",
       "sha256": "4fa13e87a12e91ece079b41a1b3450871307821fe60b608810dea8cd2592d10d"
+    },
+    "MediaWorker/README.md": {
+      "kind": "file",
+      "sha256": "e3f6125f7d98b23b8300ccd0605d68935906fa1f39274cb67a63a0cdef057949"
+    },
+    "MediaWorker/clips.py": {
+      "kind": "file",
+      "sha256": "cc1a5c1e968db389fefc382b8c59d4fd7e823bab54511118ad68e20631d60023"
+    },
+    "MediaWorker/test_clips.py": {
+      "kind": "file",
+      "sha256": "fafb395cbda556ab0352a56dbe7598789b1c8f848f2d0bead8aea9bc2f3742d2"
+    },
+    "MediaWorker/test_clips_java.py": {
+      "kind": "file",
+      "sha256": "679800668e8849a69bc9c6bfe0b9f45c85750b4f2b32f9709c58b2ddedbcc890"
+    },
+    "Server/src/main/java/com/fragpicker/integration/visual/ClipClient.java": {
+      "kind": "file",
+      "sha256": "e0d013a96d8654cceca36072594b5225d32bcfc44cf0db0da344fb3a34917549"
+    },
+    "Server/src/test/java/com/fragpicker/integration/visual/ClipClientTest.java": {
+      "kind": "file",
+      "sha256": "b78c5938251abd5aa4fa69db84717cb32e277fb92e3fa9a30310b8c3664eeeb0"
+    },
+    "docs/MEDIA_CLIPS.md": {
+      "kind": "file",
+      "sha256": "0e87881a3a9da85efad78c6762ee64b608b2cc4a6ae306bcf71ca2ca6f9e6530"
     }
   },
   "requirements": [
@@ -3590,7 +3618,7 @@
       "id": "12-02",
       "stage": "12",
       "title": "用户选取视频片段离线缓存/播放",
-      "state": "M",
+      "state": "P",
       "priority": "P0",
       "checks": [
         "选缓存视频片段",
@@ -3603,10 +3631,17 @@
         "Server/src/main/java/com/fragpicker/sync",
         "Android/app/src/main/java/com/fragpicker/android/feature/offline",
         "docs/ANDROID_OFFLINE_DOWNLOADS.md",
-        "docs/ANDROID_OFFLINE_ENTRY.md"
+        "docs/ANDROID_OFFLINE_ENTRY.md",
+        "MediaWorker/README.md",
+        "MediaWorker/clips.py",
+        "MediaWorker/test_clips.py",
+        "MediaWorker/test_clips_java.py",
+        "Server/src/main/java/com/fragpicker/integration/visual/ClipClient.java",
+        "Server/src/test/java/com/fragpicker/integration/visual/ClipClientTest.java",
+        "docs/MEDIA_CLIPS.md"
       ],
-      "notes": "includesVideoClips=false；现有离线包不包含视频。",
-      "acceptanceNeeded": "服务端片段导出、Manifest资源类型、Room/播放和撤销清理。",
+      "notes": "新增内部CPU片段导出及Java取消适配器，受控静音素材已做实际Java→HTTP→Python→FFmpeg解码验证，并测试边界、实际子进程取消和断开清理。仅媒体基础，不含专题资源协议或Android缓存播放；原V1离线包仍不包含视频。",
+      "acceptanceNeeded": "接入显式片段选择、归属/版本、Manifest资源、包取消删除清理、Room下载及播放器相对时间映射；含声私有素材音画同步与飞行模式端到端。",
       "proofRefs": []
     },
     {

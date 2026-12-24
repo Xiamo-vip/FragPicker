@@ -137,3 +137,22 @@ $env:RUN_CLIP_TESTS='1'
 这只是历史帧补向量的内部基础：尚未提供异步历史升级任务、幂等写入、断点续跑或
 用户确认入口。端到端历史图文检索仍需完成这些业务功能并验证，不能把接口推理成功
 描述为旧知识库已经升级。
+
+
+## 有界离线片段导出（内部服务基础）
+
+`POST /internal/v1/clips?startMs=400&endMs=1400` 使用现有 `MEDIA_WORKER_TOKEN` Bearer 鉴权，主体是已保存 MP4 字节（`video/mp4`），不接受源 URL、用户 ID 或文件路径。查询字段严格只允许一个起点和一个终点。
+
+CPU FFmpeg 输出 H.264/AAC MP4，保留选段中原有首条音轨；无音轨输入仍无音轨，不补音、不生成配乐。默认工程界限：源文件512 MiB/4小时、选段250毫秒～120秒、返回资源最大16 MiB、视频最长边受1280×720框限制。真实时长短缺或超限会失败，不把截断文件返回为成功。
+
+与抽帧/OCR共用单个重任务槽；忙时429。上传超时、编码超时、客户端断开与业务取消会终止本次工作并清理临时文件。只停止自己启动的解码进程。响应提供 `CPU_MP4_CLIP_V1` 版本、源时间范围、实际片段时长和 SHA-256，不暴露临时路径或签名地址。
+
+Java内部适配器位于 `integration.visual.ClipClient`，复用现有视觉服务配置，禁用自动重试/重定向；检查上界、范围、版本、校验和及取消检查点。调用业务必须先校验源文件归属（例如既有 OSS 私有读取），客户端不会直接传入本地路径。
+
+```powershell
+.tools/media-env/Scripts/python.exe -m unittest discover -s MediaWorker -p 'test_clips.py'
+# 显式使用工作副本，实际启动本地HTTP服务并执行 Java→Python→FFmpeg
+.tools/media-env/Scripts/python.exe MediaWorker/test_clips_java.py --server .fragpicker-runtime/media-clips-71355fd/modified-work/Server
+```
+
+当前仅完成媒体服务及 Java 客户端基础；`OFFLINE_TOPIC_V1` 仍不含视频资源，专题选择、Manifest、存储上限与撤销清理、Room和离线播放器尚未接入。参见 `docs/MEDIA_CLIPS.md`；不得据此声称完整飞行模式验收通过。

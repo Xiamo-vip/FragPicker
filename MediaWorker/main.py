@@ -8,16 +8,83 @@ from pathlib import Path
 from subprocess import TimeoutExpired
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
+import threading
+import re
 
 from fastapi import FastAPI, HTTPException, Query, Request
 from starlette.concurrency import run_in_threadpool
+from starlette.requests import ClientDisconnect
+from starlette.responses import Response
 
 from frames import InvalidVideo, extract
+from clips import bounds as clip_bounds, render as render_clip, ClipCancelled, ClipTooLarge
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 slot = asyncio.Lock()
 query_slot = asyncio.Lock()
 MAX_BYTES = 512 * 1024 * 1024
+
+
+@app.post("/internal/v1/clips")
+async def clips(request: Request):
+    authorize(request)
+    pairs = list(request.query_params.multi_items())
+    if len(pairs) != 2 or {k for k, _ in pairs} != {"startMs", "endMs"} or any(not re.fullmatch(r"[0-9]{1,8}", v) for _, v in pairs):
+        raise HTTPException(422, "Expected one explicit startMs/endMs range")
+    values = dict(pairs)
+    start, end = int(values["startMs"]), int(values["endMs"])
+    try:
+        clip_bounds(start, end)
+    except InvalidVideo:
+        raise HTTPException(422, "Invalid clip range") from None
+    if request.headers.get("content-type", "").split(";")[0].strip().lower() != "video/mp4":
+        raise HTTPException(415, "Expected video/mp4")
+    if slot.locked():
+        raise HTTPException(429, "Worker busy", headers={"Retry-After": "10"})
+    async with slot:
+        with TemporaryDirectory() as directory:
+            source, target = Path(directory)/"input.mp4", Path(directory)/"clip.mp4"
+            stop = threading.Event()
+            task = None
+            try:
+                size = 0
+                async with asyncio.timeout(180):
+                    with source.open("wb") as output:
+                        async for chunk in request.stream():
+                            size += len(chunk)
+                            if size > MAX_BYTES:
+                                raise HTTPException(413, "Video too large")
+                            await run_in_threadpool(output.write, chunk)
+                task = asyncio.create_task(run_in_threadpool(render_clip, source, target, start, end, stop))
+                while not task.done():
+                    await asyncio.wait({task}, timeout=.2)
+                    if not task.done() and await request.is_disconnected():
+                        stop.set()
+                clip = await task
+                return Response(clip.body, media_type="video/mp4", headers={
+                    "X-Clip-Version": "CPU_MP4_CLIP_V1", "X-Clip-Start-Ms": str(clip.start_ms),
+                    "X-Clip-End-Ms": str(clip.end_ms), "X-Clip-Duration-Ms": str(clip.duration_ms),
+                    "X-Content-SHA256": clip.sha256, "Cache-Control": "no-store"})
+            except (TimeoutError, TimeoutExpired):
+                raise HTTPException(504, "Clip operation timed out") from None
+            except (ClientDisconnect, ClipCancelled):
+                raise HTTPException(499, "Clip operation cancelled") from None
+            except ClipTooLarge:
+                raise HTTPException(413, "Clip too large") from None
+            except InvalidVideo:
+                raise HTTPException(422, "Invalid or unsupported clip") from None
+            except FileNotFoundError:
+                raise HTTPException(503, "Clip codec unavailable") from None
+            finally:
+                stop.set()
+                if task is not None:
+                    while not task.done():
+                        try:
+                            await asyncio.shield(task)
+                        except asyncio.CancelledError:
+                            continue
+                        except Exception:
+                            break
 
 
 def analyze(path, limit, ocr=False, semantic=False, captions=0):

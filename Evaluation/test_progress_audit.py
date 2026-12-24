@@ -20,7 +20,7 @@ class ProgressAuditTest(unittest.TestCase):
         s = audit.summary(self.data)
         self.assertEqual(117, s["bundles"])
         self.assertEqual(609, s["subchecks"])
-        self.assertEqual({"V": 10, "C": 43, "P": 36, "M": 14, "E": 14}, s["states"])
+        self.assertEqual({"V": 10, "C": 43, "P": 37, "M": 13, "E": 14}, s["states"])
         self.assertFalse(s["fullGoalComplete"])
 
     def test_render_is_deterministic_and_checked_in_report_is_current(self):
