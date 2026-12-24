@@ -81,6 +81,9 @@ private fun SearchContent(
     var expanded by rememberSaveable { mutableStateOf(false) }
     var mode by rememberSaveable { mutableStateOf(SearchMode.VIDEOS) }
     var hybrid by rememberSaveable { mutableStateOf(true) }
+    var rerank by rememberSaveable { mutableStateOf(false) }
+    var rankingNotice by remember { mutableStateOf<String?>(null) }
+    val requestingRerank = mode == SearchMode.SEGMENTS && hybrid && rerank
     val unified = mode == SearchMode.UNIFIED
     var partial by remember { mutableStateOf<String?>(null) }
     val visual = mode == SearchMode.VISUAL
@@ -125,7 +128,7 @@ private fun SearchContent(
             dates.all { it.isNotEmpty() } && dates.first() > dates.last() -> "开始日期应早于或等于结束日期。"
             else -> null
         }
-        if (error != null) { submitted = null; hits = null; return }
+        if (error != null) { submitted = null; hits = null; rankingNotice = null; return }
         cursor = null
         if (query.isBlank()) mode = SearchMode.VIDEOS
         perVideo = if (mode == SearchMode.VIDEOS) 0 else 3
@@ -134,21 +137,24 @@ private fun SearchContent(
         revision++
     }
 
-    fun selectMode(choice: SearchMode, useHybrid: Boolean = hybrid) {
+    fun selectMode(choice: SearchMode, useHybrid: Boolean = hybrid, useRerank: Boolean = rerank) {
         if (submitted != request || (browsing && choice != SearchMode.VIDEOS)) submitted = null
-        if (mode != choice || hybrid != useHybrid || submitted == null || perVideo == 10) {
+        if (mode != choice || hybrid != useHybrid || rerank != useRerank || submitted == null || perVideo == 10) {
             hits = null
             error = null
+            rankingNotice = null
         }
         hybrid = useHybrid
+        rerank = useRerank && useHybrid
         mode = choice
         perVideo = if (choice == SearchMode.VIDEOS) 0 else 3
     }
 
     // Reissue only the last submitted query on return, never persist account results in a Bundle.
-    LaunchedEffect(submitted, revision, perVideo, mode, hybrid, cursor) {
-        val body = submitted ?: run { loading = false; return@LaunchedEffect }
+    LaunchedEffect(submitted, revision, perVideo, mode, hybrid, rerank, cursor) {
+        val body = submitted ?: run { loading = false; rankingNotice = null; return@LaunchedEffect }
         loading = true
+        rankingNotice = null
         val before = if (browsing) cursor else null
         if (before == null) {
             hits = null
@@ -172,6 +178,7 @@ private fun SearchContent(
                 notes -> "/api/v1/search/notes?perVideo=$perVideo"
                 visual -> "/api/v1/search/visual?perVideo=$perVideo"
                 perVideo == 0 -> "/api/v1/fragments/search"
+                requestingRerank -> "/api/v1/search/segments?perVideo=$perVideo&mode=HYBRID_RERANK"
                 hybrid -> "/api/v1/search/segments?perVideo=$perVideo&mode=HYBRID"
                 else -> "/api/v1/search/segments?perVideo=$perVideo"
             }
@@ -183,6 +190,7 @@ private fun SearchContent(
             hits = if (before == null) page else (hits.orEmpty() + page).distinctBy { it.getLong("fragmentId") }
             nextBefore = next
             partial = missingChannels(response.optJSONObject("unavailable"))
+            rankingNotice = if (requestingRerank) searchRankingMessage(response) else null
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
@@ -193,7 +201,11 @@ private fun SearchContent(
                 "SEARCH_INDEX_CHANGED" -> "知识库刚刚更新，请重新搜索。"
                 "SEARCH_INDEX_INVALID" -> "索引需要重新生成，暂时无法检索这些片段。"
                 "SEARCH_SCOPE_TOO_LARGE", "SEARCH_TIMEOUT" -> "搜索范围过大，请缩小收藏日期范围后重试。"
-                else -> failureMessage(failure)
+                else -> when {
+                    requestingRerank && (failure as? AuthApiFailure)?.status == 404 -> "当前服务不支持本地重排序，请切换到「混合检索」。"
+                    requestingRerank && (failure as? AuthApiFailure)?.status == 400 -> "重排序请求未被服务接受，请检查条件或切换到「混合检索」。"
+                    else -> failureMessage(failure)
+                }
             }
         } finally { if (isActive) loading = false }
     }
@@ -253,12 +265,15 @@ private fun SearchContent(
             if (mode == SearchMode.SEGMENTS) item {
                 Column {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(selected = hybrid, onClick = { selectMode(mode, true) },
+                        FilterChip(selected = hybrid && !rerank, onClick = { selectMode(mode, true, false) },
                             label = { Text("混合检索") }, modifier = Modifier.testTag("rank_hybrid"))
                         FilterChip(selected = !hybrid, onClick = { selectMode(mode, false) },
                             label = { Text("原版检索") }, modifier = Modifier.testTag("rank_baseline"))
+                        FilterChip(selected = requestingRerank, onClick = { selectMode(mode, true, true) },
+                            label = { Text("本地重排序") }, modifier = Modifier.testTag("rank_rerank"))
                     }
-                    Text(if (hybrid) "结合原文词语和语义找片段，首次建立索引可能稍慢。"
+                    Text(if (requestingRerank) "在混合候选中使用本地模型重新排序，需服务端开启。分数不代表知识结论真实度。"
+                         else if (hybrid) "结合原文词语和语义找片段，首次建立索引可能稍慢。"
                          else "逐条比较语义相似度，优先显示含有原词的片段。",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
@@ -305,6 +320,12 @@ private fun SearchContent(
             if (mode == SearchMode.VIDEOS && submitted == null && error == null) item { Text("用自己的话描述视频，或添加原文关键词。不需要开启 AI 对话。") }
             if (submitted != null && request != submitted) item { Text("条件已变更，重新搜索后更新结果。") }
             hits?.let { rows ->
+                rankingNotice?.takeIf { requestingRerank }?.let { notice ->
+                    item {
+                        Text(notice, Modifier.testTag("search_ranking_status"),
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
                 if (unified && partial != null) item {
                     Text("仅显示部分来源 · $partial", style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)

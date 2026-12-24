@@ -1,7 +1,7 @@
 {
   "schema": "fragpicker-competition-progress/v1",
-  "basisCommit": "3ac5d9901450201361af9abd31eaca0b4b74bb31",
-  "auditedAt": "2026-12-24T07:56:40+08:00",
+  "basisCommit": "d14dae54f49751b803de850709e2043d6bdc885d",
+  "auditedAt": "2026-12-24T08:12:15+08:00",
   "fullGoalComplete": false,
   "scope": "用户完整12阶段升级计划、跨模块约束、综合验收及参赛交付；核心优先，零碎功能可延期但不能算完成",
   "stateLabels": {
@@ -326,7 +326,7 @@
     },
     "Android/app/src/main/java/com/fragpicker/android/feature/search/SearchScreen.kt": {
       "kind": "file",
-      "sha256": "bd946379edfedb3e7492680ea84289ecc13482b99a4c32fc2a611b21c0113634"
+      "sha256": "57c0c7619f3394a93f949a0052db7c462b70362439991ebd34565049fe13c7bf"
     },
     "Server/src/test/java/com/fragpicker/knowledge/search/SearchServiceTest.java": {
       "kind": "file",
@@ -546,7 +546,7 @@
     },
     "Android/app/src/androidTest/java/com/fragpicker/android/SearchSourceFiltersTest.kt": {
       "kind": "file",
-      "sha256": "7cfb599c8063df8abfd9b5f22b5d7070cbd0c297fd757cef51b96d9db811e1d4"
+      "sha256": "95181d8c6190e6ce75582646ba7d941f2ebf3a9039761560e36446912d907897"
     },
     "Android/app/src/androidTest/java/com/fragpicker/android/SearchSourceDeviceIntegrationTest.kt": {
       "kind": "file",
@@ -594,7 +594,7 @@
     },
     "docs/LOCAL_RERANKER.md": {
       "kind": "file",
-      "sha256": "e9487ee6d8f2a21bb4d8a4bb025de63a460a9a7aeb317b0e0ba8a3a974fb7f1f"
+      "sha256": "ea0d74f0081ec6ae69ef70d86100a67948b4f438b2002264f12e00078396e1cb"
     },
     "Server/src/main/java/com/fragpicker/knowledge/search/RerankProperties.java": {
       "kind": "file",
@@ -631,6 +631,18 @@
     "Server/src/test/java/com/fragpicker/knowledge/search/RerankServiceTest.java": {
       "kind": "file",
       "sha256": "54ab4e40ae88bef2f3ebec83389f5d55c90a30b99f2eef9cc533ca82ce439334"
+    },
+    "Android/app/src/main/java/com/fragpicker/android/feature/search/SearchRanking.kt": {
+      "kind": "file",
+      "sha256": "fcea329ab4a29bd24656e3f27ac2ccd1192ef20a81e45ca61b8de6787d7a4493"
+    },
+    "Android/app/src/androidTest/java/com/fragpicker/android/SearchRerankTest.kt": {
+      "kind": "file",
+      "sha256": "284073f512605b94982b47d1736c9badff1f87b968eeaa0f8d854daf99890681"
+    },
+    "docs/ANDROID_SEARCH_RERANK.md": {
+      "kind": "file",
+      "sha256": "a5f73aab1f6ec360fe2481dbdeec655ad59bde68468904c34836a46246f57e58"
     }
   },
   "requirements": [
@@ -1887,10 +1899,15 @@
         "Server/src/test/java/com/fragpicker/knowledge/search/RerankStageTest.java",
         "Server/src/test/java/com/fragpicker/knowledge/search/RerankIntegrationTest.java",
         "Server/scripts/Test-Rerank.py",
-        "Server/src/test/java/com/fragpicker/knowledge/search/RerankServiceTest.java"
+        "Server/src/test/java/com/fragpicker/knowledge/search/RerankServiceTest.java",
+        "Android/app/src/main/java/com/fragpicker/android/feature/search/SearchScreen.kt",
+        "Android/app/src/main/java/com/fragpicker/android/feature/search/SearchRanking.kt",
+        "Android/app/src/androidTest/java/com/fragpicker/android/SearchRerankTest.kt",
+        "docs/ANDROID_SEARCH_RERANK.md",
+        "Android/app/src/androidTest/java/com/fragpicker/android/SearchSourceFiltersTest.kt"
       ],
-      "notes": "固定摘要 INT8 BGE cross-encoder 已接入 Java 片段混合检索的显式 HYBRID_RERANK 模式；受限候选池、资料重验、墙钟超时、失败回退及旧 HYBRID 对照存在。真实 MySQL/Spring HTTP/CPU 模型已联调；BGE 使用固定向量隔离编排。统一多通道融合、Android 与 AI 工具尚未启用，独立消融/正式规模资源验收未完成。",
-      "acceptanceNeeded": "统一多通道最终融合与客户端入口；独立人工数据集的开关消融、资源/并发/P95和正式部署验收。",
+      "notes": "固定摘要 INT8 BGE cross-encoder 已接入 Java 片段混合检索显式 HYBRID_RERANK 模式；受限候选池、资料重验、墙钟超时和原排序回退已联调。Android 增加显式片段重排序及结果状态展示，保留所有旧模式；客户端组件回调测试与真实 MySQL/Spring/CPU 模型测试分别记录，不合并冒充正式端到端验收。统一多通道融合和 AI 工具尚未启用，独立消融/正式规模资源验收未完成。",
+      "acceptanceNeeded": "统一多通道最终融合和AI工具；客户端到真实模型服务完整链路；独立人工数据集开关消融、资源/并发/P95与正式部署。",
       "proofRefs": []
     },
     {

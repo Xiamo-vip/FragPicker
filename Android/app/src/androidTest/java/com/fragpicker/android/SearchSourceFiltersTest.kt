@@ -55,11 +55,12 @@ class SearchSourceFiltersTest {
         render(search = { path, body -> calls.add(path to JSONObject(body.toString())); empty() })
         chooseBoth(); scroll("search_query");ui.onNodeWithTag("search_query").performTextInput("导数");submit()
         for (mode in listOf("segments", "unified", "visual", "notes", "images", "videos")) click("search_$mode")
-        click("search_segments");click("rank_baseline")
+        click("search_segments");click("rank_baseline");click("rank_rerank")
         ui.runOnIdle {
             assertTrue(calls.map { it.first }.containsAll(listOf("/api/v1/fragments/search", "/api/v1/search/segments?perVideo=3&mode=HYBRID",
                 "/api/v1/search/segments?perVideo=3", "/api/v1/search/unified?perVideo=3", "/api/v1/search/visual?perVideo=3",
-                "/api/v1/search/notes?perVideo=3", "/api/v1/search/images?perVideo=3")))
+                "/api/v1/search/notes?perVideo=3", "/api/v1/search/images?perVideo=3",
+                "/api/v1/search/segments?perVideo=3&mode=HYBRID_RERANK")))
             assertTrue(calls.all { it.second.getString("platform") == "DOUYIN" && it.second.get("topicId") == topicId })
         }
     }
