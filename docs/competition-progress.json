@@ -1,7 +1,7 @@
 {
   "schema": "fragpicker-competition-progress/v1",
-  "basisCommit": "dc0ad15ce3cd47da08e380591040d688df738609",
-  "auditedAt": "2026-12-24T18:46:08+08:00",
+  "basisCommit": "cb28db9a328b48c015070e146a5cedc058d20282",
+  "auditedAt": "2026-12-24T19:04:57+08:00",
   "fullGoalComplete": false,
   "scope": "用户完整12阶段升级计划、跨模块约束、综合验收及参赛交付；核心优先，零碎功能可延期但不能算完成",
   "stateLabels": {
@@ -1122,11 +1122,11 @@
     },
     "Android/app/src/main/java/com/fragpicker/android/feature/offline/OfflineLibrary.kt": {
       "kind": "file",
-      "sha256": "9ebc2d7e1d300f9edfb5c7747e99054c192a10757677b4ba95b61913f19df888"
+      "sha256": "e5cc360acfc98b2e5e10d983ec04267dfb24bf058582c6ebea88308690fb717b"
     },
     "Android/app/src/main/java/com/fragpicker/android/feature/offline/OfflineRoute.kt": {
       "kind": "file",
-      "sha256": "5061b6a536f5cb4959b49eeb08ff7655828fffbd7fbc7618abf89b76943aac5a"
+      "sha256": "1fcf4a36796cd13fa74dd8569d316e9432b6dfee6e34e29e53669d915c5b2721"
     },
     "Android/app/src/main/java/com/fragpicker/android/feature/offline/OfflineClips.kt": {
       "kind": "file",
@@ -1134,7 +1134,7 @@
     },
     "Android/app/src/main/java/com/fragpicker/android/feature/offline/OfflineClipPlayer.kt": {
       "kind": "file",
-      "sha256": "cb7a0221d09add703d8e47ee48a5d6e65dc41cf02257fabcdafa2aadf0caf0f9"
+      "sha256": "d9b06e18ee455a97dbadee07f3e521ccbeeb0cbaf1dca98ef51d0d864f66199a"
     },
     "Android/app/src/main/java/com/fragpicker/android/feature/offline/OfflineClipChoice.kt": {
       "kind": "file",
@@ -1166,11 +1166,35 @@
     },
     "docs/ANDROID_OFFLINE_VIDEO.md": {
       "kind": "file",
-      "sha256": "ebe91bb9b52aefff15881fabc223806663568e72879ec1a1597aef3b5d752a1e"
+      "sha256": "d21d24b144fa8db80123b1d1ff0e1272087dc88cf5ba26ee6487a37a97f7dadd"
     },
     "Android/scripts/Test-OfflineClips.ps1": {
       "kind": "file",
       "sha256": "d477a78fec2e67a0c7f5a525dc27e3d72d4307a1bba59bc94f992a757bda9360"
+    },
+    "Android/app/src/main/java/com/fragpicker/android/feature/offline/OfflineDatabase.kt": {
+      "kind": "file",
+      "sha256": "e667e888e984e307a03f843214311d96d66a612d2c31f5ea7d84e44a15553b7c"
+    },
+    "Android/app/src/main/java/com/fragpicker/android/feature/offline/OfflineClipLink.kt": {
+      "kind": "file",
+      "sha256": "6ddf4c05e667d38fa5ffcb9ee361d8ae27f798b46513434eaacb1ec85e8ee1ab"
+    },
+    "Android/app/src/androidTest/java/com/fragpicker/android/OfflineClipLinkTest.kt": {
+      "kind": "file",
+      "sha256": "92eb2bf4c9d03a9a663209b9a06dfd483962f56af06e2dffe9eb01220d4a8a17"
+    },
+    "Android/app/src/androidTest/java/com/fragpicker/android/OfflineClipLinkScreenTest.kt": {
+      "kind": "file",
+      "sha256": "b1cc7d0838b44dc6dc5f460a984391907fcad17a111334b3ce1f6f35d93f619c"
+    },
+    "Android/app/src/androidTest/java/com/fragpicker/android/OfflineClipSeekTest.kt": {
+      "kind": "file",
+      "sha256": "d88f3a6a36bd363143879eeed2b63aa10e54924c15992bf9bd541b828355cfaa"
+    },
+    "docs/ANDROID_OFFLINE_SOURCE_LINKS.md": {
+      "kind": "file",
+      "sha256": "81754bcb8a1e07e64de8b166c31e1aca1da4fca68f749b3cffeaf17bd6e789e7"
     }
   },
   "requirements": [
@@ -3795,10 +3819,16 @@
         "Android/app/src/androidTest/java/com/fragpicker/android/OfflineClipDownloadTest.kt",
         "Android/app/src/androidTest/java/com/fragpicker/android/OfflineClipColdStartTest.kt",
         "docs/ANDROID_OFFLINE_VIDEO.md",
-        "Android/scripts/Test-OfflineClips.ps1"
+        "Android/scripts/Test-OfflineClips.ps1",
+        "Android/app/src/main/java/com/fragpicker/android/feature/offline/OfflineDatabase.kt",
+        "Android/app/src/main/java/com/fragpicker/android/feature/offline/OfflineClipLink.kt",
+        "Android/app/src/androidTest/java/com/fragpicker/android/OfflineClipLinkTest.kt",
+        "Android/app/src/androidTest/java/com/fragpicker/android/OfflineClipLinkScreenTest.kt",
+        "Android/app/src/androidTest/java/com/fragpicker/android/OfflineClipSeekTest.kt",
+        "docs/ANDROID_OFFLINE_SOURCE_LINKS.md"
       ],
-      "notes": "服务端V2/V60已验证；Android接入显式选段、持久化请求/断点下载、严格V2绑定/资源校验、Room视频行与本机播放器/源时间映射。SDK36模拟器13项新增测试通过（含实际VideoView时钟/PixelCopy），受控样例WRITE→force-stop→飞行模式/关闭网络→新进程搜索播放已通过并恢复网络；不是实际云包到手机联合验收。",
-      "acceptanceNeeded": "真实服务器CPU生成包到手机的联合验证，含关键帧/多段/音频样例、转写/笔记命中关联缓存片段、自动增量及低端/小屏覆盖。",
+      "notes": "服务端V2/V60和Android选段/缓存/播放器已接入。新增从同包原文/笔记/证据/关键帧/卡片命中关联已缓存片段，按真实覆盖标注，精确源时间到本地时间seek；9项新增断网设备测试含原2500ms→本地1500ms实际解码器定位和切换命中停止旧播放，83项既有回归通过。此前受控V2冷进程/飞行模式已验证；仍非真实服务器到设备联合验收。",
+      "acceptanceNeeded": "真实服务器CPU生成包到手机的联合验证，含关键帧/多段/音频样例、自动增量、活跃播放生命周期/循环细节及低端/小屏覆盖。",
       "proofRefs": []
     },
     {

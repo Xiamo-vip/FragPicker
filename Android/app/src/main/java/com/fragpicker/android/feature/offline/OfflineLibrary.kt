@@ -106,6 +106,20 @@ internal class OfflineLibrary(context:Context,val owner:Long,val base:String,pri
         OfflineLocalClip(android.net.Uri.fromFile(file),clip)
     }
     fun clipAllowed(row:OfflineContentRow)=access{dao,dir->val clip=OfflineClip.read(JSONObject(row.payload));val r=dao.ownedResource(row.packageId,clip.sha);r!=null && r.kind=="VIDEO_CLIP" && dao.row(row.id)?.let{it.packageId==row.packageId && it.payload==row.payload}==true && File(dir,clip.sha).isFile}
+    fun clipsFor(hit:OfflineContentRow)=access{dao,dir->
+        offRequire(dao.row(hit.id)==hit,"OFFLINE_SOURCE_REVOKED")
+        var start=hit.startMs;var end=hit.endMs
+        if(hit.kind=="CARD"){
+            val segment=JSONObject(hit.payload).offLong("segment_id",1)
+            val source=dao.packagedSegment(hit.packageId,segment)?:throw OfflineFailure("OFFLINE_SOURCE_REVOKED")
+            offRequire(source.videoId==hit.videoId,"OFFLINE_SOURCE_REVOKED");start=source.startMs;end=source.endMs
+        }
+        val anchor=start
+        dao.rows(hit.packageId,"VIDEO_CLIP",0,9).also{offRequire(it.size<=8)}.filter{it.videoId==hit.videoId}.mapNotNull{row->
+            val clip=OfflineClip.read(JSONObject(row.payload));val resource=dao.ownedResource(hit.packageId,clip.sha)
+            if(resource==null || resource.kind!="VIDEO_CLIP" || !File(dir,clip.sha).let{it.isFile && it.length()==resource.size})null else OfflineClipLink.match(row,start,end)
+        }.sortedWith(compareBy<OfflineClipLink>{it.coverage=="PARTIAL"}.thenBy{if(anchor==null)0L else it.seekSourceMs-anchor}.thenBy{it.coveredStartMs}.thenBy{it.row.id})
+    }
     /** Cache eviction is not remote deletion and must never silently discard unsent review events. */
     fun remove(id:Long)=access{dao,dir->offRequire(id>0);handle.db.runInTransaction{dao.deletePackage(id);dao.pruneStates()};prune(dao,dir)}
     private fun checkBinding(dao:OfflineDao,instance:String){offInstance(instance);val old=dao.binding();offRequire(old==null || old.instanceId==instance,"OFFLINE_INSTANCE_CHANGED")}

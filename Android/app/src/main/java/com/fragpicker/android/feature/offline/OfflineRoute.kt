@@ -117,12 +117,19 @@ internal fun offlineBody(row:OfflineContentRow):String {val j=JSONObject(row.pay
     "CARD"->"${j.optString("question")}\n\n参考答案：${j.optString("answer")}\n${if(j.has("typed_content"))j.get("typed_content") else ""}"
     else->j.optString("display_name","")+"\n"+j.optString("relation_kind","")+"\n"+j.optString("content","")}.ifBlank{"此条资料只有结构化元数据，未生成额外文字。"}}
 @Composable private fun OfflineReader(library:OfflineLibrary,row:OfflineContentRow,close:()->Unit,online:()->Unit,allowOnline:Boolean=true){
+    var links by remember(library,row.id){mutableStateOf<List<OfflineClipLink>>(emptyList())};var chosenClip by remember(library,row.id){mutableStateOf<OfflineClipLink?>(null)}
     var image by remember(row.id){mutableStateOf<android.graphics.Bitmap?>(null)};var error by remember(row.id){mutableStateOf<String?>(null)};var expanded by remember(row.id){mutableStateOf(false)}
+    LaunchedEffect(library,row.id){if(row.kind!="VIDEO_CLIP")try{links=withContext(Dispatchers.IO){library.clipsFor(row)}}catch(e:CancellationException){throw e}catch(e:Exception){error=offlineMessage(e)}}
     LaunchedEffect(row.id){if(row.kind=="FRAME"){val j=JSONObject(row.payload);if(!j.isNull("assetPath"))try{image=withContext(Dispatchers.IO){val b=library.resource(row.packageId,j.getString("sha256"));val bounds=BitmapFactory.Options().apply{inJustDecodeBounds=true};BitmapFactory.decodeByteArray(b,0,b.size,bounds);val options=BitmapFactory.Options().apply{inSampleSize=1};while(maxOf(bounds.outWidth,bounds.outHeight)/options.inSampleSize>1024)options.inSampleSize*=2;BitmapFactory.decodeByteArray(b,0,b.size,options)}}catch(e:Exception){error=offlineMessage(e)}}}
     Dialog(onDismissRequest=close,properties=DialogProperties(usePlatformDefaultWidth=false)){Surface(Modifier.fillMaxSize()){LazyColumn(Modifier.testTag("offline_reader_scroller"),contentPadding=PaddingValues(20.dp),verticalArrangement=Arrangement.spacedBy(14.dp)){
         item{TextButton(onClick=close,modifier=Modifier.testTag("offline_reader_close")){Text("返回离线资料")};Text(row.title,style=MaterialTheme.typography.titleLarge);Text(offlineKind(row.kind));Text("已下载快照；推断与 OCR 可能存在误差，请保留原始依据。",style=MaterialTheme.typography.bodySmall)}
         if(error!=null)item{Text(error!!,color=MaterialTheme.colorScheme.error)}
         if(row.kind=="VIDEO_CLIP")item{OfflineClipPlayer(library,row)}
+        items(links,key={"link${it.row.id}"}){link->Column{
+            Text(when(link.coverage){"FULL"->"此处命中已完整缓存：${link.coveredStartMs}–${link.coveredEndMs} 毫秒";"PARTIAL"->"本片段仅覆盖 ${link.coveredStartMs}–${link.coveredEndMs} 毫秒，其余内容不在这个缓存片段中";else->"该视频已缓存片段：${link.coveredStartMs}–${link.coveredEndMs} 毫秒"},modifier=Modifier.testTag("offline_clip_coverage"))
+            TextButton(onClick={chosenClip=link},modifier=Modifier.testTag("offline_cached_clip_link")){Text("本机打开片段 · 定位原视频 ${link.seekSourceMs} 毫秒")}
+        }}
+        chosenClip?.let{link->item(key="linked_player_${link.row.id}_${link.seekSourceMs}"){OfflineClipPlayer(library,link.row,initialSourceMs=link.seekSourceMs)}}
         image?.let{bitmap->item{Image(bitmap.asImageBitmap(),"对应关键帧",modifier=Modifier.fillMaxWidth().testTag("offline_frame_image"))}}
         item{if(row.kind=="CARD")OfflineCardStudy(library,row) else {val body=offlineBody(row);SelectionContainer{Text(if(expanded)body else body.take(4000),modifier=Modifier.testTag("offline_reader_body"))};if(body.length>4000)TextButton(onClick={expanded=!expanded}){Text(if(expanded)"收起" else "展开完整内容")}}}
         item{if(allowOnline)TextButton(onClick=online){Text("联网打开原视频")};Text(if(row.kind=="VIDEO_CLIP")"仅缓存当前片段，不代表整条原视频已下载。" else if(allowOnline)"当前条目为本机图文。复习评分保存在本机并联网对账。" else "本机只提供已下载资料与片段；实时 AI 需联网。",style=MaterialTheme.typography.bodySmall)}
