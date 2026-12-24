@@ -92,4 +92,16 @@ class LearningProgressToolTest {
         assertThat(tool().execute(ToolExecutionRequest.builder().id("x").name("ensureLearningProgressCurrent").arguments("{}").build())).contains("UNKNOWN_TOOL");
         verifyNoInteractions(reader);
     }
+    @Test void operationalTraceContainsOnlyFixedStatusPeriodAndSnapshotCount() {
+        var logger=(ch.qos.logback.classic.Logger)org.slf4j.LoggerFactory.getLogger(HistorySearchTool.class);
+        var appender=new ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent>();
+        appender.start();logger.addAppender(appender);
+        try {
+            var o=observation("a".repeat(64));when(reader.read(9,"WEEK",null)).thenReturn(o);when(reader.current(9,o.proof())).thenReturn(true);
+            var t=tool();t.getLearningProgress(null,null);t.ensureLearningProgressCurrent();
+            assertThat(appender.list).extracting(ch.qos.logback.classic.spi.ILoggingEvent::getFormattedMessage)
+                .containsExactly("learning_progress_tool_read period=WEEK status=CURRENT","learning_progress_tool_finalize status=VERIFIED snapshots=1");
+            assertThat(appender.list.toString()).doesNotContain("2024","fingerprint","aaaa","userId","CURRENT_QUEUE");
+        } finally {logger.detachAppender(appender);appender.stop();}
+    }
 }

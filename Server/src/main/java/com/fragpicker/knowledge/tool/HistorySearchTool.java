@@ -142,6 +142,7 @@ public class HistorySearchTool {
             if(encoded.length()>16384)return error("TOOL_RESULT_TOO_LARGE");
             String key=proof.period()+":"+proof.startDate();var old=progressProofs.putIfAbsent(key,proof);
             if(old!=null && !old.equals(proof)){progressAmbiguous=true;return error("LEARNING_PROGRESS_CHANGED");}
+            LOG.info("learning_progress_tool_read period={} status=CURRENT",kind);
             return encoded;
         } catch(ApiException known){return error(known.code());}
         catch(IllegalArgumentException invalid){return error("INVALID_TOOL_ARGUMENTS");}
@@ -152,6 +153,7 @@ public class HistorySearchTool {
         try {
             if(progressAmbiguous)throw new IllegalStateException();
             for(var proof:progressProofs.values())if(progress==null || !progress.current(owner,proof))throw new IllegalStateException();
+            if(!progressProofs.isEmpty())LOG.info("learning_progress_tool_finalize status=VERIFIED snapshots={}",progressProofs.size());
         } catch(Exception changed){throw new ApiException(org.springframework.http.HttpStatus.CONFLICT,"CHAT_LEARNING_PROGRESS_CHANGED","学习记录已变化，请重新查询学习进度");}
     }
     @Tool("只读查询当前登录用户已有周/月/年成长报告。period必须为WEEK/MONTH/YEAR，date是用户指定周期内任一天，省略按北京时间今天。不会创建、重建、取消报告或调用第二个模型。只有CURRENT的data是刚核对的真实保留记录统计；未创建/未完成/过期/损坏时不能猜数字。复习和自报实践不是观看时长或掌握度，重复资源提交不是语义知识重复率。保留分母、口径、provisional和核对时间；不根据单周期推断兴趣变化或个人能力。没有视频citation，不把报告ID当成资料ID。用户明确要求解读或分析报告时structured=true，进入受约束JSON模式，由服务端渲染真实数字和建议；只查询数字或状态时省略。")

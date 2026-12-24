@@ -1,7 +1,7 @@
 {
   "schema": "fragpicker-competition-progress/v1",
-  "basisCommit": "6e085f40e66228f1a737434dae202f05090afe36",
-  "auditedAt": "2026-12-24T13:40:29+08:00",
+  "basisCommit": "015aaa32a51e146107614299e65800be520d9eed",
+  "auditedAt": "2026-12-24T14:35:21+08:00",
   "fullGoalComplete": false,
   "scope": "用户完整12阶段升级计划、跨模块约束、综合验收及参赛交付；核心优先，零碎功能可延期但不能算完成",
   "stateLabels": {
@@ -56,6 +56,12 @@
       "path": ".fragpicker-runtime/migration-regression-716a6b8/upgrade-proof/VERIFICATION.txt",
       "sha256": "28c8539b30052a14625b622ac57fa42ee6c6abf22d71e2d85dbc3ddfed0e607a",
       "scope": "V16人工构造旧数据在真实MySQL升级后逐列保留与实际HTTP读取；V57任务到V58控制版本；完整Java1400项含39条件跳过，不是生产迁移或外部服务验收",
+      "portable": false
+    },
+    "learning_progress_live": {
+      "path": ".fragpicker-runtime/progress-live-015aaa3/live-proof/VERIFICATION.txt",
+      "sha256": "97820aab4de93fcfef5b498c1c7c1603e7724b3ed40b5a419a6c0fd4efdcc352",
+      "scope": "单账号/配置云模型/Android模拟器的一次自然语言进度查询、四字段对照、无付费重读与物理旧包历史兼容；不是任意问法/建议质量、不同设备或完整参赛证明",
       "portable": false
     }
   },
@@ -274,7 +280,7 @@
     },
     "Server/src/main/java/com/fragpicker/knowledge/tool/HistorySearchTool.java": {
       "kind": "file",
-      "sha256": "8f69a8102d398c1834b745655ddf6ad538441fcb07e0b084de5b3f7d7557b93d"
+      "sha256": "af3c22089ff7572855974abee11e5bcbfc75738b56df98fec674633c3d9dc71a"
     },
     "Server/src/main/java/com/fragpicker/chat/turn/ChatTurnEngine.java": {
       "kind": "file",
@@ -550,7 +556,7 @@
     },
     "Evaluation/test_progress_audit.py": {
       "kind": "file",
-      "sha256": "7bd4dea8d7bab654fdd0e3318871c4962de97eabc2184f0e6725a7f70195671a"
+      "sha256": "56b4de64d40d840bf6a3a0e7448234560c0ddf9b4dd03510a66d143038d7616e"
     },
     "Android/app/src/main/java/com/fragpicker/android/feature/search/SearchSourceFilters.kt": {
       "kind": "file",
@@ -842,7 +848,7 @@
     },
     "Server/src/test/java/com/fragpicker/knowledge/tool/LearningProgressToolTest.java": {
       "kind": "file",
-      "sha256": "9912c72f3aea8ea08bdc8e646c0d43e80cfb32a5e40dbed0d933c0464041f5c6"
+      "sha256": "5d593eda70f259c32e82f1e730b4094da049fee31753df632548573f7686a347"
     },
     "Server/src/test/java/com/fragpicker/learning/report/LearningProgressReaderTest.java": {
       "kind": "file",
@@ -858,7 +864,19 @@
     },
     "docs/LEARNING_PROGRESS_TOOL.md": {
       "kind": "file",
-      "sha256": "64877f7c365c7e73117763282517f6700af3ff5f61755d1ee220707a300f7cd8"
+      "sha256": "3b74f3fc9b4fa2fe23cf7ad80be30c98e5baf65c1136bd3332bc6bb15ad58644"
+    },
+    "Server/scripts/LearningProgressLive.py": {
+      "kind": "file",
+      "sha256": "c51ec4a83c369bb09dc3cc1ea0e50c471a1947fe62b84c648886d443d90f6146"
+    },
+    "Server/scripts/tests/test_learning_progress_live.py": {
+      "kind": "file",
+      "sha256": "f89f84a4a95155591a0757a822d806630b05c8c391277d3ebac88cc93abe5ec1"
+    },
+    "Android/app/src/androidTest/java/com/fragpicker/android/LearningProgressDeviceIntegrationTest.kt": {
+      "kind": "file",
+      "sha256": "29a345e71d342d5046c1f283285f1b432936cf8e5dbd77fae196685ec4831c14"
     }
   },
   "requirements": [
@@ -1255,7 +1273,7 @@
       "id": "00-14",
       "stage": "00",
       "title": "AI工具 getLearningProgress",
-      "state": "P",
+      "state": "V",
       "priority": "P1",
       "checks": [
         "getLearningProgress",
@@ -1278,11 +1296,16 @@
         "Server/src/test/java/com/fragpicker/learning/report/LearningProgressReaderTest.java",
         "Server/src/test/java/com/fragpicker/learning/report/LearningProgressIntegrationTest.java",
         "Server/src/test/java/com/fragpicker/chat/turn/LearningProgressChatTurnTest.java",
-        "docs/LEARNING_PROGRESS_TOOL.md"
+        "docs/LEARNING_PROGRESS_TOOL.md",
+        "Server/scripts/LearningProgressLive.py",
+        "Server/scripts/tests/test_learning_progress_live.py",
+        "Android/app/src/androidTest/java/com/fragpicker/android/LearningProgressDeviceIntegrationTest.kt"
       ],
-      "notes": "已注册 getLearningProgress：当前身份绑定、严格参数、共享工具限额、即时周期活动与当前复习队列；独立事务最终聚合核对。104项选择测试通过（含真实MySQL）、脚本化双轮会话验证；未将模型解释质量或Android实际展示计为通过。",
-      "acceptanceNeeded": "实际配置模型通过自然语言选择本工具、数字转述和建议质量、Android聊天展示与历史重读；这些仍待真实验收。",
-      "proofRefs": []
+      "notes": "已注册当前身份绑定的只读工具。真实模型自行选择getLearningProgress，四字段1/0/0/false与只读接口一致；设备CREATE通过，主机标记失败后未重发，显式零调用恢复/REPLAY与旧JAR历史读取验证通过。完整后端1428项零失败（39跳过）；仅承认此限定场景。",
+      "acceptanceNeeded": "本条仅限定当前账号/配置模型/模拟器与固定四字段输出；更多自然问法、解释/建议质量、大库性能及不同设备仍需各自验收，不扩展为整个学习系统完成。",
+      "proofRefs": [
+        "learning_progress_live"
+      ]
     },
     {
       "id": "00-15",
