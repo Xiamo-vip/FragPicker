@@ -27,7 +27,8 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 
 @Composable
-fun LoginScreen(state: LoginUiState, onLogin: (String, String) -> Unit, onRegister: () -> Unit, initialUsername: String = "") {
+fun LoginScreen(state: LoginUiState, onLogin: (String, String) -> Unit, onRegister: () -> Unit,
+                initialUsername: String = "", onLesson: (() -> Unit)? = null) {
     var username by rememberSaveable(initialUsername) { mutableStateOf(initialUsername) }
     var password by remember { mutableStateOf("") }
     var visible by remember { mutableStateOf(false) }
@@ -41,10 +42,17 @@ fun LoginScreen(state: LoginUiState, onLogin: (String, String) -> Unit, onRegist
         Column(Modifier.fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Icon(Icons.Outlined.AutoAwesome, contentDescription = null, modifier = Modifier.size(40.dp))
             Text(stringResource(R.string.brand_motto), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
-            Text("登录你的个人知识空间", style = MaterialTheme.typography.bodyLarge)
+            if (onLesson != null) {
+                Text("用一段 32 秒的 Python 微课，试试从关键词找回原片。")
+                Button(onClick = onLesson, enabled = !state.loading,
+                    modifier = Modifier.fillMaxWidth().testTag("open_lesson")) {
+                    Text("免登录体验 · 无需联网")
+                }
+            }
         }
     }
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Text("登录你的个人知识空间", style = MaterialTheme.typography.titleMedium)
         if (initialUsername.isNotEmpty()) Text("账号已创建，请登录。", color = MaterialTheme.colorScheme.primary)
         OutlinedTextField(username, onValueChange = { if (it.length <= 32) username = it },
             label = { Text("用户名") }, singleLine = true, enabled = !state.loading,

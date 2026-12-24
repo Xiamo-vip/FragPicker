@@ -1,7 +1,7 @@
 {
   "schema": "fragpicker-competition-progress/v1",
-  "basisCommit": "cb28db9a328b48c015070e146a5cedc058d20282",
-  "auditedAt": "2026-12-24T19:04:57+08:00",
+  "basisCommit": "a40a9bb1d6be4d906256cb18c62b612eaf6d36c5",
+  "auditedAt": "2026-12-24T19:34:47+08:00",
   "fullGoalComplete": false,
   "scope": "用户完整12阶段升级计划、跨模块约束、综合验收及参赛交付；核心优先，零碎功能可延期但不能算完成",
   "stateLabels": {
@@ -138,7 +138,7 @@
     },
     "Android/app/build.gradle.kts": {
       "kind": "file",
-      "sha256": "1f239b72e84a41ff36a8b0418aabfcfcf78721a91ec9728224c8da80a73f6bdb"
+      "sha256": "4f3beb920b37dcd927bb468cd6ba47a57152a645f0a8705e46e42570e660caca"
     },
     "Server/pom.xml": {
       "kind": "file",
@@ -274,7 +274,7 @@
     },
     "Android/app/src/main/java/com/fragpicker/android/MainActivity.kt": {
       "kind": "file",
-      "sha256": "f32a1f9bd4d6a7328dfd9e156a73a8a132fbb075140a3945566a067b0f27d069"
+      "sha256": "c306558d99ee4eeb009c770109198fbb40c8e5ae1b6218faca2959e8dbc7f875"
     },
     "Android/app/src/main/java/com/fragpicker/android/core/theme": {
       "kind": "directory",
@@ -1134,7 +1134,7 @@
     },
     "Android/app/src/main/java/com/fragpicker/android/feature/offline/OfflineClipPlayer.kt": {
       "kind": "file",
-      "sha256": "d9b06e18ee455a97dbadee07f3e521ccbeeb0cbaf1dca98ef51d0d864f66199a"
+      "sha256": "dd13cd3df977251d7c7a569b9c0f690451044a5534bada7c52857a75f6111f9c"
     },
     "Android/app/src/main/java/com/fragpicker/android/feature/offline/OfflineClipChoice.kt": {
       "kind": "file",
@@ -1195,6 +1195,34 @@
     "docs/ANDROID_OFFLINE_SOURCE_LINKS.md": {
       "kind": "file",
       "sha256": "81754bcb8a1e07e64de8b166c31e1aca1da4fca68f749b3cffeaf17bd6e789e7"
+    },
+    "Android/app/src/main/java/com/fragpicker/android/feature/auth/LoginScreen.kt": {
+      "kind": "file",
+      "sha256": "fc95e988118240594e9c281c701ef10204d07f280aba78bdc1803254ceb7070c"
+    },
+    "Android/app/src/main/java/com/fragpicker/android/feature/offline/StarterLesson.kt": {
+      "kind": "file",
+      "sha256": "4118223ff0c341baf1a89fd1057593764c6fb0753438e6c47d27e1e939c524ff"
+    },
+    "Android/app/src/main/java/com/fragpicker/android/feature/offline/StarterLessonRoute.kt": {
+      "kind": "file",
+      "sha256": "03c75f6f7695cb3ed2f7232b043e3f4797963383c486ab5cfdc14bdcb268f426"
+    },
+    "docs/ANDROID_STARTER_LESSON.md": {
+      "kind": "file",
+      "sha256": "6fe78e6438d4d9e9465a562e84dcf7218e706711f05654d61555098eb7d97ee9"
+    },
+    "Android/app/src/androidTest/java/com/fragpicker/android/StarterLessonTest.kt": {
+      "kind": "file",
+      "sha256": "4fe975229768dcca5711d65b7b9c44efa886079eeae32f5f0daf874efa3881cb"
+    },
+    "Android/scripts/Make-Lesson.py": {
+      "kind": "file",
+      "sha256": "2d629ccc600981a0fb90a94fe6c4f5a8dfa0fbf8d7effd90e8e965e30f707d7c"
+    },
+    "Android/app/src/main/assets/lesson/float.mp4": {
+      "kind": "file",
+      "sha256": "043780979835b9da84e6aac6e63a51aec4702c351ac3570aec8d6f0139a8c520"
     }
   },
   "requirements": [
@@ -4264,10 +4292,17 @@
         "MediaWorker/frames.py",
         "MediaWorker/ocr.py",
         "MediaWorker/semantic.py",
-        "MediaWorker/caption.py"
+        "MediaWorker/caption.py",
+        "Android/app/src/main/java/com/fragpicker/android/feature/auth/LoginScreen.kt",
+        "Android/app/src/main/java/com/fragpicker/android/feature/offline/StarterLesson.kt",
+        "Android/app/src/main/java/com/fragpicker/android/feature/offline/StarterLessonRoute.kt",
+        "docs/ANDROID_STARTER_LESSON.md",
+        "Android/app/src/androidTest/java/com/fragpicker/android/StarterLessonTest.kt",
+        "Android/scripts/Make-Lesson.py",
+        "Android/app/src/main/assets/lesson/float.mp4"
       ],
-      "notes": "当前Windows隔离环境与模拟器的真实样例通过，不是最终全功能参赛发布。",
-      "acceptanceNeeded": "正式部署/全功能回归仍需补齐。",
+      "notes": "历史隔离环境真实样本见原报告。0.2.0 参赛 APK 新增免登录微课，SDK36 模拟器无默认网络冷启动、检索、16 秒定位、播放与自测通过。内置课为手工标注，不代表在线服务。",
+      "acceptanceNeeded": "当前公网入口返回停站页面；恢复后仍要验证在线投喂和实际部署。",
       "proofRefs": [
         "core_chain",
         "visual_chat"

@@ -70,6 +70,10 @@ class MainActivity : ComponentActivity() {
             var showRegistration by rememberSaveable { mutableStateOf(false) }
             var registeredUsername by rememberSaveable { mutableStateOf("") }
             var showSettings by rememberSaveable { mutableStateOf(false) }
+            var showLesson by rememberSaveable { mutableStateOf(false) }
+            androidx.compose.runtime.LaunchedEffect(incomingShare, account.user) {
+                if (incomingShare != null || account.user != null) showLesson = false
+            }
             BackHandler(enabled = showRegistration || showSettings) { showRegistration = false; showSettings = false }
             FragmentsPickerTheme(mode) {
                 if (account.offlineMode && account.offlineUser != null) {
@@ -99,6 +103,8 @@ class MainActivity : ComponentActivity() {
                             registeredUsername = ""; showRegistration = false; showSettings = false; shares.clear(); login.logout()
                         })
                     })
+                } else if (showLesson) {
+                    com.fragpicker.android.feature.offline.StarterLessonRoute { showLesson = false }
                 } else if (showSettings) {
                     SettingsScreen(mode, theme::setMode, account, onLogout = {
                         registeredUsername = ""; showRegistration = false; showSettings = false; login.logout()
@@ -124,7 +130,8 @@ class MainActivity : ComponentActivity() {
                         } else {
                             LoginScreen(account, login::login, onRegister = {
                                 registration.reset(); showRegistration = true
-                            }, initialUsername = registeredUsername)
+                            }, initialUsername = registeredUsername,
+                                onLesson = if (incomingShare == null) ({ showLesson = true }) else null)
                         }
                         if (!showRegistration && account.offlineUser != null) {
                             OutlinedButton(onClick = login::enterOffline, enabled = !account.loading,
