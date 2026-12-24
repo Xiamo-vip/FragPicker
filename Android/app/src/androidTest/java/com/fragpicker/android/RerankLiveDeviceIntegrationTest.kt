@@ -20,7 +20,16 @@ import java.io.File
 class RerankLiveDeviceIntegrationTest {
     @get:Rule val ui = createAndroidComposeRule<MainActivity>()
     private val args get() = InstrumentationRegistry.getArguments()
-    @After fun cleanup() { if (args.getString("rerankLive") == "true") cleanupRealSession() }
+    @After fun cleanup() {
+        if(args.getString("realBackend")!="true" || args.getString("rerankLive")!="true")return
+        val floor=args.getString("coreOwnerFloor")?.toLongOrNull() ?: return
+        val app=InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as FragPickerApplication
+        runBlocking {
+            val user=app.authRepository.restore()
+            if(user!=null && user.id>=floor && user.username==args.getString("coreUsername") &&
+                user.serverInstanceId==args.getString("coreInstance"))app.authRepository.logout()
+        }
+    }
     private fun wait(tag: String) { ui.waitUntil(120000) { ui.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() } }
     private fun click(tag: String) {
         val list = ui.onNodeWithTag("search_list")
@@ -39,6 +48,8 @@ class RerankLiveDeviceIntegrationTest {
         val port=requireNotNull(args.getString("coreApiPort")).toInt()
         require(BuildConfig.API_BASE_URL.trimEnd('/')=="http://10.0.2.2:$port")
         val id=requireNotNull(args.getString("coreFragment")).toLong();val expected=requireNotNull(args.getString("targetMs")).toLong()
+        val mode=args.getString("searchMode") ?: "SEGMENTS";require(mode in setOf("SEGMENTS","UNIFIED"))
+        val unified=mode=="UNIFIED"
         val query=requireNotNull(args.getString("query"));val username=requireNotNull(args.getString("coreUsername"))
         ui.waitUntil(90000) { ui.onAllNodesWithTag("nav_HOME").fetchSemanticsNodes().isNotEmpty() || ui.onAllNodes(hasTestTag("login_username") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
         if(ui.onAllNodesWithTag("nav_HOME").fetchSemanticsNodes().isEmpty()) {
@@ -49,15 +60,39 @@ class RerankLiveDeviceIntegrationTest {
         assertEquals(username,user.username);assertEquals(args.getString("coreInstance"),user.serverInstanceId)
         assertTrue(user.id>=requireNotNull(args.getString("coreOwnerFloor")).toLong())
         val api=JsonApi(app.authRepository,user.id)
-        val result=runBlocking { api.request("POST","/api/v1/search/segments?perVideo=3&mode=HYBRID_RERANK",JSONObject().put("query",query).put("limit",20)) }
+        val endpoint=if(unified) "/api/v1/search/unified?perVideo=3&mode=LOCAL_RERANK" else "/api/v1/search/segments?perVideo=3&mode=HYBRID_RERANK"
+        val result=runBlocking { api.request("POST",endpoint,JSONObject().put("query",query).put("limit",20)) }
         assertEquals("APPLIED",result.getJSONObject("ranking").getString("state"))
         assertEquals("Xenova/bge-reranker-base:cbd4c47f870c4bb77534e06b8853de9c6e958b82:int8:v1",result.getJSONObject("ranking").getString("model"))
+        assertTrue(result.getJSONObject("ranking").getInt("candidates") in 1..16)
+        if(unified)assertEquals("TEXT_SLOTS_VISUAL_ANCHORED",result.getString("policy"))
         val hits=result.getJSONArray("items")
         assertTrue((0 until hits.length()).any { hits.getJSONObject(it).getLong("fragmentId")==id && hits.getJSONObject(it).getJSONObject("match").getLong("startMs")==expected })
+        val channels=linkedSetOf<String>()
+        if(unified) {
+            val selected=(0 until hits.length()).map{hits.getJSONObject(it)}.first {
+                it.getLong("fragmentId")==id && it.getJSONObject("match").getLong("startMs")==expected
+            }
+            assertEquals("TRANSCRIPT",selected.getJSONObject("match").getString("sourceKind"))
+            val evidence=selected.getJSONArray("evidence")
+            assertTrue((0 until evidence.length()).any {
+                val source=evidence.getJSONObject(it)
+                source.getString("channel")=="HYBRID" && listOf("sourceKind","chunkOrdinal","sourceOrdinal","startMs","endMs","text").all { field ->
+                    source.getJSONObject("match").opt(field)==selected.getJSONObject("match").opt(field)
+                }
+            })
+            for(i in 0 until hits.length()) {
+                val sources=hits.getJSONObject(i).getJSONArray("evidence")
+                for(j in 0 until sources.length())channels.add(sources.getJSONObject(j).getString("channel"))
+            }
+        }
         ui.onNodeWithTag("nav_HOME").performClick();wait("home_search");ui.onNodeWithTag("home_search").performClick();wait("search_query")
-        ui.onNodeWithTag("search_query").performTextInput(query);click("search_segments");click("rank_rerank");click("search_submit")
+        ui.onNodeWithTag("search_query").performTextInput(query)
+        click(if(unified)"search_unified" else "search_segments")
+        click(if(unified)"rank_unified_rerank" else "rank_rerank");click("search_submit")
         wait("search_ranking_status");ui.onNodeWithTag("search_list").performScrollToNode(hasTestTag("search_ranking_status"))
         ui.onNodeWithTag("search_ranking_status").assertTextContains("本地重排序已应用",substring=true)
+        if(unified)ui.onNodeWithTag("search_ranking_status").assertTextContains("有文字的候选时间点",substring=true)
         fun shot(name:String) {
             val i=InstrumentationRegistry.getInstrumentation();var image:android.graphics.Bitmap?=null
             ui.waitUntil(10000) {
@@ -109,6 +144,7 @@ class RerankLiveDeviceIntegrationTest {
         shot("rerank-live-playback.png")
         val proof=JSONObject().put("fragmentId",id).put("targetMs",expected).put("firstMs",started.second)
             .put("advancedMs",last.second).put("durationMs",last.first).put("surfaceRatio",ratio).put("surfacePositionMs",framePosition).put("ranking",result.getJSONObject("ranking"))
+            .put("searchMode",mode).put("policy",result.opt("policy")).put("channels",org.json.JSONArray(channels.toList()))
         File(app.filesDir,"rerank-live-device.json").writeText(proof.toString())
         instrumentation.sendStatus(0,Bundle().apply { putString("rerankEvidence","REAL_RERANK_DEVICE_OK target=$expected first=${started.second} advanced=${last.second} surface=$ratio") })
     }
