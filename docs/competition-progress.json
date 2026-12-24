@@ -1,7 +1,7 @@
 {
   "schema": "fragpicker-competition-progress/v1",
-  "basisCommit": "015aaa32a51e146107614299e65800be520d9eed",
-  "auditedAt": "2026-12-24T14:35:21+08:00",
+  "basisCommit": "4e98097edc94bdfe58a313ae50058d12ba767868",
+  "auditedAt": "2026-12-24T15:26:43+08:00",
   "fullGoalComplete": false,
   "scope": "用户完整12阶段升级计划、跨模块约束、综合验收及参赛交付；核心优先，零碎功能可延期但不能算完成",
   "stateLabels": {
@@ -100,7 +100,7 @@
     },
     "Server/src/main/java/com/fragpicker/review/ReviewCardService.java": {
       "kind": "file",
-      "sha256": "aa9873ae18bc40fa9b427d8841ab9508c05208f0ac67ba0711b677aab1af7e12"
+      "sha256": "59b4ed428b0b61bf2b836ab5f13925676e04a8fefd2bb47d232a447d444c23fd"
     },
     "Android/app/src/main/java/com/fragpicker/android/feature/review": {
       "kind": "directory",
@@ -280,11 +280,11 @@
     },
     "Server/src/main/java/com/fragpicker/knowledge/tool/HistorySearchTool.java": {
       "kind": "file",
-      "sha256": "af3c22089ff7572855974abee11e5bcbfc75738b56df98fec674633c3d9dc71a"
+      "sha256": "00a747e308077d8ce6d1397518512f5409985e14e26e4021bfa1ecbaf3a85ee4"
     },
     "Server/src/main/java/com/fragpicker/chat/turn/ChatTurnEngine.java": {
       "kind": "file",
-      "sha256": "d7be0c19722e31b22ed9da486a879501cfab9739be8237c49ffb2d0a16d8e3b3"
+      "sha256": "e45ff42976f4f4fc95ce45de6a46d8eedb28260385ca00686579534d9f4d7297"
     },
     "Server/src/main/java/com/fragpicker/chat/turn/EvidenceReview.java": {
       "kind": "file",
@@ -556,7 +556,7 @@
     },
     "Evaluation/test_progress_audit.py": {
       "kind": "file",
-      "sha256": "56b4de64d40d840bf6a3a0e7448234560c0ddf9b4dd03510a66d143038d7616e"
+      "sha256": "957322ad09088ec2199e22fda2aa482508dd58bc3494a88869891b43ed2349ee"
     },
     "Android/app/src/main/java/com/fragpicker/android/feature/search/SearchSourceFilters.kt": {
       "kind": "file",
@@ -720,7 +720,7 @@
     },
     "Server/src/main/java/com/fragpicker/knowledge/tool/HistoryToolFactory.java": {
       "kind": "file",
-      "sha256": "3595e549253010cd99f211e3a60d700ec6892bae5d83d2baaedbab323fc98bb9"
+      "sha256": "503aa0851224e1ba2079015d52fce92556978bdd7bbd2269cae11faca41ccc18"
     },
     "Server/src/main/java/com/fragpicker/knowledge/search/ToolKnowledgeSearch.java": {
       "kind": "file",
@@ -736,7 +736,7 @@
     },
     "Server/src/test/java/com/fragpicker/knowledge/tool/HistorySearchToolTest.java": {
       "kind": "file",
-      "sha256": "4fbd6193bc4946c0ce05ed8988544320ab5a43b46aa40044258e78f26e7f3599"
+      "sha256": "6482808e24fad8660bcd2e15792dec585b899076fdb4f06636992090e6fad9ae"
     },
     "docs/AI_UNIFIED_RETRIEVAL.md": {
       "kind": "file",
@@ -752,11 +752,11 @@
     },
     "Server/src/test/java/com/fragpicker/DatabaseMigrationTest.java": {
       "kind": "file",
-      "sha256": "58db57ad659b34f3058c9527b039502a97088974a12c401c57da25d0f35a4248"
+      "sha256": "4d31780375f0ff5fc028fc1920293be2662367513b6374eba789bd128ec63012"
     },
     "Server/src/test/java/com/fragpicker/LegacyUpgradeIntegrationTest.java": {
       "kind": "file",
-      "sha256": "98ea3667e09c9cd12ec23151ef8b6b72f7e1c251f058f851083081216f07ba03"
+      "sha256": "7f322342043555c515354a059d3e79c0ff10e709bece235900c3ae9dccaba267"
     },
     "docs/DATABASE_UPGRADE_VERIFICATION.md": {
       "kind": "file",
@@ -820,19 +820,19 @@
     },
     "Server/src/test/java/com/fragpicker/knowledge/tool/PeriodicReportToolTest.java": {
       "kind": "file",
-      "sha256": "581462972803b7be84d85041b3f2b26fe180236394542d1376d9ae9b055e9ca0"
+      "sha256": "1e82a1692b1250654589f81c5c6e0e2340882b36476c6ff99398b6d62afe86b0"
     },
     "Server/src/test/java/com/fragpicker/knowledge/tool/LearningPlanToolTest.java": {
       "kind": "file",
-      "sha256": "9d30a805380db77b8ff10c3b1adc148856a3449ad97750fed3bda82d42f703e6"
+      "sha256": "171adc299226651f432d4ada1fed3988501010f9b465e2bd948d6984039230ce"
     },
     "Server/src/test/java/com/fragpicker/knowledge/tool/SavedClaimToolTest.java": {
       "kind": "file",
-      "sha256": "f823f65272b9729e24608af5acae3b1780d04c6455f3b71a064000b0344e4191"
+      "sha256": "7917e504c2b6bcd44ebfb42d8cddc41b6de277e1432d5be5def8d7bbc5419d96"
     },
     "Server/src/test/java/com/fragpicker/chat/turn/ChatTurnEngineTest.java": {
       "kind": "file",
-      "sha256": "afb7115b35c004b9baa1fa734a6e692391782f5506e878ce2135868d0624d86d"
+      "sha256": "3c7b35bb96f4a21a59ffd42663e0b8943380ea8b6d6bf4d7085f4e87c79045a1"
     },
     "Server/src/main/java/com/fragpicker/learning/report/LearningProgressMapper.java": {
       "kind": "file",
@@ -877,6 +877,82 @@
     "Android/app/src/androidTest/java/com/fragpicker/android/LearningProgressDeviceIntegrationTest.kt": {
       "kind": "file",
       "sha256": "29a345e71d342d5046c1f283285f1b432936cf8e5dbd77fae196685ec4831c14"
+    },
+    "Server/src/main/java/com/fragpicker/chat/turn/ChatTurnResult.java": {
+      "kind": "file",
+      "sha256": "5192321da1b0b33c7fae8d2d7bd832ab96ec86e91db670962d2f32cffbaa1b5a"
+    },
+    "Server/src/main/java/com/fragpicker/chat/persistence/ChatTurnStore.java": {
+      "kind": "file",
+      "sha256": "e9204cf0e30a79c3218f122971b9de865d61b630047a484a26ae5c2d72b34852"
+    },
+    "Server/src/main/java/com/fragpicker/chat/persistence/ChatTurnSnapshot.java": {
+      "kind": "file",
+      "sha256": "eb5b22558b79b8bbcaf01d2b9a78df73b9feda68edd48ed262f99cabbd3ad5dc"
+    },
+    "Android/app/src/main/java/com/fragpicker/android/feature/review/ReviewClient.kt": {
+      "kind": "file",
+      "sha256": "603b90583e699d2baa07de7872a74d0c810f4b55960790b1503f3047edcec62c"
+    },
+    "Android/app/src/androidTest/java/com/fragpicker/android/ChatReviewCardParsingTest.kt": {
+      "kind": "file",
+      "sha256": "a6e7cf7444669c339c44a1e3eb37e892cd39f2eaeb0e0aa10440eacb7ac167c1"
+    },
+    "Server/src/main/java/com/fragpicker/review/chat/ChatReviewController.java": {
+      "kind": "file",
+      "sha256": "7b1c834568f3e151dba7f79d7337970391955ed23a41c3e6bfcf120c31976e3e"
+    },
+    "Server/src/main/java/com/fragpicker/review/chat/ChatReviewMapper.java": {
+      "kind": "file",
+      "sha256": "2ac794fcbc318decd0ce35032446ed3d1d91ecfa3d54628de3d9eacbe2b56596"
+    },
+    "Server/src/main/java/com/fragpicker/review/chat/ChatReviewService.java": {
+      "kind": "file",
+      "sha256": "d6134003b3dd9691102f3190b6d98a4aec3d85da340a0f614303023ec8a964d2"
+    },
+    "Server/src/main/java/com/fragpicker/review/chat/ReviewQuestions.java": {
+      "kind": "file",
+      "sha256": "e64877c025cd29024a0be3838eb487217c68dfb086ac65eeff2daf63fcd72f2e"
+    },
+    "Server/src/main/java/com/fragpicker/review/chat/ReviewQuestionsRangeMapper.java": {
+      "kind": "file",
+      "sha256": "3959f0891979975612e09f9385e2de4fdae7559ab11488bc8c290f01ce7f0792"
+    },
+    "Server/src/main/java/com/fragpicker/review/chat/ReviewQuestionsReader.java": {
+      "kind": "file",
+      "sha256": "d9e556078647271a1f24731bd0ced72c18778e5743b4b1b8dd7722488b114007"
+    },
+    "Server/src/main/resources/db/migration/V59__chat_review_question_drafts.sql": {
+      "kind": "file",
+      "sha256": "7c46af28d1d07280bb67618c19854fb6d59604183a8e9ab879fafe7b49d45088"
+    },
+    "Server/src/test/java/com/fragpicker/chat/turn/ReviewQuestionsChatTurnTest.java": {
+      "kind": "file",
+      "sha256": "d7f0f2138d93a6ee33014102cf54281aefe5d4fc92e88b51b760effe90601f18"
+    },
+    "Server/src/test/java/com/fragpicker/knowledge/tool/ReviewQuestionsContractTest.java": {
+      "kind": "file",
+      "sha256": "8bdbcbdf1683bbbf4fcb96f036129d5081f6d9744c824f8302bf1e79b523c569"
+    },
+    "Server/src/test/java/com/fragpicker/knowledge/tool/ReviewQuestionsToolTest.java": {
+      "kind": "file",
+      "sha256": "25616f5ffabbdd883820baaa4adf359f6b39a67c898b4c9ad211e595f7abe5a9"
+    },
+    "Server/src/test/java/com/fragpicker/review/chat/ChatReviewFixtures.java": {
+      "kind": "file",
+      "sha256": "7c1d110d167ca0a6cdfe42ecda73a0ca6c79e160dbbc3a9afd6cc5dfb5578b2d"
+    },
+    "Server/src/test/java/com/fragpicker/review/chat/ChatReviewIntegrationTest.java": {
+      "kind": "file",
+      "sha256": "33c2fa85269ac6adb6cfe2d183807b89593bb578ec9a92a53c28be0b36e47603"
+    },
+    "Server/src/test/java/com/fragpicker/review/chat/ReviewQuestionsReaderTest.java": {
+      "kind": "file",
+      "sha256": "e22d087677b025c3566741ad4a1661c56455b641810ae91bd3f84ef8b555cb93"
+    },
+    "docs/CHAT_REVIEW_QUESTIONS.md": {
+      "kind": "file",
+      "sha256": "f0ae9c7c96bcaed326c137be3281ad440e738cc0cb2bd363ed9024883b9c8231"
     }
   },
   "requirements": [
@@ -1333,7 +1409,7 @@
       "id": "00-16",
       "stage": "00",
       "title": "AI工具 generateReviewQuestions",
-      "state": "M",
+      "state": "P",
       "priority": "P1",
       "checks": [
         "generateReviewQuestions",
@@ -1345,10 +1421,29 @@
         "Server/src/main/java/com/fragpicker/chat/turn/ChatTurnEngine.java",
         "Server/src/main/java/com/fragpicker/chat/turn/EvidenceReview.java",
         "Android/app/src/main/java/com/fragpicker/android/feature/chat/CitationChecks.kt",
-        "Android/app/src/androidTest/java/com/fragpicker/android/VisualChatDeviceIntegrationTest.kt"
+        "Android/app/src/androidTest/java/com/fragpicker/android/VisualChatDeviceIntegrationTest.kt",
+        "docs/CHAT_REVIEW_QUESTIONS.md",
+        "Server/src/main/java/com/fragpicker/review/chat/ReviewQuestionsReader.java",
+        "Server/src/main/java/com/fragpicker/review/chat/ChatReviewService.java",
+        "Server/src/main/java/com/fragpicker/review/chat/ChatReviewController.java",
+        "Server/src/main/resources/db/migration/V59__chat_review_question_drafts.sql",
+        "Server/src/test/java/com/fragpicker/review/chat/ChatReviewIntegrationTest.java",
+        "Android/app/src/androidTest/java/com/fragpicker/android/ChatReviewCardParsingTest.kt",
+        "Server/src/main/java/com/fragpicker/chat/turn/ChatTurnResult.java",
+        "Server/src/main/java/com/fragpicker/chat/persistence/ChatTurnStore.java",
+        "Server/src/main/java/com/fragpicker/chat/persistence/ChatTurnSnapshot.java",
+        "Android/app/src/main/java/com/fragpicker/android/feature/review/ReviewClient.kt",
+        "Server/src/main/java/com/fragpicker/review/chat/ChatReviewMapper.java",
+        "Server/src/main/java/com/fragpicker/review/chat/ReviewQuestions.java",
+        "Server/src/main/java/com/fragpicker/review/chat/ReviewQuestionsRangeMapper.java",
+        "Server/src/test/java/com/fragpicker/chat/turn/ReviewQuestionsChatTurnTest.java",
+        "Server/src/test/java/com/fragpicker/knowledge/tool/ReviewQuestionsContractTest.java",
+        "Server/src/test/java/com/fragpicker/knowledge/tool/ReviewQuestionsToolTest.java",
+        "Server/src/test/java/com/fragpicker/review/chat/ChatReviewFixtures.java",
+        "Server/src/test/java/com/fragpicker/review/chat/ReviewQuestionsReaderTest.java"
       ],
-      "notes": "已有同类页面/API不代表具名AI工具已注册。",
-      "acceptanceNeeded": "补只读题目草案工具；保存仍需客户端确认。",
+      "notes": "已注册归属绑定的只读generateReviewQuestions工具；主聊天模型续轮生成六题型草稿，严格逐字证据/版本校验，与消息原子保存。独立确认API才创建卡片，支持编辑、幂等、跨账号隔离及删除后不重建。Android六题型来源解析兼容已做设备测试；原生聊天草稿面板和实际云模型出题质量未验收。",
+      "acceptanceNeeded": "实现原生聊天草稿展示/编辑/确认及请求恢复；真实教学资料与云模型出题质量；Android从聊天保存卡片到复习的完整设备闭环。",
       "proofRefs": []
     },
     {

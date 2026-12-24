@@ -38,8 +38,10 @@ public class ReviewCardService {
         @Override public String toString(){return "ReviewCard[id="+id+"]";}
     }
     public record Content(List<String> options,Integer correctIndex,String code,com.fragpicker.knowledge.KnowledgeSample source,String quote,
-                          long generationJobId,int generationDraftIndex,String protocolVersion){
+                          Long generationJobId,int generationDraftIndex,String protocolVersion,Long chatTurnId){
         public Content { options=List.copyOf(options); }
+        public Content(List<String> options,Integer correctIndex,String code,com.fragpicker.knowledge.KnowledgeSample source,String quote,
+            long generationJobId,int generationDraftIndex,String protocolVersion){this(options,correctIndex,code,source,quote,generationJobId,generationDraftIndex,protocolVersion,null);}
         @Override public String toString(){return "ReviewCardContent[REDACTED]";}
     }
     public record Detail(Card card,List<ReviewCardMapper.Evidence> evidence,String evidenceStatus,String semanticSupport,String evidenceScope){}
@@ -78,10 +80,17 @@ public class ReviewCardService {
     /** Called only after explicit owner-scoped draft approval, within the same transaction. */
     @Transactional
     public Created createApproved(long owner,long segmentId,String requestId,String payload,ReviewDrafts.Draft draft,long jobId,int draftIndex){
+        return createTyped(owner,segmentId,requestId,payload,draft,jobId,null,draftIndex);
+    }
+    @Transactional
+    public Created createChatApproved(long owner,long segmentId,String requestId,String payload,ReviewDrafts.Draft draft,long turnId,int draftIndex){
+        return createTyped(owner,segmentId,requestId,payload,draft,null,turnId,draftIndex);
+    }
+    private Created createTyped(long owner,long segmentId,String requestId,String payload,ReviewDrafts.Draft draft,Long jobId,Long turnId,int draftIndex){
         lockOwner(owner);var segment=segments.get(owner,segmentId);if(segment==null)throw missing();
         data.insert(owner,segment.fragmentId(),segmentId,requestId,payload,draft.question(),draft.answer());
         var row=data.byRequest(owner,requestId);
-        var content=new Content(draft.options(),draft.correctIndex(),draft.code(),draft.source(),draft.quote(),jobId,draftIndex,ReviewDrafts.VERSION);
+        var content=new Content(draft.options(),draft.correctIndex(),draft.code(),draft.source(),draft.quote(),jobId,draftIndex,ReviewDrafts.VERSION,turnId);
         try{contents.insert(owner,row.id(),draft.kind().name(),json.writeValueAsString(content));}catch(JsonProcessingException e){throw new IllegalStateException("Review content encoding failed");}
         data.snapshotTranscript(owner,row.id(),row.fragmentId(),row.startMs(),row.endMs());data.snapshotOcr(owner,row.id(),row.fragmentId(),row.startMs(),row.endMs());
         return new Created(detail(owner,data.get(owner,row.id())),false);
@@ -105,7 +114,7 @@ public class ReviewCardService {
             var content=content(existing);
             if(existing.kind().equals("MULTIPLE_CHOICE")){
                 int correct=content.options().indexOf(answer);if(correct<0)throw invalid();
-                content=new Content(content.options(),correct,content.code(),content.source(),content.quote(),content.generationJobId(),content.generationDraftIndex(),content.protocolVersion());
+                content=new Content(content.options(),correct,content.code(),content.source(),content.quote(),content.generationJobId(),content.generationDraftIndex(),content.protocolVersion(),content.chatTurnId());
             }
             changedContent=content;var node=json.createObjectNode().put("kind",existing.kind()).put("question",question).put("answer",answer).put("sourceIndex",0).put("quote",content.quote());
             node.set("options",json.valueToTree(content.options()));node.set("correctIndex",json.valueToTree(content.correctIndex()));node.set("code",json.valueToTree(content.code()));
@@ -132,6 +141,9 @@ public class ReviewCardService {
     private Detail detail(long owner,ReviewCardMapper.Row row){
         var evidence=data.evidence(owner,row.id());
         String status=evidence.isEmpty()?"NO_EVIDENCE":evidence.stream().allMatch(ReviewCardMapper.Evidence::current)?"CURRENT":"STALE";
+        var typed=content(row);
+        if(typed!=null && evidence.stream().noneMatch(e->e.sourceKind().equals(typed.source().sourceKind()) && e.sourceOrdinal()==typed.source().sourceOrdinal()
+            && e.excerpt().contains(typed.quote())))status="STALE";
         return new Detail(card(row),evidence,status,"NOT_ASSESSED","SNAPSHOT_MAX_32_TRANSCRIPT_60_OCR");
     }
     Card card(ReviewCardMapper.Row r){return new Card(r.id(),r.fragmentId(),r.segmentId(),r.startMs(),r.endMs(),r.question(),r.answer(),r.revision(),r.kind(),r.contentJson()==null?"USER":"AI_REVIEWED",r.createdAt(),r.updatedAt(),content(r));}

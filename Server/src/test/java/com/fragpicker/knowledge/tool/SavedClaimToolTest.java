@@ -28,7 +28,7 @@ class SavedClaimToolTest {
         return new SavedClaimComparisonReader.Source(video+10,video+20,video,"视频"+video,"作者",content,QUOTE,100,2000,"WITHIN_DURATION",indexed?card(video,text):null);}
     private SavedClaimComparisonReader.Item pair(boolean indexed){return new SavedClaimComparisonReader.Item(1,2,"INSUFFICIENT","用户核对后保留不确定性","USER_CORRECTED",true,"fixture-model","SELECTED_CLAIMS_V1",side(1,indexed,QUOTE),side(2,indexed,QUOTE));}
     @Test void registersOnlyReadArgumentsAndNoMutationOrModelIdentity(){
-        var specs=tool().specifications();assertThat(specs).hasSize(10);var spec=specs.stream().filter(s->s.name().equals(HistorySearchTool.COMPARE_NAME)).findFirst().orElseThrow();
+        var specs=tool().specifications();assertThat(specs).hasSize(11);var spec=specs.stream().filter(s->s.name().equals(HistorySearchTool.COMPARE_NAME)).findFirst().orElseThrow();
         assertThat(spec.parameters().properties().keySet()).containsExactlyInAnyOrder("fragmentId","referenceId","kind");assertThat(spec.parameters().required()).containsExactly("fragmentId");
         assertThat(specs).noneMatch(s->s.name().contains("create") || s.name().contains("delete") || s.name().contains("resume"));
     }

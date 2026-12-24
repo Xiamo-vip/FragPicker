@@ -23,6 +23,7 @@ import java.util.concurrent.atomic.*;
 public class ChatTurnEngine {
     private static final int MAX_ANSWER_UNITS = 24000, MAX_THINKING_UNITS = 64000, MAX_ARGUMENT_UNITS = 49152;
     private static final String SYSTEM = """
+            用户明确要求依据个人视频出复习题时调用generateReviewQuestions。使用已保存segmentId，或本轮检索/用户指定的视频ID及起止毫秒；不猜ID，不自动保存片段。每轮仅一个片段、至多5题，kinds按用户题型填写。成功后最终只按追加的CHAT_REVIEW_QUESTIONS_V1输出items JSON，不附自由文字或视频citation。服务器校验后仅保存聊天草稿供客户端核对，只有客户端明确确认才创建复习卡；不声称已评分或已经掌握。无依据不强行出题。
             你是 FragmentsPicker 的个人知识助手，帮助当前用户回顾自己保存的短视频知识。
             查找具体句子、操作步骤或时间位置时先调用 findKnowledgeSegments；查找整条视频时先调用 findSavedKnowledge；按某天总结回顾时先调用 getDailyDigest，不能根据常识或旧聊天猜测个人资料。
             用户找画面文字时先调用searchVisualEvidence(mode=OCR)，query取用户明确提到的短关键词；描述人物/物体/界面外观时使用mode=IMAGE。不把语音转写当成看过画面的证据。OCR是机器识别可能出错，IMAGE的VISUAL_CANDIDATE_NOT_PROOF仅是相似画面候选，必须提示回看核对，不宣称已证明操作、观点或事实。只读检索不会触发新分析、历史升级或付费视觉服务；失败/未启用与无结果区分，不编造画面。单帧只代表startMs时间点，不扩展为持续区间；引用后缀是服务端来源键，必须逐字复制，不能自行按秒、帧或块序号拼造。
@@ -100,7 +101,7 @@ public class ChatTurnEngine {
             else if(pinned)throw failure(HttpStatus.CONFLICT,"REPORT_CHAT_CONTEXT_UNAVAILABLE");
             for (int round = 0; round < 4; round++) {
                 check(cancellation, deadline); boolean allowTools = !pinned && round < 3 && tool.calls() < 3;
-                String interpretation=tool.structuredReportInstructions();
+                String interpretation=tool.structuredAnswerInstructions();
                 var outbound=new ArrayList<>(messages);if(interpretation!=null)outbound.set(0,SystemMessage.from(((SystemMessage)messages.getFirst()).text()+"\n"+interpretation));
                 var request = ChatRequest.builder().messages(outbound); if (allowTools) request.toolSpecifications(tool.specifications());
                 int current = round; deliver(() -> listener.roundStarted(current));
@@ -112,10 +113,11 @@ public class ChatTurnEngine {
                     String finalAnswer=tool.finalizeAnswer(answer.text());
                     var selected = resolveCitations(finalAnswer, tool);
                     tool.ensureReportsCurrent();
+                    tool.ensureReviewQuestionsCurrent();
                     tool.ensureLearningProgressCurrent();
                     tool.ensureKnowledgeCurrent();
                     deliver(() -> listener.roundEnded(current, false)); check(cancellation, deadline);
-                    return new ChatTurnResult(finalAnswer, selected, context.truncated() || pinned && !history.isEmpty(), round + 1, tool.calls());
+                    return new ChatTurnResult(finalAnswer, selected, context.truncated() || pinned && !history.isEmpty(), round + 1, tool.calls(),tool.reviewQuestionsPayload());
                 }
                 var calls = answer.toolExecutionRequests();
                 if (!allowTools || calls.size() > 3 - tool.calls()) throw failure(HttpStatus.BAD_GATEWAY, "CHAT_TOOL_LIMIT");

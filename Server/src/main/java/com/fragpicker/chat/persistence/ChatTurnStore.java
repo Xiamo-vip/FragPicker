@@ -20,7 +20,13 @@ public class ChatTurnStore {
     private final ChatTurnMapper turns;
     private final ChatTurnProperties properties;
     private final ObjectMapper json;
+    private final com.fragpicker.review.chat.ChatReviewService reviewDrafts;
     public ChatTurnStore(UserAccountMapper users, ChatTurnMapper turns, ChatTurnProperties properties, ObjectMapper json) {
+        this(users,turns,properties,json,null);
+    }
+    @org.springframework.beans.factory.annotation.Autowired
+    public ChatTurnStore(UserAccountMapper users,ChatTurnMapper turns,ChatTurnProperties properties,ObjectMapper json,com.fragpicker.review.chat.ChatReviewService reviewDrafts) {
+        this.reviewDrafts=reviewDrafts;
         this.users = users; this.turns = turns; this.properties = properties; this.json = json;
     }
     @Transactional
@@ -58,7 +64,9 @@ public class ChatTurnStore {
                 turns.sourceSnapshot(ticket.userId(), ticket.id(), card.fragmentId(), ordinal++, snapshot);
             } catch (com.fasterxml.jackson.core.JsonProcessingException invalid) { throw error(HttpStatus.BAD_GATEWAY, "CHAT_OUTPUT_INVALID"); }
         }
-        turns.complete(ticket.id(), result.answer(), result.contextTruncated(), result.modelRounds(), result.toolCalls()); turns.touch(ticket.userId(), ticket.sessionId()); return true;
+        turns.complete(ticket.id(), result.answer(), result.contextTruncated(), result.modelRounds(), result.toolCalls());
+        if(result.reviewQuestions()!=null){if(reviewDrafts==null)throw error(HttpStatus.SERVICE_UNAVAILABLE,"CHAT_REVIEW_UNAVAILABLE");reviewDrafts.persist(ticket.userId(),ticket.id(),result.reviewQuestions());}
+        turns.touch(ticket.userId(), ticket.sessionId()); return true;
     }
     @Transactional
     public boolean fail(StoredChatTurn ticket, String code) {
@@ -90,7 +98,7 @@ public class ChatTurnStore {
             cards.add(card);
         } }
         catch (com.fasterxml.jackson.core.JsonProcessingException invalid) { throw error(HttpStatus.SERVICE_UNAVAILABLE, "CHAT_STORAGE_INVALID"); }
-        return new ChatTurnSnapshot(row.id(), row.sessionId(), row.question(), row.state(), row.answer(), row.errorCode(), row.createdAt().toInstant(ZoneOffset.UTC), row.completedAt() == null ? null : row.completedAt().toInstant(ZoneOffset.UTC), row.contextTruncated(), row.modelRounds(), row.toolCalls(), cards);
+        return new ChatTurnSnapshot(row.id(), row.sessionId(), row.question(), row.state(), row.answer(), row.errorCode(), row.createdAt().toInstant(ZoneOffset.UTC), row.completedAt() == null ? null : row.completedAt().toInstant(ZoneOffset.UTC), row.contextTruncated(), row.modelRounds(), row.toolCalls(), cards,reviewDrafts!=null && reviewDrafts.present(owner,row.id()));
     }
     @Transactional(readOnly = true)
     public List<ConversationExchange> context(StoredChatTurn ticket) {

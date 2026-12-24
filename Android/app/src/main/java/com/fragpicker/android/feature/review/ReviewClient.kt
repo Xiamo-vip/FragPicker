@@ -29,7 +29,10 @@ internal data class StudyCard(val id: Long, val videoId: Long, val segmentId: Lo
             if(origin=="USER")require(kind=="QUESTION_ANSWER" && j.isNull("content"))
             else {
                 val content=j.getJSONObject("content");require(content.getString("protocolVersion")=="EVIDENCE_REVIEW_DRAFT_V1")
-                content.integer("generationJobId");require(content.integer("generationDraftIndex",0)<=4)
+                val job=!content.isNull("generationJobId");val chat=!content.isNull("chatTurnId")
+                require(job.xor(chat))
+                if(job)content.integer("generationJobId") else content.integer("chatTurnId")
+                require(content.integer("generationDraftIndex",0)<=4)
                 val source=content.getJSONObject("source");sourceKind=source.getString("sourceKind");require(sourceKind in setOf("TRANSCRIPT","OCR"))
                 ordinal=source.integer("sourceOrdinal",0);val start=source.integer("startMs",0);val end=source.integer("endMs",0);require(end>=start && (sourceKind!="OCR" || start==end))
                 if(sourceKind=="OCR")require(ordinal==start && start>=j.integer("startMs",0) && start<j.integer("endMs",0))

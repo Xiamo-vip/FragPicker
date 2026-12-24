@@ -19,6 +19,7 @@ public class HistoryToolFactory {
     private final SearchService search;
     private final com.fragpicker.knowledge.search.ToolKnowledgeSearch unified;
     private final com.fragpicker.learning.report.LearningProgressToolReader progress;
+    private final com.fragpicker.review.chat.ReviewQuestionsReader reviewQuestions;
     private final ObjectMapper json;
     private final com.fragpicker.digest.DigestReadService digests;
     public HistoryToolFactory(SearchService search, ObjectMapper json, com.fragpicker.digest.DigestReadService digests, SimilarKnowledgeReader similar, com.fragpicker.knowledge.graph.GraphReadService graph) {
@@ -50,12 +51,20 @@ public class HistoryToolFactory {
         com.fragpicker.knowledge.search.ImageSearchService images,com.fragpicker.knowledge.search.ToolKnowledgeSearch unified) {
         this(search,json,digests,similar,graph,comparisons,plans,reports,images,unified,null);
     }
-    @org.springframework.beans.factory.annotation.Autowired
     public HistoryToolFactory(SearchService search,ObjectMapper json,com.fragpicker.digest.DigestReadService digests,SimilarKnowledgeReader similar,
         com.fragpicker.knowledge.graph.GraphReadService graph,com.fragpicker.knowledge.claim.SavedClaimComparisonReader comparisons,
         com.fragpicker.learning.plan.LearningPlanToolReader plans,com.fragpicker.learning.report.PeriodicReportToolReader reports,
         com.fragpicker.knowledge.search.ImageSearchService images,com.fragpicker.knowledge.search.ToolKnowledgeSearch unified,
         com.fragpicker.learning.report.LearningProgressToolReader progress) {
+        this(search,json,digests,similar,graph,comparisons,plans,reports,images,unified,progress,null);
+    }
+    @org.springframework.beans.factory.annotation.Autowired
+    public HistoryToolFactory(SearchService search,ObjectMapper json,com.fragpicker.digest.DigestReadService digests,SimilarKnowledgeReader similar,
+        com.fragpicker.knowledge.graph.GraphReadService graph,com.fragpicker.knowledge.claim.SavedClaimComparisonReader comparisons,
+        com.fragpicker.learning.plan.LearningPlanToolReader plans,com.fragpicker.learning.report.PeriodicReportToolReader reports,
+        com.fragpicker.knowledge.search.ImageSearchService images,com.fragpicker.knowledge.search.ToolKnowledgeSearch unified,
+        com.fragpicker.learning.report.LearningProgressToolReader progress,com.fragpicker.review.chat.ReviewQuestionsReader reviewQuestions) {
+        this.reviewQuestions=reviewQuestions;
         this.progress=progress;
         this.unified=unified;
         this.images=images;
@@ -71,6 +80,6 @@ public class HistoryToolFactory {
     /** Bind once per authenticated conversation turn. Never share an instance between users/turns. */
     public HistorySearchTool bind(CurrentUser user) {
         if (user == null || user.id() == null || user.id() < 1) throw new IllegalArgumentException("Missing authenticated tool owner");
-        return new HistorySearchTool(user.id(), search, json, digests, similar, graph, comparisons, plans, reports, images, unified, progress);
+        return new HistorySearchTool(user.id(), search, json, digests, similar, graph, comparisons, plans, reports, images, unified, progress,reviewQuestions);
     }
 }
