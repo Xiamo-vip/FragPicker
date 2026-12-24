@@ -1,7 +1,7 @@
 {
   "schema": "fragpicker-competition-progress/v1",
-  "basisCommit": "c202840e574803739121e44750fdcda488a44a04",
-  "auditedAt": "2026-12-24T13:24:47+08:00",
+  "basisCommit": "6e085f40e66228f1a737434dae202f05090afe36",
+  "auditedAt": "2026-12-24T13:40:29+08:00",
   "fullGoalComplete": false,
   "scope": "用户完整12阶段升级计划、跨模块约束、综合验收及参赛交付；核心优先，零碎功能可延期但不能算完成",
   "stateLabels": {
@@ -274,11 +274,11 @@
     },
     "Server/src/main/java/com/fragpicker/knowledge/tool/HistorySearchTool.java": {
       "kind": "file",
-      "sha256": "f443f5e2e83b9f21d1420f14df1c1d7e7422ab40480bcd6d00a89bc217d33d12"
+      "sha256": "8f69a8102d398c1834b745655ddf6ad538441fcb07e0b084de5b3f7d7557b93d"
     },
     "Server/src/main/java/com/fragpicker/chat/turn/ChatTurnEngine.java": {
       "kind": "file",
-      "sha256": "ba7c829843ee2aca6760fe79f11838211bdc1881bc2f1b483dfb03b49cb2ce88"
+      "sha256": "d7be0c19722e31b22ed9da486a879501cfab9739be8237c49ffb2d0a16d8e3b3"
     },
     "Server/src/main/java/com/fragpicker/chat/turn/EvidenceReview.java": {
       "kind": "file",
@@ -550,7 +550,7 @@
     },
     "Evaluation/test_progress_audit.py": {
       "kind": "file",
-      "sha256": "c450b5f49be5361581cf66edbced9f4f7e5121375e08b4b16509908d2648b26e"
+      "sha256": "7bd4dea8d7bab654fdd0e3318871c4962de97eabc2184f0e6725a7f70195671a"
     },
     "Android/app/src/main/java/com/fragpicker/android/feature/search/SearchSourceFilters.kt": {
       "kind": "file",
@@ -714,7 +714,7 @@
     },
     "Server/src/main/java/com/fragpicker/knowledge/tool/HistoryToolFactory.java": {
       "kind": "file",
-      "sha256": "03d904c2200eb3fba4dca0e2c742eff4932d665e5b6dccbfee5481522bee6ba3"
+      "sha256": "3595e549253010cd99f211e3a60d700ec6892bae5d83d2baaedbab323fc98bb9"
     },
     "Server/src/main/java/com/fragpicker/knowledge/search/ToolKnowledgeSearch.java": {
       "kind": "file",
@@ -730,7 +730,7 @@
     },
     "Server/src/test/java/com/fragpicker/knowledge/tool/HistorySearchToolTest.java": {
       "kind": "file",
-      "sha256": "96ffdc724b5efee19e9b210c2abde150ea3d70685c73f535ef07bff0d65a3ca6"
+      "sha256": "4fbd6193bc4946c0ce05ed8988544320ab5a43b46aa40044258e78f26e7f3599"
     },
     "docs/AI_UNIFIED_RETRIEVAL.md": {
       "kind": "file",
@@ -811,6 +811,54 @@
     "Deploy/.gitignore": {
       "kind": "file",
       "sha256": "61a8b3cbb7025b47059ae61f01c73641a292089590b616d63fa97b268ee61ea9"
+    },
+    "Server/src/test/java/com/fragpicker/knowledge/tool/PeriodicReportToolTest.java": {
+      "kind": "file",
+      "sha256": "581462972803b7be84d85041b3f2b26fe180236394542d1376d9ae9b055e9ca0"
+    },
+    "Server/src/test/java/com/fragpicker/knowledge/tool/LearningPlanToolTest.java": {
+      "kind": "file",
+      "sha256": "9d30a805380db77b8ff10c3b1adc148856a3449ad97750fed3bda82d42f703e6"
+    },
+    "Server/src/test/java/com/fragpicker/knowledge/tool/SavedClaimToolTest.java": {
+      "kind": "file",
+      "sha256": "f823f65272b9729e24608af5acae3b1780d04c6455f3b71a064000b0344e4191"
+    },
+    "Server/src/test/java/com/fragpicker/chat/turn/ChatTurnEngineTest.java": {
+      "kind": "file",
+      "sha256": "afb7115b35c004b9baa1fa734a6e692391782f5506e878ce2135868d0624d86d"
+    },
+    "Server/src/main/java/com/fragpicker/learning/report/LearningProgressMapper.java": {
+      "kind": "file",
+      "sha256": "329d658f031534d76150ba36bdbd136054cb9750de5fce2887a2c1ef90dcae29"
+    },
+    "Server/src/main/java/com/fragpicker/learning/report/LearningProgressToolReader.java": {
+      "kind": "file",
+      "sha256": "909eae3efe3c2f50905581f35807f6267c3fd28e9983c1090e3d177495d6b863"
+    },
+    "Server/src/test/java/com/fragpicker/knowledge/tool/LearningProgressContractTest.java": {
+      "kind": "file",
+      "sha256": "7db252eac2ec518bbf87d02ae638080879d56ccefafaf513accfd1574ee717b6"
+    },
+    "Server/src/test/java/com/fragpicker/knowledge/tool/LearningProgressToolTest.java": {
+      "kind": "file",
+      "sha256": "9912c72f3aea8ea08bdc8e646c0d43e80cfb32a5e40dbed0d933c0464041f5c6"
+    },
+    "Server/src/test/java/com/fragpicker/learning/report/LearningProgressReaderTest.java": {
+      "kind": "file",
+      "sha256": "a7a723bd46a978cde39fdd673445da33ee3d61259daed32dfb4f0fa025ea07c2"
+    },
+    "Server/src/test/java/com/fragpicker/learning/report/LearningProgressIntegrationTest.java": {
+      "kind": "file",
+      "sha256": "b0d6b0ab6d8eea0a8f9cde9cf99f7452abc0d07614d6061abccef82736b4d795"
+    },
+    "Server/src/test/java/com/fragpicker/chat/turn/LearningProgressChatTurnTest.java": {
+      "kind": "file",
+      "sha256": "bf4df2c37d567dcc17a4c96b3fcef963088ddb92d1227377909f8e4f11d28690"
+    },
+    "docs/LEARNING_PROGRESS_TOOL.md": {
+      "kind": "file",
+      "sha256": "64877f7c365c7e73117763282517f6700af3ff5f61755d1ee220707a300f7cd8"
     }
   },
   "requirements": [
@@ -1207,7 +1255,7 @@
       "id": "00-14",
       "stage": "00",
       "title": "AI工具 getLearningProgress",
-      "state": "M",
+      "state": "P",
       "priority": "P1",
       "checks": [
         "getLearningProgress",
@@ -1215,14 +1263,25 @@
         "数据变更由客户端确认"
       ],
       "evidence": [
+        "Server/src/main/java/com/fragpicker/knowledge/tool/HistoryToolFactory.java",
         "Server/src/main/java/com/fragpicker/knowledge/tool/HistorySearchTool.java",
         "Server/src/main/java/com/fragpicker/chat/turn/ChatTurnEngine.java",
-        "Server/src/main/java/com/fragpicker/chat/turn/EvidenceReview.java",
-        "Android/app/src/main/java/com/fragpicker/android/feature/chat/CitationChecks.kt",
-        "Android/app/src/androidTest/java/com/fragpicker/android/VisualChatDeviceIntegrationTest.kt"
+        "Server/src/test/java/com/fragpicker/knowledge/tool/HistorySearchToolTest.java",
+        "Server/src/test/java/com/fragpicker/knowledge/tool/PeriodicReportToolTest.java",
+        "Server/src/test/java/com/fragpicker/knowledge/tool/LearningPlanToolTest.java",
+        "Server/src/test/java/com/fragpicker/knowledge/tool/SavedClaimToolTest.java",
+        "Server/src/test/java/com/fragpicker/chat/turn/ChatTurnEngineTest.java",
+        "Server/src/main/java/com/fragpicker/learning/report/LearningProgressMapper.java",
+        "Server/src/main/java/com/fragpicker/learning/report/LearningProgressToolReader.java",
+        "Server/src/test/java/com/fragpicker/knowledge/tool/LearningProgressContractTest.java",
+        "Server/src/test/java/com/fragpicker/knowledge/tool/LearningProgressToolTest.java",
+        "Server/src/test/java/com/fragpicker/learning/report/LearningProgressReaderTest.java",
+        "Server/src/test/java/com/fragpicker/learning/report/LearningProgressIntegrationTest.java",
+        "Server/src/test/java/com/fragpicker/chat/turn/LearningProgressChatTurnTest.java",
+        "docs/LEARNING_PROGRESS_TOOL.md"
       ],
-      "notes": "已有同类页面/API不代表具名AI工具已注册。",
-      "acceptanceNeeded": "补只读工具、权限和真实数据解释。",
+      "notes": "已注册 getLearningProgress：当前身份绑定、严格参数、共享工具限额、即时周期活动与当前复习队列；独立事务最终聚合核对。104项选择测试通过（含真实MySQL）、脚本化双轮会话验证；未将模型解释质量或Android实际展示计为通过。",
+      "acceptanceNeeded": "实际配置模型通过自然语言选择本工具、数字转述和建议质量、Android聊天展示与历史重读；这些仍待真实验收。",
       "proofRefs": []
     },
     {

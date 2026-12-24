@@ -16,6 +16,10 @@ public class HistorySearchTool {
     public static final String VISUAL_NAME = "searchVisualEvidence";
     private final ImageSearchService images;
     public static final String REPORT_NAME="getPeriodicReport";
+    public static final String PROGRESS_NAME="getLearningProgress";
+    private final com.fragpicker.learning.report.LearningProgressToolReader progress;
+    private final Map<String,com.fragpicker.learning.report.LearningProgressToolReader.Proof> progressProofs=new LinkedHashMap<>();
+    private boolean progressAmbiguous;
     private final com.fragpicker.learning.report.PeriodicReportToolReader reports;
     private final Map<Long,com.fragpicker.learning.report.PeriodicReportToolReader.Proof> reportProofs=new LinkedHashMap<>();
     private boolean reportAmbiguous;
@@ -52,6 +56,10 @@ public class HistorySearchTool {
         this(owner,search,json,digests,similar,graph,comparisons,plans,reports,images,null);
     }
     HistorySearchTool(long owner, SearchService search, ObjectMapper json, com.fragpicker.digest.DigestReadService digests, SimilarKnowledgeReader similar, com.fragpicker.knowledge.graph.GraphReadService graph,com.fragpicker.knowledge.claim.SavedClaimComparisonReader comparisons,com.fragpicker.learning.plan.LearningPlanToolReader plans,com.fragpicker.learning.report.PeriodicReportToolReader reports,ImageSearchService images,ToolKnowledgeSearch unified) {
+        this(owner,search,json,digests,similar,graph,comparisons,plans,reports,images,unified,null);
+    }
+    HistorySearchTool(long owner, SearchService search, ObjectMapper json, com.fragpicker.digest.DigestReadService digests, SimilarKnowledgeReader similar, com.fragpicker.knowledge.graph.GraphReadService graph,com.fragpicker.knowledge.claim.SavedClaimComparisonReader comparisons,com.fragpicker.learning.plan.LearningPlanToolReader plans,com.fragpicker.learning.report.PeriodicReportToolReader reports,ImageSearchService images,ToolKnowledgeSearch unified,com.fragpicker.learning.report.LearningProgressToolReader progress) {
+        this.progress=progress;
         this.unified=unified;
         this.images=images;
         this.reports=reports;
@@ -66,11 +74,15 @@ public class HistorySearchTool {
     public List<ToolSpecification> specifications() { return ToolSpecifications.toolSpecificationsFrom(this); }
     /** Execute only registered names with strict arguments; never reflect over provider-authored names. */
     public synchronized String execute(ToolExecutionRequest request) {
-        if (request == null || (!VISUAL_NAME.equals(request.name()) && !REPORT_NAME.equals(request.name()) && !PLAN_NAME.equals(request.name()) && !COMPARE_NAME.equals(request.name()) && !GRAPH_NAME.equals(request.name()) && !SIMILAR_NAME.equals(request.name()) && !NAME.equals(request.name()) && !SEGMENTS_NAME.equals(request.name()) && !DIGEST_NAME.equals(request.name()))) return rejected("UNKNOWN_TOOL");
+        if (request == null || (!PROGRESS_NAME.equals(request.name()) && !VISUAL_NAME.equals(request.name()) && !REPORT_NAME.equals(request.name()) && !PLAN_NAME.equals(request.name()) && !COMPARE_NAME.equals(request.name()) && !GRAPH_NAME.equals(request.name()) && !SIMILAR_NAME.equals(request.name()) && !NAME.equals(request.name()) && !SEGMENTS_NAME.equals(request.name()) && !DIGEST_NAME.equals(request.name()))) return rejected("UNKNOWN_TOOL");
         if (request.arguments() == null || request.arguments().length() > 16384) return rejected("INVALID_TOOL_ARGUMENTS");
         try {
             var arguments = json.readTree(request.arguments());
             if (!arguments.isObject()) return rejected("INVALID_TOOL_ARGUMENTS");
+            if(PROGRESS_NAME.equals(request.name())) {
+                var names=arguments.fieldNames();while(names.hasNext())if(!Set.of("period","date").contains(names.next()))return rejected("INVALID_TOOL_ARGUMENTS");
+                return getLearningProgress(text(arguments,"period"),text(arguments,"date"));
+            }
             if(REPORT_NAME.equals(request.name())) {
                 var names=arguments.fieldNames();while(names.hasNext())if(!Set.of("period","date","structured").contains(names.next()))return rejected("INVALID_TOOL_ARGUMENTS");
                 if(arguments.hasNonNull("structured") && !arguments.get("structured").isBoolean())return rejected("INVALID_TOOL_ARGUMENTS");
@@ -115,6 +127,32 @@ public class HistorySearchTool {
             if(SEGMENTS_NAME.equals(request.name()))return findKnowledgeSegments(text(arguments,"query"),text(arguments,"fromDate"),text(arguments,"toDate"),text(arguments,"category"),text(arguments,"author"),text(arguments,"keyword"),text(arguments,"retrievalMode"));
             return retrieve(SEGMENTS_NAME.equals(request.name()), text(arguments, "query"), text(arguments, "fromDate"), text(arguments, "toDate"), text(arguments, "category"), text(arguments, "author"), text(arguments, "keyword"));
         } catch (Exception malformed) { return rejected("INVALID_TOOL_ARGUMENTS"); }
+    }
+    @Tool("只读查询当前登录用户真实学习进度，不要求已生成成长报告。返回周/月/年的保留记录活动及查询时刻当前复习队列，两个时间范围不可混淆；省略period默认WEEK，日期省略按北京时间今天。dueNow含未评分的当前版本卡片，ungradedCurrentRevision不代表从未复习；评分和自报实践不等于掌握程度或观看时长。保留observedAt、provisional、分母及unavailable，不把不可用指标写成零。不创建卡片、评分、调度、计划或任务，不调用第二个模型；没有视频citation，不生成来源卡片。")
+    public synchronized String getLearningProgress(
+        @P(value="WEEK、MONTH或YEAR；未指定时省略，默认WEEK",required=false) String period,
+        @P(value="用户指定周期内日期YYYY-MM-DD；省略使用北京时间今天",required=false) String date) {
+        if(++calls>3)return error("TOOL_LIMIT_REACHED");
+        try {
+            String kind=period==null?"WEEK":period;
+            if(!Set.of("WEEK","MONTH","YEAR").contains(kind) || date!=null && (!date.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}") || !validReportDate(date)))return error("INVALID_TOOL_ARGUMENTS");
+            if(progress==null)return error("TOOL_UNAVAILABLE");
+            var observation=progress.read(owner,kind,date);var proof=observation.proof();
+            String encoded=json.writeValueAsString(observation.view());
+            if(encoded.length()>16384)return error("TOOL_RESULT_TOO_LARGE");
+            String key=proof.period()+":"+proof.startDate();var old=progressProofs.putIfAbsent(key,proof);
+            if(old!=null && !old.equals(proof)){progressAmbiguous=true;return error("LEARNING_PROGRESS_CHANGED");}
+            return encoded;
+        } catch(ApiException known){return error(known.code());}
+        catch(IllegalArgumentException invalid){return error("INVALID_TOOL_ARGUMENTS");}
+        catch(Exception unavailable){return error("TOOL_UNAVAILABLE");}
+    }
+    /** Fresh transaction aggregate fence; not exposed to model dispatch and not a prose verifier. */
+    public synchronized void ensureLearningProgressCurrent() {
+        try {
+            if(progressAmbiguous)throw new IllegalStateException();
+            for(var proof:progressProofs.values())if(progress==null || !progress.current(owner,proof))throw new IllegalStateException();
+        } catch(Exception changed){throw new ApiException(org.springframework.http.HttpStatus.CONFLICT,"CHAT_LEARNING_PROGRESS_CHANGED","学习记录已变化，请重新查询学习进度");}
     }
     @Tool("只读查询当前登录用户已有周/月/年成长报告。period必须为WEEK/MONTH/YEAR，date是用户指定周期内任一天，省略按北京时间今天。不会创建、重建、取消报告或调用第二个模型。只有CURRENT的data是刚核对的真实保留记录统计；未创建/未完成/过期/损坏时不能猜数字。复习和自报实践不是观看时长或掌握度，重复资源提交不是语义知识重复率。保留分母、口径、provisional和核对时间；不根据单周期推断兴趣变化或个人能力。没有视频citation，不把报告ID当成资料ID。用户明确要求解读或分析报告时structured=true，进入受约束JSON模式，由服务端渲染真实数字和建议；只查询数字或状态时省略。")
     public synchronized String getPeriodicReport(@P("WEEK周报、MONTH月报或YEAR年报，必须依据用户请求选择") String period,
